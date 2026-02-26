@@ -1,0 +1,166 @@
+import { useState, useEffect, useCallback } from 'react';
+import { api } from '../../utils/api';
+import { INR, Badge, EmptyState, Spinner } from '../../components/shared';
+
+export default function DashboardPage() {
+  const [stats,    setStats]    = useState(null);
+  const [orders,   setOrders]   = useState([]);
+  const [lowStock, setLowStock] = useState([]);
+  const [roomDues, setRoomDues] = useState([]);
+  const [loading,  setLoading]  = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      const [daily, active, low, dues] = await Promise.all([
+        api.rptDaily(),
+        api.orders({ status: 'new' }),
+        api.lowStock(),
+        api.roomDues(),
+      ]);
+      setStats(daily.data);
+      setOrders(active.data.slice(0, 8));
+      setLowStock(low.data.slice(0, 5));
+      setRoomDues(dues.data.slice(0, 5));
+    } catch (e) {
+      console.error('Dashboard load error:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 15000);
+    return () => clearInterval(id);
+  }, [load]);
+
+  if (loading) return (
+    <div style={{ display:'flex',alignItems:'center',justifyContent:'center',height:'100%',gap:12 }}>
+      <Spinner size={24} /> <span style={{color:'var(--cream4)'}}>Loading dashboard…</span>
+    </div>
+  );
+
+  const s = stats?.summary || {};
+
+  return (
+    <div className="page-body" style={{ overflowY:'auto' }}>
+
+      {/* ── Stats Row ── */}
+      <div className="stats-grid">
+        <StatCard color="gold"  icon="📦" val={s.total_orders||0}     label="Today's Orders"   />
+        <StatCard color="green" icon="✅" val={s.completed_orders||0} label="Completed"        />
+        <StatCard color="amber" icon="⏳" val={(s.total_orders||0)-(s.completed_orders||0)-(s.cancelled_orders||0)} label="Active Orders" />
+        <StatCard color="blue"  icon="💰" val={INR(s.collected||0)}   label="Revenue Collected"/>
+        <StatCard color="green" icon="📊" val={INR(s.gross_sales||0)} label="Gross Sales"      />
+        <StatCard color="amber" icon="🧾" val={INR(s.total_tax||0)}   label="GST Collected"    />
+      </div>
+
+      <div className="dashboard-main-grid" style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:14 }}>
+
+        {/* ── Live New Orders ── */}
+        <div className="card dashboard-main-col" style={{ gridColumn:'1 / 3' }}>
+          <div className="card-hd">⚡ New Incoming Orders</div>
+          {orders.length === 0 ? (
+            <div style={{ padding:20 }}><EmptyState icon="✅" message="No new orders" /></div>
+          ) : (
+            <table className="data-table">
+              <thead><tr>
+                <th>#</th><th>Customer</th><th>Type</th><th>Amount</th><th>Status</th><th>Time</th>
+              </tr></thead>
+              <tbody>
+                {orders.map(o => (
+                  <tr key={o.id}>
+                    <td style={{fontFamily:'monospace',fontSize:11}}>{o.order_number}</td>
+                    <td>
+                      <div style={{fontWeight:700,fontSize:12}}>{o.guest_name || (o.room_number ? `Room ${o.room_number}` : `Table ${o.table_number || ''}`)}</div>
+                      <div style={{fontSize:10,color:'var(--cream4)'}}>{o.created_by_name}</div>
+                    </td>
+                    <td><Badge status={o.order_type} /></td>
+                    <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(o.total_amount)}</td>
+                    <td><Badge status={o.status} /></td>
+                    <td style={{fontSize:10,color:'var(--cream4)'}}>{new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* ── Room Dues & Low Stock ── */}
+        <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
+          <div className="card">
+            <div className="card-hd">🏨 Room Pending Dues</div>
+            <div style={{ padding:'8px 14px' }}>
+              {roomDues.length === 0 ? (
+                <div style={{fontSize:12,color:'var(--cream4)',padding:'8px 0'}}>No pending dues</div>
+              ) : roomDues.map(r => (
+                <div key={r.id || r.room_number}
+                  style={{ display:'flex', justifyContent:'space-between', alignItems:'center',
+                    padding:'8px 0', fontSize:12, borderBottom:'var(--border2)' }}>
+                  <div>
+                    <span style={{ fontWeight:700 }}>Room {r.room_number}</span>
+                    {r.guest_name && (
+                      <div style={{ fontSize:10, color:'var(--cream4)', marginTop:1 }}>{r.guest_name}</div>
+                    )}
+                    {r.order_count > 0 && (
+                      <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.order_count} order{r.order_count !== 1 ? 's' : ''}</div>
+                    )}
+                  </div>
+                  <span style={{ color: parseFloat(r.total_due) > 0 ? 'var(--red)' : 'var(--cream4)',
+                    fontWeight:700, flexShrink:0, marginLeft:8 }}>
+                    {INR(r.total_due)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-hd">⚠️ Low Stock Items</div>
+            <div style={{ padding:'8px 14px' }}>
+              {lowStock.length === 0 ? (
+                <div style={{fontSize:12,color:'var(--cream4)',padding:'8px 0'}}>All stock healthy</div>
+              ) : lowStock.map(i => (
+                <div key={i.id} style={{ display:'flex',justifyContent:'space-between',padding:'5px 0',fontSize:12,borderBottom:'var(--border2)' }}>
+                  <span className="truncate" style={{ maxWidth:130 }}>{i.name}</span>
+                  <span style={{ color: i.stock_quantity===0?'var(--red)':'var(--amber)', fontWeight:700, flexShrink:0 }}>
+                    {i.stock_quantity} left
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Today By Payment Mode ── */}
+      {stats?.by_payment_mode?.length > 0 && (
+        <div className="card" style={{ marginTop:14 }}>
+          <div className="card-hd">💳 Today's Payments by Mode</div>
+          <table className="data-table">
+            <thead><tr><th>Mode</th><th>Transactions</th><th>Total</th></tr></thead>
+            <tbody>
+              {stats.by_payment_mode.map(p => (
+                <tr key={p.payment_mode}>
+                  <td><span style={{textTransform:'capitalize'}}>{p.payment_mode.replace('_',' ')}</span></td>
+                  <td>{p.transactions}</td>
+                  <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(p.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ color, icon, val, label }) {
+  return (
+    <div className={`stat-card ${color}`}>
+      <div className="stat-ico">{icon}</div>
+      <div className="stat-val">{val}</div>
+      <div className="stat-lbl">{label}</div>
+    </div>
+  );
+}

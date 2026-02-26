@@ -1,0 +1,95 @@
+const jwt  = require('jsonwebtoken');
+const { query } = require('../config/database');
+const { logger } = require('../utils/logger');
+
+const JWT_SECRET  = process.env.JWT_SECRET  || 'dev_secret_CHANGE_IN_PROD';
+const JWT_EXPIRES = process.env.JWT_EXPIRES || '8h';
+
+function signToken(payload) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES, issuer: 'hotel-pos' });
+}
+
+function signSuperToken(payload) {
+  return jwt.sign({ ...payload, _super: true }, JWT_SECRET,
+    { expiresIn: '12h', issuer: 'hotel-pos-super' });
+}
+
+/** Verify JWT for regular hotel users — also injects tenant_id into req */
+async function requireAuth(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer '))
+    return res.status(401).json({ success:false, error:'Authorization header missing' });
+
+  const token = header.slice(7);
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos' });
+  } catch (err) {
+    const msg = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
+    return res.status(401).json({ success:false, error: msg });
+  }
+
+  try {
+    const r = await query(
+      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
+              t.is_active AS tenant_active, t.plan,
+              t.feature_rooms, t.feature_orders, t.feature_reports
+       FROM users u
+       JOIN tenants t ON t.id = u.tenant_id
+       WHERE u.id = $1`, [decoded.id]
+    );
+    const user = r.rows[0];
+    if (!user || !user.is_active)
+      return res.status(401).json({ success:false, error:'Account not found or disabled' });
+    if (!user.tenant_active)
+      return res.status(403).json({ success:false, error:'Account suspended. Contact support.' });
+
+    req.user      = user;
+    req.tenantId  = user.tenant_id;   // always available in every controller
+    next();
+  } catch (err) {
+    logger.error('Auth middleware DB error:', err);
+    res.status(500).json({ success:false, error:'Authentication error' });
+  }
+}
+
+/** Verify super-admin JWT */
+async function requireSuperAuth(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer '))
+    return res.status(401).json({ success:false, error:'Authorization required' });
+
+  const token = header.slice(7);
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos-super' });
+  } catch {
+    return res.status(401).json({ success:false, error:'Invalid or expired super-admin token' });
+  }
+
+  try {
+    const r = await query(
+      'SELECT id,name,email,is_active FROM super_admins WHERE id=$1', [decoded.id]
+    );
+    const sa = r.rows[0];
+    if (!sa || !sa.is_active)
+      return res.status(401).json({ success:false, error:'Super-admin not found or disabled' });
+    req.superAdmin = sa;
+    next();
+  } catch (err) {
+    logger.error('Super auth error:', err);
+    res.status(500).json({ success:false, error:'Authentication error' });
+  }
+}
+
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ success:false, error:'Not authenticated' });
+    if (!roles.includes(req.user.role))
+      return res.status(403).json({ success:false,
+        error:`Access denied. Allowed roles: ${roles.join(', ')}` });
+    next();
+  };
+}
+
+module.exports = { signToken, signSuperToken, requireAuth, requireSuperAuth, requireRole };

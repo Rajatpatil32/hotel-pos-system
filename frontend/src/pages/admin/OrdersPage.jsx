@@ -1,0 +1,777 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { api } from '../../utils/api';
+import { INR, Badge, Modal, Spinner, EmptyState } from '../../components/shared';
+import { useToast } from '../../context/ToastContext';
+import CommentsPanel from '../../components/shared/CommentsPanel';
+import { useAuth } from '../../context/AuthContext';
+
+const STATUSES = ['new','preparing','ready','delivered','completed','cancelled'];
+const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel' };
+
+// Use local date (not UTC) — avoids wrong date for IST users at early morning hours
+const d = new Date();
+const TODAY = d.getFullYear() + '-' +
+  String(d.getMonth() + 1).padStart(2, '0') + '-' +
+  String(d.getDate()).padStart(2, '0');
+
+const qtyBtn = {
+  width:32, height:32, borderRadius:6, flexShrink:0,
+  background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)',
+  color:'var(--cream)', fontSize:16, fontWeight:700, cursor:'pointer',
+  display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'inherit',
+};
+
+/* ─────────────────────────────────────────
+   ORDERS PAGE
+───────────────────────────────────────── */
+export default function OrdersPage({ createMode = false }) {
+  const toast = useToast();
+  const { user } = useAuth();
+  const [orders,     setOrders]   = useState([]);
+  const [loading,    setLoading]  = useState(true);
+  const [filter,     setFilter]   = useState({ status:'', order_type:'', date: TODAY });
+  const [search,     setSearch]   = useState('');
+  const [showCreate, setCreate]   = useState(createMode);
+  const [invoice,    setInvoice]  = useState(null);
+  const [payOrder,   setPayOrder] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.orders(filter);
+      setOrders(r.data);
+    } catch (e) { toast(e.message, 'error'); }
+    finally     { setLoading(false); }
+  }, [filter]);
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 8000);
+    return () => clearInterval(id);
+  }, [load]);
+
+  const q = search.toLowerCase().trim();
+  const shown = q
+    ? orders.filter(o => {
+        const hay = [o.order_number, o.guest_name, o.room_number,
+          o.table_number, o.order_type, o.status,
+          ...(o.items||[]).map(i => i.item_name),
+        ].filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(q);
+      })
+    : orders;
+
+  const active  = shown.filter(o => !['completed','cancelled'].includes(o.status));
+  const history = shown.filter(o =>  ['completed','cancelled'].includes(o.status));
+
+  return (
+    <div className="page-body">
+
+      {/* Search */}
+      <div style={{ position:'relative', marginBottom:10 }}>
+        <span style={{ position:'absolute', left:13, top:'50%', transform:'translateY(-50%)',
+          fontSize:14, pointerEvents:'none', zIndex:1 }}>🔍</span>
+        <input type="search" className="search-bar"
+          style={{ paddingLeft:38, paddingRight: search ? 36 : 16 }}
+          placeholder="Search orders, guest, room, items…"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        {search && (
+          <button onClick={() => setSearch('')} style={{
+            position:'absolute', right:12, top:'50%', transform:'translateY(-50%)',
+            background:'none', border:'none', color:'var(--cream4)',
+            fontSize:13, cursor:'pointer', padding:4, lineHeight:1,
+          }}>✕</button>
+        )}
+      </div>
+
+      {/* Filters */}
+      <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap', alignItems:'center' }}>
+        <select className="field-sel" style={{ flex:'1 1 110px', width:'auto', minWidth:0 }}
+          value={filter.status} onChange={e => setFilter(f => ({...f, status:e.target.value}))}>
+          <option value="">All Status</option>
+          {STATUSES.map(s => <option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}
+        </select>
+        <select className="field-sel" style={{ flex:'1 1 110px', width:'auto', minWidth:0 }}
+          value={filter.order_type} onChange={e => setFilter(f => ({...f, order_type:e.target.value}))}>
+          <option value="">All Types</option>
+          <option value="dine-in">Dine In</option>
+          <option value="room-service">Room Service</option>
+          <option value="takeaway">Takeaway</option>
+        </select>
+        <input type="date" className="field-inp"
+          style={{ flex:'1 1 130px', width:'auto', minWidth:0 }}
+          value={filter.date} onChange={e => setFilter(f => ({...f, date:e.target.value}))} />
+        <button className="btn btn-ghost btn-sm" onClick={load} style={{ flexShrink:0 }}>↻</button>
+        <button className="btn btn-primary" style={{ flexShrink:0, marginLeft:'auto' }}
+          onClick={() => setCreate(true)}>+ New Order</button>
+      </div>
+
+      {/* Lists */}
+      {loading ? (
+        <div style={{ display:'flex', justifyContent:'center', padding:40 }}><Spinner size={28}/></div>
+      ) : (
+        <>
+          {active.length > 0 && <>
+            <div className="form-section">Active Orders ({active.length})</div>
+            <div className="orders-grid">
+              {active.map(o => <OrderCard key={o.id} order={o} currentUser={user}
+                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
+            </div>
+          </>}
+          {history.length > 0 && <>
+            <div className="form-section" style={{ marginTop:20 }}>History ({history.length})</div>
+            <div className="orders-grid">
+              {history.map(o => <OrderCard key={o.id} order={o} currentUser={user}
+                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
+            </div>
+          </>}
+          {shown.length === 0 && <EmptyState icon={q ? '🔍' : '📋'}
+            message={q ? `No orders matching "${search}"` : 'No orders found'} />}
+        </>
+      )}
+
+      {showCreate && <CreateOrderModal onClose={() => setCreate(false)}
+        onCreated={() => { setCreate(false); load(); toast('Order created!','success'); }} />}
+      {invoice  && <InvoiceModal data={invoice} onClose={() => setInvoice(null)} />}
+      {payOrder && <PaymentModal order={payOrder} onClose={() => setPayOrder(null)}
+        onPaid={() => { setPayOrder(null); load(); toast('Payment recorded!','success'); }} />}
+    </div>
+  );
+
+  async function handleStatusChange(id, status) {
+    try { await api.orderStatus(id, {status}); toast(`Order → ${status}`,'info'); load(); }
+    catch (e) { toast(e.message,'error'); }
+  }
+  async function handleInvoice(id) {
+    try { const r = await api.invoice(id); setInvoice(r.data); }
+    catch (e) { toast(e.message,'error'); }
+  }
+}
+
+/* ─────────────────────────────────────────
+   ORDER CARD
+───────────────────────────────────────── */
+function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
+  const [open,         setOpen]        = useState(true);
+  const [showComments, setShowComments] = useState(false);
+  const elapsed = Math.floor((Date.now() - new Date(o.created_at)) / 60000);
+  const tColor  = elapsed < 10 ? 'var(--green)' : elapsed < 20 ? 'var(--amber)' : 'var(--red)';
+  const who     = o.guest_name
+    || (o.room_number  ? `Room ${o.room_number}`   : '')
+    || (o.table_number ? `Table ${o.table_number}` : 'Takeaway');
+
+  return (
+    <div className={`order-card ${o.status}`}>
+      <div className="order-hd" onClick={() => setOpen(v => !v)} style={{ cursor:'pointer' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:8 }}>
+          <div style={{ minWidth:0, flex:1 }}>
+            <div className="order-num">{o.order_number}</div>
+            <div className="order-cust">{who}</div>
+            <div className="order-meta">
+              <Badge status={o.order_type}/>
+              <Badge status={o.status}/>
+              <Badge status={o.payment_status}/>
+            </div>
+          </div>
+          <div style={{ textAlign:'right', flexShrink:0 }}>
+            <div style={{ fontSize:11, fontWeight:700, color:tColor }}>{elapsed}m ago</div>
+            <div style={{ fontSize:16, fontWeight:700, color:'var(--gold-lt)' }}>{INR(o.total_amount)}</div>
+            <div style={{ fontSize:9, color:'var(--cream4)' }}>
+              {new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {open && (
+        <div className="order-body">
+          <div className="order-items-list">
+            {(o.items||[]).map((i,idx) => <span key={idx} className="item-chip">{i.item_name} ×{i.quantity}</span>)}
+          </div>
+          {o.notes && <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:8 }}>📝 {o.notes}</div>}
+
+          <div className="order-totals">
+            <span style={{ fontSize:11 }}>Sub {INR(o.subtotal)} + GST {INR(o.tax_amount)}</span>
+            <span className="order-grand">{INR(o.total_amount)}</span>
+          </div>
+
+          {/* Status */}
+          <div style={{ display:'flex', gap:4, flexWrap:'wrap', marginBottom:8 }}>
+            {STATUSES
+              .filter(s => !(s === 'cancelled' && o.status === 'completed'))
+              .map(s => (
+                <button key={s} title={s} style={{ flex:1, minWidth:46 }}
+                  className={`status-btn${o.status===s?' active-state':''}`}
+                  onClick={() => onStatus(o.id, s)}>
+                  {STATUS_LABEL[s]}
+                </button>
+              ))}
+          </div>
+
+          {/* Actions */}
+          <div style={{ display:'flex', gap:6 }}>
+            <button className="btn btn-ghost btn-sm" onClick={onInvoice}
+              style={{ flex:1, justifyContent:'center' }}>🧾 Invoice</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowComments(v => !v)}
+              style={{ flex:1, justifyContent:'center' }}>
+              💬 Notes{showComments ? ' ▲' : ' ▼'}
+            </button>
+            {o.payment_status === 'pending' && (
+              <button className="btn btn-green btn-sm" onClick={onPay}
+                style={{ flex:1, justifyContent:'center' }}>💳 Pay</button>
+            )}
+          </div>
+
+          {/* Comments */}
+          {showComments && (
+            <CommentsPanel entityType="order" entityId={o.id} currentUser={currentUser} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────
+   CREATE ORDER MODAL
+───────────────────────────────────────── */
+function CreateOrderModal({ onClose, onCreated }) {
+  const toast = useToast();
+  const [menuGroups, setMenuGroups] = useState([]);
+  const [rooms,      setRooms]      = useState([]);
+  const [tables,     setTables]     = useState([]);
+  const [cart,       setCart]       = useState([]);
+  const [form,       setForm]       = useState({ order_type:'dine-in', table_id:'', room_id:'', notes:'' });
+  const [saving,     setSaving]     = useState(false);
+  const [catFilter,  setCatFilter]  = useState('');
+  const [itemSearch, setItemSearch] = useState('');
+  const [tab,        setTab]        = useState('menu'); // mobile only
+  const [step,       setStep]       = useState('build'); // 'build' | 'confirm'
+  const searchRef = useRef(null);
+
+  useEffect(() => {
+    Promise.all([api.menuPublic(), api.rooms({status:'occupied'}), api.tables({status:'available'})])
+      .then(([m, r, t]) => { setMenuGroups(m.data||[]); setRooms(r.data||[]); setTables(t.data||[]); })
+      .catch(e => toast(e.message,'error'));
+  }, []);
+
+  function addToCart(item) {
+    if (item.stock_quantity <= 0) { toast('Out of stock','error'); return; }
+    setCart(prev => {
+      const ex = prev.find(c => c.id === item.id);
+      if (ex) return prev.map(c => c.id === item.id ? {...c, qty:c.qty+1} : c);
+      return [...prev, {...item, qty:1}];
+    });
+  }
+  function changeQty(id, d) {
+    setCart(prev => prev.map(c => c.id===id ? {...c, qty:c.qty+d} : c).filter(c => c.qty>0));
+  }
+
+  const allItems = menuGroups.flatMap(g => g.items||[]);
+  const sq = itemSearch.toLowerCase().trim();
+  const filtered = allItems.filter(item => {
+    const okCat    = !catFilter  || item.category_id === catFilter;
+    const okSearch = !sq         || item.name.toLowerCase().includes(sq) || (item.description||'').toLowerCase().includes(sq);
+    return okCat && okSearch;
+  });
+
+  const subtotal  = cart.reduce((s,i) => s + i.price*i.qty, 0);
+  const tax       = cart.reduce((s,i) => s + i.price*i.qty*i.gst_percentage/100, 0);
+  const total     = subtotal + tax;
+  const cartCount = cart.reduce((s,i) => s + i.qty, 0);
+
+  async function handlePlace() {
+    if (!cart.length)                                         { toast('Add items','error');    return; }
+    if (form.order_type==='dine-in'      && !form.table_id)  { toast('Select table','error'); return; }
+    if (form.order_type==='room-service' && !form.room_id)   { toast('Select room','error');  return; }
+    setSaving(true);
+    try {
+      await api.createOrder({
+        order_type: form.order_type,
+        table_id:  form.order_type==='dine-in'      ? form.table_id : undefined,
+        room_id:   form.order_type==='room-service'  ? form.room_id  : undefined,
+        notes:     form.notes,
+        items:     cart.map(i => ({menu_item_id:i.id, quantity:i.qty})),
+      });
+      onCreated();
+    } catch(e) { toast(e.message,'error'); }
+    finally    { setSaving(false); }
+  }
+
+  const isMobile = window.innerWidth <= 768;
+
+  return (
+    <Modal title="New Order" maxWidth={920} onClose={onClose}>
+
+      {/* ── Mobile tab bar ── */}
+      <div style={{ display:'flex', gap:4, marginBottom:12,
+        background:'var(--card3)', borderRadius:'var(--r-md)', padding:3,
+        // hide on desktop via media not possible inline — use a wrapper class
+      }} className="co-mob-tabs">
+        {[{id:'menu',label:'🍴 Menu'},{id:'cart',label:`🛒 Cart${cartCount?' ('+cartCount+')':''}`}].map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{
+            flex:1, padding:'8px 6px', borderRadius:'calc(var(--r-md) - 2px)',
+            border: tab===t.id ? '1px solid var(--gold-rim)' : 'none',
+            background: tab===t.id ? 'var(--gold-glow)' : 'transparent',
+            color: tab===t.id ? 'var(--gold-lt)' : 'var(--cream4)',
+            fontWeight:700, fontSize:12, cursor:'pointer', fontFamily:'inherit',
+          }}>{t.label}</button>
+        ))}
+      </div>
+
+      {/* ── Two-column layout ── */}
+      <div className="co-layout">
+
+        {/* LEFT — Menu */}
+        <div className="co-menu-col" style={{ display: isMobile && tab!=='menu' ? 'none' : 'flex', flexDirection:'column' }}>
+
+          {/* Search */}
+          <div style={{ position:'relative', marginBottom:10, flexShrink:0 }}>
+            <span style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)', fontSize:13, pointerEvents:'none', zIndex:1 }}>🔍</span>
+            <input ref={searchRef} type="search" className="search-bar"
+              style={{ paddingLeft:32, paddingRight: itemSearch?32:14, height:38, fontSize:13 }}
+              placeholder="Search items…" value={itemSearch}
+              onChange={e => { setItemSearch(e.target.value); setCatFilter(''); }}
+              autoComplete="off" />
+            {itemSearch && (
+              <button onClick={() => { setItemSearch(''); searchRef.current?.focus(); }} style={{
+                position:'absolute', right:10, top:'50%', transform:'translateY(-50%)',
+                background:'none', border:'none', color:'var(--cream4)', fontSize:11, cursor:'pointer', padding:4,
+              }}>✕</button>
+            )}
+          </div>
+
+          {/* Category chips */}
+          {!itemSearch && (
+            <div style={{ display:'flex', gap:6, overflowX:'auto', paddingBottom:8, marginBottom:6, flexShrink:0, scrollbarWidth:'none' }}>
+              <button className={`cat-chip${!catFilter?' active':''}`} onClick={() => setCatFilter('')}>All</button>
+              {menuGroups.map(g => (
+                <button key={g.id} className={`cat-chip${catFilter===g.id?' active':''}`}
+                  onClick={() => setCatFilter(g.id)}>{g.name}</button>
+              ))}
+            </div>
+          )}
+
+          {/* Item list — this is the scrollable area */}
+          <div style={{ flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch' }}>
+            {sq && filtered.length===0 && (
+              <div style={{ textAlign:'center', color:'var(--cream4)', padding:24, fontSize:12 }}>No items match "{itemSearch}"</div>
+            )}
+            {filtered.map(item => {
+              const inCart = cart.find(c => c.id===item.id);
+              const oos    = item.stock_quantity <= 0;
+              return (
+                <div key={item.id}
+                  onClick={() => !oos && addToCart(item)}
+                  style={{
+                    display:'flex', alignItems:'center', gap:10, padding:'9px 6px',
+                    borderBottom:'var(--border2)', cursor: oos?'not-allowed':'pointer',
+                    opacity: oos?.4:1, transition:'background .1s',
+                  }}
+                  onMouseEnter={e => { if(!oos) e.currentTarget.style.background='var(--card2)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.background=''; }}>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontSize:13, fontWeight:700, lineHeight:1.3 }}>{item.name}</div>
+                    {item.description && (
+                      <div style={{ fontSize:10, color:'var(--cream4)', marginTop:1, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                        {item.description}
+                      </div>
+                    )}
+                    <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:3 }}>
+                      <span style={{ fontSize:13, fontWeight:700, color:'var(--gold-lt)' }}>{INR(item.price)}</span>
+                      <span style={{ fontSize:9, color:'var(--cream4)' }}>GST {item.gst_percentage}%</span>
+                      {oos
+                        ? <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'1px 5px', borderRadius:99 }}>Out of stock</span>
+                        : item.stock_quantity<=5
+                          ? <span style={{ fontSize:9, color:'var(--amber)', background:'var(--amber-s)', padding:'1px 5px', borderRadius:99 }}>Only {item.stock_quantity} left</span>
+                          : null}
+                    </div>
+                  </div>
+                  {inCart ? (
+                    <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }} onClick={e => e.stopPropagation()}>
+                      <button style={qtyBtn} onClick={() => changeQty(item.id,-1)}>−</button>
+                      <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{inCart.qty}</span>
+                      <button style={qtyBtn} onClick={() => changeQty(item.id,+1)}>+</button>
+                    </div>
+                  ) : (
+                    <button disabled={oos}
+                      onClick={e => { e.stopPropagation(); if(!oos) addToCart(item); }}
+                      style={{ width:30, height:30, borderRadius:'50%', flexShrink:0,
+                        background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
+                        color:'var(--gold-lt)', fontSize:20, fontWeight:700,
+                        cursor: oos?'not-allowed':'pointer', opacity: oos?.3:1,
+                        display:'flex', alignItems:'center', justifyContent:'center' }}>+</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Vertical divider (desktop only) */}
+        <div className="co-divider" />
+
+        {/* RIGHT — Cart */}
+        <div className="co-cart-col" style={{ display: isMobile && tab!=='cart' ? 'none' : 'flex', flexDirection:'column', gap:10 }}>
+
+          {/* Order type */}
+          <div style={{ display:'flex', gap:5, flexShrink:0 }}>
+            {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'room-service',i:'🛎',l:'Room Svc'},{k:'takeaway',i:'🥡',l:'Takeaway'}].map(t => (
+              <button key={t.k}
+                onClick={() => setForm(f => ({...f, order_type:t.k, table_id:'', room_id:''}))}
+                style={{
+                  flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:2,
+                  padding:'7px 4px', borderRadius:'var(--r-md)', cursor:'pointer',
+                  fontSize:10, fontWeight:700, fontFamily:'inherit',
+                  background: form.order_type===t.k ? 'var(--gold-glow)' : 'var(--card3)',
+                  border:     form.order_type===t.k ? '1px solid var(--gold-rim)' : 'var(--border2)',
+                  color:      form.order_type===t.k ? 'var(--gold-lt)' : 'var(--cream4)',
+                }}>
+                <span style={{ fontSize:17 }}>{t.i}</span>{t.l}
+              </button>
+            ))}
+          </div>
+
+          {/* Table selector */}
+          {form.order_type==='dine-in' && (
+            <select className="field-sel" style={{ flexShrink:0 }}
+              value={form.table_id} onChange={e => setForm(f => ({...f, table_id:e.target.value}))}>
+              <option value="">Select table…</option>
+              {tables.length===0
+                ? <option disabled>No available tables</option>
+                : tables.map(t => <option key={t.id} value={t.id}>Table {t.table_number} (cap. {t.capacity}{t.location?` — ${t.location}`:''})</option>)}
+            </select>
+          )}
+
+          {/* Room selector */}
+          {form.order_type==='room-service' && (
+            <select className="field-sel" style={{ flexShrink:0 }}
+              value={form.room_id} onChange={e => setForm(f => ({...f, room_id:e.target.value}))}>
+              <option value="">Select room…</option>
+              {rooms.length===0
+                ? <option disabled>No occupied rooms</option>
+                : rooms.map(r => <option key={r.id} value={r.id}>Room {r.room_number} — {r.guest_name}</option>)}
+            </select>
+          )}
+
+          {/* Cart items — scrollable */}
+          <div style={{ flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch', minHeight:80 }}>
+            {cart.length===0 ? (
+              <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+                padding:20, color:'var(--cream4)', fontSize:12, textAlign:'center', gap:6, height:'100%' }}>
+                <span style={{ fontSize:28, opacity:.35 }}>🛒</span>
+                Tap menu items to add
+              </div>
+            ) : cart.map(item => (
+              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--border2)' }}>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ fontWeight:700, fontSize:12, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{item.name}</div>
+                  <div style={{ fontSize:11, color:'var(--gold-lt)', marginTop:2 }}>
+                    {INR(item.price)} × {item.qty} = <strong>{INR(item.price*item.qty)}</strong>
+                  </div>
+                </div>
+                <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }}>
+                  <button style={qtyBtn} onClick={() => changeQty(item.id,-1)}>−</button>
+                  <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{item.qty}</span>
+                  <button style={qtyBtn} onClick={() => changeQty(item.id,+1)}>+</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Totals */}
+          {cart.length>0 && (
+            <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:3 }}>
+                <span>Subtotal</span><span>{INR(subtotal)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:0 }}>
+                <span>GST</span><span>{INR(tax)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:15, fontWeight:700,
+                borderTop:'var(--border)', paddingTop:7, marginTop:6, color:'var(--cream)' }}>
+                <span>Total</span><span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Notes */}
+          <input className="field-inp" placeholder="Notes (optional)" value={form.notes} style={{ flexShrink:0 }}
+            onChange={e => setForm(f => ({...f, notes:e.target.value}))} maxLength={200} />
+
+          {/* Review Order → goes to confirm step */}
+          <button className="btn btn-primary"
+            onClick={() => {
+              if (!cart.length)                                         { toast('Add items','error');    return; }
+              if (form.order_type==='dine-in'      && !form.table_id)  { toast('Select table','error'); return; }
+              if (form.order_type==='room-service' && !form.room_id)   { toast('Select room','error');  return; }
+              setStep('confirm');
+              setTab('cart'); // on mobile, switch to cart view so confirm is visible
+            }}
+            disabled={!cart.length}
+            style={{ width:'100%', justifyContent:'center', padding:13, fontSize:14, flexShrink:0 }}>
+            Review Order →
+          </button>
+
+        </div>
+      </div>
+
+      {/* ── Confirm step overlay ── */}
+      {step === 'confirm' && (
+        <div style={{
+          position:'absolute', inset:0, zIndex:10,
+          background:'var(--card)',
+          borderRadius:'inherit',
+          padding:'20px 20px 24px',
+          display:'flex', flexDirection:'column', gap:14,
+          overflowY:'auto',
+        }}>
+          {/* Header */}
+          <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+            <button onClick={() => setStep('build')} style={{
+              background:'none', border:'none', color:'var(--cream4)',
+              fontSize:20, cursor:'pointer', padding:'2px 6px', lineHeight:1,
+            }}>←</button>
+            <div>
+              <div style={{ fontWeight:700, fontSize:16, color:'var(--cream)' }}>Confirm Order</div>
+              <div style={{ fontSize:11, color:'var(--cream4)' }}>Review before placing</div>
+            </div>
+          </div>
+
+          {/* Order type + destination */}
+          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+              <span style={{ fontSize:22 }}>
+                {form.order_type==='dine-in' ? '🪑' : form.order_type==='room-service' ? '🛎' : '🥡'}
+              </span>
+              <div>
+                <div style={{ fontWeight:700, fontSize:13, textTransform:'capitalize', color:'var(--cream)' }}>
+                  {form.order_type.replace('-',' ')}
+                </div>
+                <div style={{ fontSize:11, color:'var(--gold-lt)' }}>
+                  {form.order_type==='dine-in'
+                    ? (tables.find(t => t.id===form.table_id) ? `Table ${tables.find(t => t.id===form.table_id).table_number}` : '—')
+                    : form.order_type==='room-service'
+                      ? (rooms.find(r => r.id===form.room_id) ? `Room ${rooms.find(r => r.id===form.room_id).room_number} — ${rooms.find(r => r.id===form.room_id).guest_name}` : '—')
+                      : 'Walk-in / Takeaway'
+                  }
+                </div>
+              </div>
+            </div>
+            {form.notes && (
+              <div style={{ marginTop:8, fontSize:11, color:'var(--cream4)', borderTop:'var(--border2)', paddingTop:8 }}>
+                📝 {form.notes}
+              </div>
+            )}
+          </div>
+
+          {/* Items list */}
+          <div>
+            <div style={{ fontSize:10, fontWeight:700, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>
+              Items ({cartCount})
+            </div>
+            <div style={{ display:'flex', flexDirection:'column', gap:0 }}>
+              {cart.map((item, idx) => (
+                <div key={item.id} style={{
+                  display:'flex', justifyContent:'space-between', alignItems:'center',
+                  padding:'9px 0',
+                  borderBottom: idx < cart.length-1 ? 'var(--border2)' : 'none',
+                }}>
+                  <div style={{ minWidth:0, flex:1 }}>
+                    <div style={{ fontWeight:700, fontSize:13 }}>{item.name}</div>
+                    <div style={{ fontSize:11, color:'var(--cream4)', marginTop:1 }}>
+                      {INR(item.price)} × {item.qty}
+                    </div>
+                  </div>
+                  <div style={{ fontWeight:700, fontSize:13, color:'var(--gold-lt)', flexShrink:0, marginLeft:12 }}>
+                    {INR(item.price * item.qty)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Totals summary */}
+          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
+            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:4 }}>
+              <span>Subtotal</span><span>{INR(subtotal)}</span>
+            </div>
+            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:4 }}>
+              <span>GST</span><span>{INR(tax)}</span>
+            </div>
+            <div style={{
+              display:'flex', justifyContent:'space-between',
+              fontSize:18, fontWeight:700, color:'var(--cream)',
+              borderTop:'var(--border)', paddingTop:10, marginTop:4,
+            }}>
+              <span>Total</span>
+              <span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+            </div>
+          </div>
+
+          {/* Action buttons */}
+          <div style={{ display:'flex', gap:10, marginTop:'auto' }}>
+            <button className="btn btn-ghost" onClick={() => setStep('build')}
+              style={{ flex:1, justifyContent:'center', minHeight:46 }}>
+              ← Edit Cart
+            </button>
+            <button className={`btn btn-primary${saving?' btn-loading':''}`}
+              onClick={handlePlace} disabled={saving}
+              style={{ flex:2, justifyContent:'center', minHeight:46, fontSize:15 }}>
+              {saving ? '' : `✓ Place Order — ${INR(total)}`}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ─────────────────────────────────────────
+   PAYMENT MODAL
+───────────────────────────────────────── */
+function PaymentModal({ order, onClose, onPaid }) {
+  const toast = useToast();
+  const [mode, setMode]   = useState('cash');
+  const [ref,  setRef]    = useState('');
+  const [saving, setSave] = useState(false);
+
+  async function handlePay() {
+    setSave(true);
+    try {
+      await api.payment(order.id, {payment_mode:mode, amount:order.total_amount, transaction_reference:ref});
+      onPaid();
+    } catch(e) { toast(e.message,'error'); }
+    finally    { setSave(false); }
+  }
+
+  return (
+    <Modal title="Record Payment" subtitle={`Order ${order.order_number}`} onClose={onClose}>
+      <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
+        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:4 }}>
+          <span style={{ fontSize:12, color:'var(--cream4)' }}>Total Due</span>
+          <span style={{ fontWeight:700, fontSize:20, color:'var(--gold-lt)' }}>{INR(order.total_amount)}</span>
+        </div>
+        <div style={{ fontSize:11, color:'var(--cream4)' }}>
+          {order.order_type==='room-service' ? `Room ${order.room_number} — ${order.guest_name}`
+            : order.table_number ? `Table ${order.table_number}` : 'Takeaway'}
+        </div>
+      </div>
+
+      <div className="field">
+        <label className="field-label">Payment Mode</label>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
+          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['room_charge','🏨','Room Charge']].map(([k,ic,lb]) => (
+            <button key={k} onClick={() => setMode(k)} className="btn btn-sm" style={{
+              justifyContent:'center', minHeight:44,
+              background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
+              border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
+              color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+            }}>{ic} {lb}</button>
+          ))}
+        </div>
+      </div>
+
+      {mode!=='cash' && (
+        <div className="field">
+          <label className="field-label">Reference / Transaction ID</label>
+          <input className="field-inp" placeholder="Txn ref (optional)" value={ref} onChange={e=>setRef(e.target.value)} />
+        </div>
+      )}
+      {mode==='room_charge' && (
+        <div className="alert alert-info">🏨 Charge added to room ledger, settled at checkout.</div>
+      )}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${saving?' btn-loading':''}`} onClick={handlePay} disabled={saving}>
+          {saving ? '' : `Collect ${INR(order.total_amount)}`}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ─────────────────────────────────────────
+   INVOICE MODAL
+───────────────────────────────────────── */
+function InvoiceModal({ data, onClose }) {
+  const { hotel, order, totals } = data;
+  return (
+    <Modal title="" maxWidth={700} onClose={onClose}>
+      <div className="no-print" style={{ display:'flex', gap:8, marginBottom:16, justifyContent:'flex-end' }}>
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" onClick={() => window.print()}>🖨️ Print Invoice</button>
+      </div>
+      <div className="invoice-box" id="invoice-print">
+        <div className="inv-hotel">
+          <h1>{hotel.name}</h1><p>{hotel.address}</p>
+          <p>{hotel.phone} | GSTIN: {hotel.gst_no}</p>
+        </div>
+        <div className="inv-divider"/>
+
+        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:12, flexWrap:'wrap', gap:8 }}>
+          <div>
+            <div style={{ fontSize:10, color:'#888' }}>INVOICE</div>
+            <div style={{ fontWeight:700, fontSize:15, color:'#1a1208' }}>{order.order_number}</div>
+            <div style={{ fontSize:11, color:'#888' }}>{new Date(order.created_at).toLocaleString()}</div>
+          </div>
+          <div style={{ textAlign:'right' }}>
+            <div style={{ fontSize:10, color:'#888' }}>CUSTOMER</div>
+            <div style={{ fontWeight:700, color:'#1a1208' }}>
+              {order.guest_name||(order.room_number?`Room ${order.room_number}`:'')||(order.table_number?`Table ${order.table_number}`:'Takeaway')}
+            </div>
+            <div style={{ fontSize:11, color:'#888', textTransform:'capitalize' }}>{order.order_type}</div>
+          </div>
+        </div>
+
+        <div style={{ overflowX:'auto' }}>
+          <table className="inv-items-table">
+            <thead><tr>
+              <th>Item</th><th style={{textAlign:'right'}}>Qty</th><th style={{textAlign:'right'}}>Rate</th>
+              <th style={{textAlign:'right'}}>GST%</th><th style={{textAlign:'right'}}>Tax</th><th style={{textAlign:'right'}}>Amount</th>
+            </tr></thead>
+            <tbody>
+              {(order.items||[]).map((i,idx) => (
+                <tr key={idx}>
+                  <td>{i.item_name}</td>
+                  <td style={{textAlign:'right'}}>{i.quantity}</td>
+                  <td style={{textAlign:'right'}}>{INR(i.unit_price)}</td>
+                  <td style={{textAlign:'right'}}>{i.gst_percent}%</td>
+                  <td style={{textAlign:'right'}}>{INR(i.tax_amount)}</td>
+                  <td style={{textAlign:'right'}}>{INR(i.subtotal+i.tax_amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div style={{ display:'flex', gap:20, marginTop:14, flexWrap:'wrap' }}>
+          <div style={{ flex:1, minWidth:160 }}>
+            <div style={{ fontSize:10, color:'#888', marginBottom:5, textTransform:'uppercase', letterSpacing:1 }}>GST Summary</div>
+            <table className="inv-gst-table">
+              <thead><tr><th>Rate</th><th>Taxable</th><th>Tax</th></tr></thead>
+              <tbody>
+                {Object.entries(totals.gst_breakdown).map(([k,v]) => (
+                  <tr key={k}><td>{k}</td><td>{INR(v.taxable)}</td><td>{INR(v.tax)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ minWidth:190 }}>
+            <div className="inv-row"><span>Subtotal</span><span>{INR(totals.subtotal)}</span></div>
+            <div className="inv-row"><span>Total Tax</span><span>{INR(totals.tax_amount)}</span></div>
+            <div className="inv-total-row"><span>TOTAL</span><span>{INR(totals.total_amount)}</span></div>
+            {order.payments?.map((p,i) => (
+              <div key={i} className="inv-row" style={{ marginTop:4, color:'#4caf82' }}>
+                <span>Paid ({p.payment_mode.replace('_',' ')})</span><span>{INR(p.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="inv-divider" style={{ marginTop:20 }}/>
+        <div style={{ textAlign:'center', fontSize:11, color:'#888' }}>Thank you for your patronage</div>
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,629 @@
+import { useState, useEffect, useCallback } from 'react';
+import { api } from '../../utils/api';
+import { INR, Badge, Modal, EmptyState, Spinner, Field } from '../../components/shared';
+import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
+import CommentsPanel from '../../components/shared/CommentsPanel';
+
+/* ── constants ─────────────────────────────────────────── */
+const REQ_CATEGORIES = [
+  { k:'housekeeping', icon:'🧹', label:'Housekeeping' },
+  { k:'maintenance',  icon:'🔧', label:'Maintenance'  },
+  { k:'food',         icon:'🍽️', label:'Food & Drink'  },
+  { k:'amenities',    icon:'🛎️', label:'Amenities'     },
+  { k:'complaint',    icon:'⚠️', label:'Complaint'     },
+  { k:'general',      icon:'📋', label:'General'       },
+];
+const REQ_PRIORITY = [
+  { k:'low',    label:'Low',    color:'var(--cream4)'  },
+  { k:'normal', label:'Normal', color:'var(--cream3)'  },
+  { k:'high',   label:'High',   color:'var(--amber)'   },
+  { k:'urgent', label:'Urgent', color:'var(--red)'     },
+];
+const REQ_STATUS = {
+  open:        { label:'Open',        color:'var(--amber)', bg:'var(--amber-s)' },
+  in_progress: { label:'In Progress', color:'var(--gold-lt)', bg:'var(--gold-glow)' },
+  resolved:    { label:'Resolved',    color:'var(--green)', bg:'var(--green-s)' },
+};
+
+function catInfo(k)  { return REQ_CATEGORIES.find(c=>c.k===k) || REQ_CATEGORIES[5]; }
+function priInfo(k)  { return REQ_PRIORITY.find(p=>p.k===k)   || REQ_PRIORITY[1]; }
+function stInfo(k)   { return REQ_STATUS[k]                    || REQ_STATUS.open; }
+
+/* ── RoomsPage ──────────────────────────────────────────── */
+export default function RoomsPage() {
+  const toast = useToast();
+  const { user } = useAuth();
+  const [rooms,       setRooms]      = useState([]);
+  const [loading,     setLoading]    = useState(true);
+  const [filter,      setFilter]     = useState('');
+  const [checkinRoom, setCheckinRoom] = useState(null);
+  const [ledgerRoom,  setLedgerRoom]  = useState(null);
+  const [settleRoom,  setSettleRoom]  = useState(null);
+  const [reqRoom,     setReqRoom]     = useState(null); // requests modal
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.rooms(filter ? { status: filter } : {});
+      setRooms(r.data);
+    } catch(e) { toast(e.message,'error'); }
+    finally { setLoading(false); }
+  }, [filter, toast]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function handleCheckout(room) {
+    if (!window.confirm(`Check out ${room.guest_name} from Room ${room.room_number}?`)) return;
+    try { await api.checkOut(room.id); toast(`Room ${room.room_number} checked out`,'success'); load(); }
+    catch(e) { toast(e.message,'error'); }
+  }
+  async function handleSetMaintenance(room) {
+    try { await api.roomStatus(room.id,{status:'maintenance'}); toast(`Room ${room.room_number} → maintenance`,'info'); load(); }
+    catch(e) { toast(e.message,'error'); }
+  }
+  async function handleMarkVacant(room) {
+    try { await api.roomStatus(room.id,{status:'vacant'}); toast(`Room ${room.room_number} now vacant`,'success'); load(); }
+    catch(e) { toast(e.message,'error'); }
+  }
+
+  const grouped = {
+    occupied:    rooms.filter(r => r.status==='occupied'),
+    vacant:      rooms.filter(r => r.status==='vacant'),
+    maintenance: rooms.filter(r => r.status==='maintenance'),
+  };
+
+  const renderSection = (label, list) => list.length > 0 && (
+    <>
+      <div className="form-section">{label} ({list.length})</div>
+      <div className="rooms-grid">
+        {list.map(room => (
+          <RoomCard key={room.id} room={room} currentUser={user}
+            onCheckin={()=>setCheckinRoom(room)}
+            onCheckout={()=>handleCheckout(room)}
+            onLedger={()=>setLedgerRoom(room)}
+            onSettle={()=>setSettleRoom(room)}
+            onMaintenance={()=>handleSetMaintenance(room)}
+            onMarkVacant={()=>handleMarkVacant(room)}
+            onRequests={()=>setReqRoom(room)} />
+        ))}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="page-body">
+      {/* Filter bar */}
+      <div style={{ display:'flex', gap:9, marginBottom:18, flexWrap:'wrap', alignItems:'center' }}>
+        {['','occupied','vacant','maintenance'].map(s => (
+          <button key={s} onClick={()=>setFilter(s)}
+            className={`btn btn-sm${filter===s?' btn-primary':' btn-ghost'}`}>
+            {s===''?'All Rooms':s.charAt(0).toUpperCase()+s.slice(1)}
+          </button>
+        ))}
+        <div style={{ marginLeft:'auto', display:'flex', gap:12, fontSize:11, color:'var(--cream4)' }}>
+          <span>🏨 {grouped.occupied.length}</span>
+          <span>🟢 {grouped.vacant.length}</span>
+          <span>🔧 {grouped.maintenance.length}</span>
+        </div>
+      </div>
+
+      {loading ? (
+        <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28}/></div>
+      ) : (
+        <>
+          {(!filter||filter==='occupied')    && renderSection('Occupied',    grouped.occupied)}
+          {(!filter||filter==='vacant')      && <div style={{marginTop:18}}>{renderSection('Vacant',      grouped.vacant)}</div>}
+          {(!filter||filter==='maintenance') && <div style={{marginTop:18}}>{renderSection('Maintenance', grouped.maintenance)}</div>}
+          {rooms.length===0 && <EmptyState icon="🏨" message="No rooms found"/>}
+        </>
+      )}
+
+      {checkinRoom && <CheckinModal room={checkinRoom} onClose={()=>setCheckinRoom(null)}
+        onDone={()=>{setCheckinRoom(null);load();}}/>}
+      {ledgerRoom  && <LedgerModal  room={ledgerRoom}  onClose={()=>setLedgerRoom(null)}/>}
+      {settleRoom  && <SettleModal  room={settleRoom}  onClose={()=>setSettleRoom(null)}
+        onDone={()=>{setSettleRoom(null);load();toast('Ledger settled!','success');}}/>}
+      {reqRoom     && <RequestsModal room={reqRoom} currentUser={user} onClose={()=>setReqRoom(null)}/>}
+    </div>
+  );
+}
+
+/* ── Room Card ──────────────────────────────────────────── */
+function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenance, onMarkVacant, onRequests, currentUser }) {
+  const isOccupied    = room.status === 'occupied';
+  const isVacant      = room.status === 'vacant';
+  const isMaintenance = room.status === 'maintenance';
+
+  const nights = isOccupied && room.check_in_date && room.check_out_date
+    ? Math.ceil((new Date(room.check_out_date)-new Date(room.check_in_date))/86400000) : 0;
+
+  return (
+    <div className={`room-card ${room.status}`}>
+      {/* Header */}
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:8 }}>
+        <div>
+          <div className="room-number">{room.room_number}</div>
+          <div className="room-type">{room.room_type} • Floor {room.floor}</div>
+        </div>
+        <Badge status={room.status}/>
+      </div>
+
+      {/* Guest info */}
+      {isOccupied && (
+        <div>
+          <div className="room-guest">👤 {room.guest_name}</div>
+          {room.guest_phone && <div className="room-dates">📞 {room.guest_phone}</div>}
+          <div className="room-dates" style={{marginTop:4}}>
+            In: {new Date(room.check_in_date).toLocaleDateString()}<br/>
+            Out: {new Date(room.check_out_date).toLocaleDateString()}
+            {nights>0 && <span style={{color:'var(--gold-lt)',marginLeft:5}}>({nights}n)</span>}
+          </div>
+        </div>
+      )}
+
+      {/* Action buttons */}
+      <div className="room-actions" style={{marginTop:12}}>
+        {isVacant && (
+          <>
+            <button className="btn btn-primary btn-sm" onClick={onCheckin}>Check In</button>
+            <button className="btn btn-ghost btn-sm" onClick={onMaintenance}>🔧</button>
+          </>
+        )}
+        {isOccupied && (
+          <>
+            <button className="btn btn-ghost btn-sm" onClick={onLedger}>📋 Ledger</button>
+            <button className="btn btn-ghost btn-sm" style={{color:'var(--green)'}} onClick={onSettle}>💳 Settle</button>
+            <button className="btn btn-danger btn-sm" onClick={onCheckout}>Check Out</button>
+          </>
+        )}
+        {isMaintenance && (
+          <button className="btn btn-primary btn-sm" onClick={onMarkVacant}>Mark Vacant</button>
+        )}
+      </div>
+
+      {/* Requests + Notes button row */}
+      <div style={{ display:'flex', gap:7, marginTop:10 }}>
+        <button onClick={onRequests} style={{
+          flex:1, padding:'7px 0', borderRadius:'var(--r-md)', cursor:'pointer',
+          background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
+          color:'var(--gold-lt)', fontSize:11, fontWeight:700, fontFamily:'inherit',
+          display:'flex', alignItems:'center', justifyContent:'center', gap:5,
+          transition:'all .12s',
+        }}
+        onMouseEnter={e=>{e.currentTarget.style.background='rgba(201,147,58,.28)';}}
+        onMouseLeave={e=>{e.currentTarget.style.background='var(--gold-glow)';}}>
+          🔔 Requests
+        </button>
+      </div>
+
+      {/* Staff notes (comments) inline */}
+      <CommentsPanel entityType="room" entityId={room.id} currentUser={currentUser}/>
+    </div>
+  );
+}
+
+/* ── Requests Modal ─────────────────────────────────────── */
+function RequestsModal({ room, currentUser, onClose }) {
+  const toast = useToast();
+  const [requests, setRequests]   = useState([]);
+  const [loading,  setLoading]    = useState(true);
+  const [showForm, setShowForm]   = useState(false);
+  const [filterSt, setFilterSt]   = useState('');   // '' | 'open' | 'in_progress' | 'resolved'
+  const [form, setForm] = useState({
+    category:'general', priority:'normal', title:'', description:'',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { loadReqs(); }, []);
+
+  async function loadReqs() {
+    setLoading(true);
+    try {
+      const r = await api.roomRequests({ room_id: room.id });
+      setRequests(r.data || []);
+    } catch(e) { toast(e.message,'error'); }
+    finally { setLoading(false); }
+  }
+
+  async function handleCreate() {
+    if (!form.title.trim()) { toast('Title required','error'); return; }
+    setSaving(true);
+    try {
+      await api.createRoomRequest({ ...form, room_id: room.id, title: form.title.trim() });
+      toast('Request raised','success');
+      setShowForm(false);
+      setForm({ category:'general', priority:'normal', title:'', description:'' });
+      loadReqs();
+    } catch(e) { toast(e.message,'error'); }
+    finally { setSaving(false); }
+  }
+
+  async function handleStatus(id, status) {
+    try {
+      await api.updateRoomRequest(id, { status });
+      setRequests(prev => prev.map(r => r.id===id ? {...r, status, resolved_at: status==='resolved'?new Date().toISOString():r.resolved_at} : r));
+      toast(status==='resolved' ? '✅ Marked resolved' : 'Status updated','success');
+    } catch(e) { toast(e.message,'error'); }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm('Delete this request?')) return;
+    try {
+      await api.deleteRoomRequest(id);
+      setRequests(prev => prev.filter(r => r.id!==id));
+    } catch(e) { toast(e.message,'error'); }
+  }
+
+  const shown = filterSt ? requests.filter(r=>r.status===filterSt) : requests;
+  const openCount = requests.filter(r=>r.status==='open').length;
+  const inpCount  = requests.filter(r=>r.status==='in_progress').length;
+
+  return (
+    <Modal title={`Room ${room.room_number} — Requests`}
+      subtitle={room.guest_name || undefined}
+      maxWidth={560} onClose={onClose}>
+
+      {/* Stats + filter row */}
+      <div style={{ display:'flex', gap:7, marginBottom:16, flexWrap:'wrap', alignItems:'center' }}>
+        {[
+          { k:'', label:'All', count: requests.length },
+          { k:'open',        label:'Open',        count: openCount },
+          { k:'in_progress', label:'In Progress',  count: inpCount },
+          { k:'resolved',    label:'Resolved',     count: requests.filter(r=>r.status==='resolved').length },
+        ].map(f => (
+          <button key={f.k} onClick={()=>setFilterSt(f.k)}
+            style={{
+              padding:'5px 12px', borderRadius:99, fontFamily:'inherit',
+              fontSize:11, fontWeight:700, cursor:'pointer',
+              background: filterSt===f.k ? 'var(--gold-glow)' : 'transparent',
+              border: filterSt===f.k ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.08)',
+              color: filterSt===f.k ? 'var(--gold-lt)' : 'var(--cream4)',
+            }}>
+            {f.label}
+            {f.count > 0 && <span style={{ marginLeft:5, opacity:.7 }}>({f.count})</span>}
+          </button>
+        ))}
+        <button onClick={()=>setShowForm(v=>!v)}
+          className="btn btn-primary btn-sm"
+          style={{ marginLeft:'auto' }}>
+          {showForm ? '✕ Cancel' : '+ New Request'}
+        </button>
+      </div>
+
+      {/* New request form */}
+      {showForm && (
+        <div style={{ background:'var(--card3)', borderRadius:'var(--r-lg)',
+          padding:16, marginBottom:16, border:'1px solid var(--gold-rim)' }}>
+          <div style={{ fontSize:12, fontWeight:700, color:'var(--gold-lt)', marginBottom:12 }}>
+            🔔 Raise New Request
+          </div>
+
+          {/* Category chips */}
+          <div style={{ marginBottom:12 }}>
+            <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:6, textTransform:'uppercase', letterSpacing:.8 }}>Category</div>
+            <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+              {REQ_CATEGORIES.map(c => (
+                <button key={c.k} onClick={()=>setForm(f=>({...f,category:c.k}))}
+                  style={{
+                    padding:'5px 10px', borderRadius:99, fontSize:11, fontWeight:600,
+                    cursor:'pointer', fontFamily:'inherit',
+                    background: form.category===c.k ? 'var(--gold-glow)' : 'transparent',
+                    border: form.category===c.k ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.08)',
+                    color: form.category===c.k ? 'var(--gold-lt)' : 'var(--cream4)',
+                  }}>
+                  {c.icon} {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Priority */}
+          <div style={{ marginBottom:12 }}>
+            <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:6, textTransform:'uppercase', letterSpacing:.8 }}>Priority</div>
+            <div style={{ display:'flex', gap:6 }}>
+              {REQ_PRIORITY.map(p => (
+                <button key={p.k} onClick={()=>setForm(f=>({...f,priority:p.k}))}
+                  style={{
+                    flex:1, padding:'6px 0', borderRadius:8, fontSize:11, fontWeight:700,
+                    cursor:'pointer', fontFamily:'inherit', textAlign:'center',
+                    background: form.priority===p.k ? p.color+'22' : 'transparent',
+                    border: form.priority===p.k ? '1px solid '+p.color : '1px solid rgba(255,248,230,.08)',
+                    color: form.priority===p.k ? p.color : 'var(--cream4)',
+                  }}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Title */}
+          <input className="field-inp" placeholder="Brief title (e.g. AC not working)" maxLength={200}
+            value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))}
+            style={{ marginBottom:8 }} autoFocus/>
+
+          {/* Description */}
+          <textarea className="field-inp" placeholder="Additional details (optional)" rows={2}
+            value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))}
+            maxLength={600} style={{ resize:'none', marginBottom:12 }}/>
+
+          <button className={`btn btn-primary${saving?' btn-loading':''}`}
+            onClick={handleCreate} disabled={saving||!form.title.trim()}
+            style={{ width:'100%', justifyContent:'center' }}>
+            {saving ? '' : '🔔 Raise Request'}
+          </button>
+        </div>
+      )}
+
+      {/* Requests list */}
+      {loading ? (
+        <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner/></div>
+      ) : shown.length === 0 ? (
+        <EmptyState icon={filterSt ? '🔍' : '🔔'} message={filterSt ? 'No requests with this status' : 'No requests yet'}/>
+      ) : (
+        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+          {shown.map(req => {
+            const cat = catInfo(req.category);
+            const pri = priInfo(req.priority);
+            const st  = stInfo(req.status);
+            return (
+              <div key={req.id} style={{
+                background:'var(--card3)', borderRadius:'var(--r-lg)',
+                border:'1px solid rgba(255,248,230,.07)',
+                borderLeft:`3px solid ${st.color}`,
+                padding:'12px 14px',
+                transition:'border-color .15s',
+              }}>
+                {/* Top row */}
+                <div style={{ display:'flex', alignItems:'flex-start', gap:8, marginBottom:8 }}>
+                  <span style={{ fontSize:18, flexShrink:0, marginTop:1 }}>{cat.icon}</span>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontWeight:700, fontSize:13, color:'var(--cream)', marginBottom:2 }}>
+                      {req.title}
+                    </div>
+                    {req.description && (
+                      <div style={{ fontSize:11, color:'var(--cream4)', lineHeight:1.45, marginBottom:4 }}>
+                        {req.description}
+                      </div>
+                    )}
+                    <div style={{ display:'flex', gap:6, flexWrap:'wrap', alignItems:'center' }}>
+                      {/* Status pill */}
+                      <span style={{
+                        background: st.bg, color: st.color,
+                        fontSize:9, fontWeight:800, padding:'2px 8px', borderRadius:99,
+                        textTransform:'uppercase', letterSpacing:.5,
+                      }}>{st.label}</span>
+                      {/* Priority */}
+                      <span style={{ fontSize:9, color:pri.color, fontWeight:700 }}>
+                        {req.priority==='urgent'?'🔴':req.priority==='high'?'🟠':req.priority==='low'?'🔵':'⚪'} {pri.label}
+                      </span>
+                      <span style={{ fontSize:9, color:'var(--cream4)' }}>
+                        {cat.label}
+                      </span>
+                      {req.raised_by && (
+                        <span style={{ fontSize:9, color:'var(--cream4)' }}>by {req.raised_by}</span>
+                      )}
+                      <span style={{ fontSize:9, color:'var(--cream4)', marginLeft:'auto' }}>
+                        {new Date(req.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
+                        {' '}{new Date(req.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Resolved info */}
+                {req.status==='resolved' && req.resolved_at && (
+                  <div style={{ fontSize:10, color:'var(--green)', marginBottom:8,
+                    background:'var(--green-s)', padding:'4px 8px', borderRadius:6 }}>
+                    ✅ Resolved {new Date(req.resolved_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
+                    {' at '}{new Date(req.resolved_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                {req.status !== 'resolved' && (
+                  <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+                    {req.status === 'open' && (
+                      <button onClick={()=>handleStatus(req.id,'in_progress')}
+                        style={{ padding:'5px 12px', borderRadius:99, fontSize:10, fontWeight:700,
+                          background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
+                          color:'var(--gold-lt)', cursor:'pointer', fontFamily:'inherit' }}>
+                        ▶ Start
+                      </button>
+                    )}
+                    {req.status === 'in_progress' && (
+                      <button onClick={()=>handleStatus(req.id,'open')}
+                        style={{ padding:'5px 12px', borderRadius:99, fontSize:10, fontWeight:700,
+                          background:'transparent', border:'1px solid rgba(255,248,230,.1)',
+                          color:'var(--cream4)', cursor:'pointer', fontFamily:'inherit' }}>
+                        ◀ Re-open
+                      </button>
+                    )}
+                    <button onClick={()=>handleStatus(req.id,'resolved')}
+                      style={{ padding:'5px 12px', borderRadius:99, fontSize:10, fontWeight:700,
+                        background:'var(--green-s)', border:'1px solid rgba(76,175,130,.3)',
+                        color:'var(--green)', cursor:'pointer', fontFamily:'inherit' }}>
+                      ✓ Resolve
+                    </button>
+                    {['admin','manager'].includes(currentUser?.role) && (
+                      <button onClick={()=>handleDelete(req.id)}
+                        style={{ marginLeft:'auto', padding:'5px 10px', borderRadius:99, fontSize:10, fontWeight:700,
+                          background:'var(--red-s)', border:'1px solid rgba(224,85,85,.3)',
+                          color:'var(--red)', cursor:'pointer', fontFamily:'inherit' }}>
+                        🗑
+                      </button>
+                    )}
+                  </div>
+                )}
+                {req.status === 'resolved' && ['admin','manager'].includes(currentUser?.role) && (
+                  <button onClick={()=>handleDelete(req.id)}
+                    style={{ padding:'4px 10px', borderRadius:99, fontSize:10, fontWeight:700,
+                      background:'var(--red-s)', border:'1px solid rgba(224,85,85,.3)',
+                      color:'var(--red)', cursor:'pointer', fontFamily:'inherit' }}>
+                    🗑 Delete
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Check-in Modal ─────────────────────────────────────── */
+function CheckinModal({ room, onClose, onDone }) {
+  const toast = useToast();
+  const localDate = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const tomorrow  = () => { const d=new Date(Date.now()+86400000); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+
+  const [form, setForm] = useState({ guest_name:'', guest_phone:'', check_in_date:localDate(), check_out_date:tomorrow() });
+  const [loading, setLoading] = useState(false);
+  const setF = (k,v) => setForm(f=>({...f,[k]:v}));
+
+  async function handleCheckin() {
+    if (!form.guest_name.trim()) { toast('Guest name required','error'); return; }
+    if (new Date(form.check_out_date)<=new Date(form.check_in_date)) { toast('Check-out must be after check-in','error'); return; }
+    setLoading(true);
+    try { await api.checkIn(room.id,form); toast(`Room ${room.room_number} — ${form.guest_name} checked in`,'success'); onDone(); }
+    catch(e) { toast(e.message,'error'); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <Modal title={`Check In — Room ${room.room_number}`} onClose={onClose} maxWidth={420}>
+      <div className="form-section">{room.room_type} · Floor {room.floor}</div>
+      <Field label="Guest Name *">
+        <input className="field-inp" value={form.guest_name} onChange={e=>setF('guest_name',e.target.value)}
+          placeholder="Full name" autoFocus maxLength={100}/>
+      </Field>
+      <Field label="Guest Phone">
+        <input className="field-inp" value={form.guest_phone} onChange={e=>setF('guest_phone',e.target.value)}
+          placeholder="+91 98765 43210" type="tel" maxLength={20}/>
+      </Field>
+      <div className="field-grid">
+        <Field label="Check-in Date *">
+          <input className="field-inp" type="date" value={form.check_in_date} onChange={e=>setF('check_in_date',e.target.value)}/>
+        </Field>
+        <Field label="Check-out Date *">
+          <input className="field-inp" type="date" value={form.check_out_date} onChange={e=>setF('check_out_date',e.target.value)} min={form.check_in_date}/>
+        </Field>
+      </div>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${loading?' btn-loading':''}`} onClick={handleCheckin} disabled={loading}>
+          {loading?'':'Confirm Check-In'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Ledger Modal ───────────────────────────────────────── */
+function LedgerModal({ room, onClose }) {
+  const toast = useToast();
+  const [data, setData]     = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(()=>{
+    api.roomLedger(room.id).then(r=>setData(r.data)).catch(e=>toast(e.message,'error')).finally(()=>setLoading(false));
+  },[room.id]);
+
+  return (
+    <Modal title={`Room Ledger — ${room.room_number}`} subtitle={room.guest_name} onClose={onClose} maxWidth={580}>
+      {loading ? <div style={{display:'flex',justifyContent:'center',padding:24}}><Spinner/></div>
+      : !data   ? <EmptyState message="Could not load ledger"/>
+      : (
+        <>
+          {data.orders.length===0
+            ? <div style={{padding:20,textAlign:'center',color:'var(--cream4)'}}>No unpaid orders</div>
+            : (
+              <table className="data-table">
+                <thead><tr><th>#</th><th>Items</th><th>Status</th><th>Time</th><th>Amount</th></tr></thead>
+                <tbody>
+                  {data.orders.map(o=>(
+                    <tr key={o.id}>
+                      <td style={{fontFamily:'monospace',fontSize:10}}>{o.order_number}</td>
+                      <td>{(o.items||[]).map(i=>`${i.item_name}×${i.quantity}`).join(', ')}</td>
+                      <td><Badge status={o.status}/></td>
+                      <td style={{fontSize:10,color:'var(--cream4)'}}>{new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td>
+                      <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(o.total_amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginTop:14,
+            display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+            <span style={{color:'var(--cream4)'}}>Total Pending</span>
+            <span style={{fontSize:20,fontWeight:900,color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
+          </div>
+          <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/* ── Settle Modal ───────────────────────────────────────── */
+function SettleModal({ room, onClose, onDone }) {
+  const toast = useToast();
+  const [mode, setMode]     = useState('cash');
+  const [ref,  setRef]      = useState('');
+  const [data, setData]     = useState(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(()=>{ api.roomLedger(room.id).then(r=>setData(r.data)).catch(()=>{}); },[room.id]);
+
+  async function handleSettle() {
+    setLoading(true);
+    try { await api.settleRoom(room.id,{payment_mode:mode,transaction_reference:ref}); onDone(); }
+    catch(e) { toast(e.message,'error'); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <Modal title={`Settle Room ${room.room_number}`} subtitle={room.guest_name} onClose={onClose} maxWidth={420}>
+      {data && (
+        <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:13,marginBottom:16,
+          display:'flex',justifyContent:'space-between'}}>
+          <div>
+            <div style={{fontSize:11,color:'var(--cream4)'}}>Total Pending</div>
+            <div style={{fontSize:24,fontWeight:900,color:'var(--red)'}}>{INR(data.total_due)}</div>
+          </div>
+          <div style={{textAlign:'right',fontSize:11,color:'var(--cream4)'}}>
+            <div>{data.orders.length} orders</div><div>Room {room.room_number}</div>
+          </div>
+        </div>
+      )}
+      <Field label="Payment Mode">
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
+          {['cash','card','upi','room_charge'].map(m=>(
+            <button key={m} onClick={()=>setMode(m)} className="btn btn-sm" style={{
+              justifyContent:'center',
+              background:mode===m?'var(--gold-glow)':'var(--card3)',
+              border:mode===m?'1px solid var(--gold-rim)':'var(--border2)',
+              color:mode===m?'var(--gold-lt)':'var(--cream4)',
+            }}>
+              {m==='cash'?'💵':m==='card'?'💳':m==='upi'?'📱':'🏨'} {m.replace('_',' ')}
+            </button>
+          ))}
+        </div>
+      </Field>
+      {mode!=='cash' && (
+        <Field label="Transaction Reference">
+          <input className="field-inp" placeholder="Txn ID (optional)" value={ref} onChange={e=>setRef(e.target.value)}/>
+        </Field>
+      )}
+      <div className="alert alert-warn" style={{marginBottom:14}}>⚠️ All pending orders will be marked paid and room checked out.</div>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${loading?' btn-loading':''}`} onClick={handleSettle} disabled={loading}>
+          {loading?'':'Settle & Check Out'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
