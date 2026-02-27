@@ -8,34 +8,27 @@ const JWT_EXPIRES = process.env.JWT_EXPIRES || '8h';
 function signToken(payload) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES, issuer: 'hotel-pos' });
 }
-
 function signSuperToken(payload) {
-  return jwt.sign({ ...payload, _super: true }, JWT_SECRET,
-    { expiresIn: '12h', issuer: 'hotel-pos-super' });
+  return jwt.sign({ ...payload, _super:true }, JWT_SECRET, { expiresIn:'12h', issuer:'hotel-pos-super' });
 }
 
-/** Verify JWT for regular hotel users — also injects tenant_id into req */
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer '))
     return res.status(401).json({ success:false, error:'Authorization header missing' });
-
   const token = header.slice(7);
   let decoded;
   try {
     decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos' });
   } catch (err) {
-    const msg = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
-    return res.status(401).json({ success:false, error: msg });
+    return res.status(401).json({ success:false, error: err.name==='TokenExpiredError' ? 'Session expired. Please log in again.' : 'Invalid token' });
   }
-
   try {
     const r = await query(
       `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
-              t.is_active AS tenant_active, t.plan,
+              t.is_active AS tenant_active, t.plan, t.plan_expires_at,
               t.feature_rooms, t.feature_orders, t.feature_reports
-       FROM users u
-       JOIN tenants t ON t.id = u.tenant_id
+       FROM users u JOIN tenants t ON t.id = u.tenant_id
        WHERE u.id = $1`, [decoded.id]
     );
     const user = r.rows[0];
@@ -43,9 +36,12 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ success:false, error:'Account not found or disabled' });
     if (!user.tenant_active)
       return res.status(403).json({ success:false, error:'Account suspended. Contact support.' });
-
-    req.user      = user;
-    req.tenantId  = user.tenant_id;   // always available in every controller
+    req.user     = user;
+    req.tenantId = user.tenant_id;
+    // Expose feature flags directly on user for controller checks
+    req.user.feature_rooms   = user.feature_rooms;
+    req.user.feature_orders  = user.feature_orders;
+    req.user.feature_reports = user.feature_reports;
     next();
   } catch (err) {
     logger.error('Auth middleware DB error:', err);
@@ -53,24 +49,19 @@ async function requireAuth(req, res, next) {
   }
 }
 
-/** Verify super-admin JWT */
 async function requireSuperAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer '))
     return res.status(401).json({ success:false, error:'Authorization required' });
-
   const token = header.slice(7);
   let decoded;
   try {
     decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos-super' });
   } catch {
-    return res.status(401).json({ success:false, error:'Invalid or expired super-admin token' });
+    return res.status(401).json({ success:false, error:'Invalid or expired token' });
   }
-
   try {
-    const r = await query(
-      'SELECT id,name,email,is_active FROM super_admins WHERE id=$1', [decoded.id]
-    );
+    const r = await query('SELECT id,name,email,is_active FROM super_admins WHERE id=$1', [decoded.id]);
     const sa = r.rows[0];
     if (!sa || !sa.is_active)
       return res.status(401).json({ success:false, error:'Super-admin not found or disabled' });
@@ -86,8 +77,7 @@ function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ success:false, error:'Not authenticated' });
     if (!roles.includes(req.user.role))
-      return res.status(403).json({ success:false,
-        error:`Access denied. Allowed roles: ${roles.join(', ')}` });
+      return res.status(403).json({ success:false, error:`Access denied. Required: ${roles.join(', ')}` });
     next();
   };
 }

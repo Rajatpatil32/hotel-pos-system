@@ -34,6 +34,7 @@ export default function OrdersPage({ createMode = false }) {
   const [showCreate, setCreate]   = useState(createMode);
   const [invoice,    setInvoice]  = useState(null);
   const [payOrder,   setPayOrder] = useState(null);
+  const [mainTab,    setMainTab]  = useState('orders'); // 'orders' | 'tables'
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +67,21 @@ export default function OrdersPage({ createMode = false }) {
   return (
     <div className="page-body">
 
+      {/* Top tabs: Orders / Tables */}
+      {['admin','manager'].includes(user?.role) && (
+        <div style={{ display:'flex', gap:6, marginBottom:14 }}>
+          <button className={`btn${mainTab==='orders'?' btn-primary':' btn-ghost'}`}
+            onClick={() => setMainTab('orders')}>📋 Orders</button>
+          <button className={`btn${mainTab==='tables'?' btn-primary':' btn-ghost'}`}
+            onClick={() => setMainTab('tables')}>🪑 Tables</button>
+        </div>
+      )}
+
+      {/* Tables Management */}
+      {mainTab === 'tables' && <TablesManager toast={toast} user={user}/>}
+
+      {/* Orders tab */}
+      {mainTab === 'orders' && (<>
       {/* Search */}
       <div style={{ position:'relative', marginBottom:10 }}>
         <span style={{ position:'absolute', left:13, top:'50%', transform:'translateY(-50%)',
@@ -124,16 +140,18 @@ export default function OrdersPage({ createMode = false }) {
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
             </div>
           </>}
-          {shown.length === 0 && <EmptyState icon={q ? '🔍' : '📋'}
-            message={q ? `No orders matching "${search}"` : 'No orders found'} />}
+          {shown.length === 0 && <EmptyState icon={search ? '🔍' : '📋'}
+            message={search ? `No orders matching "${search}"` : 'No orders found'} />}
         </>
       )}
 
       {showCreate && <CreateOrderModal onClose={() => setCreate(false)}
+        features={user?.features || {}}
         onCreated={() => { setCreate(false); load(); toast('Order created!','success'); }} />}
       {invoice  && <InvoiceModal data={invoice} onClose={() => setInvoice(null)} />}
       {payOrder && <PaymentModal order={payOrder} onClose={() => setPayOrder(null)}
         onPaid={() => { setPayOrder(null); load(); toast('Payment recorded!','success'); }} />}
+      </>)}
     </div>
   );
 
@@ -234,7 +252,7 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
 /* ─────────────────────────────────────────
    CREATE ORDER MODAL
 ───────────────────────────────────────── */
-function CreateOrderModal({ onClose, onCreated }) {
+function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const toast = useToast();
   const [menuGroups, setMenuGroups] = useState([]);
   const [rooms,      setRooms]      = useState([]);
@@ -242,28 +260,59 @@ function CreateOrderModal({ onClose, onCreated }) {
   const [cart,       setCart]       = useState([]);
   const [form,       setForm]       = useState({ order_type:'dine-in', table_id:'', room_id:'', notes:'' });
   const [saving,     setSaving]     = useState(false);
+  const [loadErr,    setLoadErr]    = useState('');
   const [catFilter,  setCatFilter]  = useState('');
   const [itemSearch, setItemSearch] = useState('');
-  const [tab,        setTab]        = useState('menu'); // mobile only
-  const [step,       setStep]       = useState('build'); // 'build' | 'confirm'
+  const [tab,        setTab]        = useState('menu');
+  const [step,       setStep]       = useState('build');
   const searchRef = useRef(null);
 
+  const hasRooms = features.rooms !== false;
+
   useEffect(() => {
-    Promise.all([api.menuPublic(), api.rooms({status:'occupied'}), api.tables({status:'available'})])
-      .then(([m, r, t]) => { setMenuGroups(m.data||[]); setRooms(r.data||[]); setTables(t.data||[]); })
-      .catch(e => toast(e.message,'error'));
-  }, []);
+    const calls = [api.menuPublic(), api.tables({status:'available'})];
+    if (hasRooms) calls.push(api.rooms({status:'occupied'}));
+    Promise.all(calls)
+      .then(([m, t, r]) => {
+        setMenuGroups(m.data||[]);
+        setTables(t.data||[]);
+        if (r) setRooms(r.data||[]);
+        // If no categories/items exist, show a helpful error
+        if (!m.data?.length) {
+          setLoadErr('No menu items found. Please add categories and items in Menu Management first.');
+        }
+      })
+      .catch(e => setLoadErr(e.message));
+  }, [hasRooms]);
+
+  // If room-service was selected but rooms disabled, switch to dine-in
+  useEffect(() => {
+    if (!hasRooms && form.order_type === 'room-service') {
+      setForm(f => ({...f, order_type:'dine-in', room_id:''}));
+    }
+  }, [hasRooms, form.order_type]);
 
   function addToCart(item) {
-    if (item.stock_quantity <= 0) { toast('Out of stock','error'); return; }
+    if (item.stock_quantity <= 0) { toast('Out of stock — cannot add','error'); return; }
     setCart(prev => {
       const ex = prev.find(c => c.id === item.id);
-      if (ex) return prev.map(c => c.id === item.id ? {...c, qty:c.qty+1} : c);
+      if (ex) {
+        if (ex.qty >= item.stock_quantity) {
+          toast(`Only ${item.stock_quantity} left in stock`, 'warn');
+          return prev;
+        }
+        return prev.map(c => c.id === item.id ? {...c, qty:c.qty+1} : c);
+      }
       return [...prev, {...item, qty:1}];
     });
   }
   function changeQty(id, d) {
-    setCart(prev => prev.map(c => c.id===id ? {...c, qty:c.qty+d} : c).filter(c => c.qty>0));
+    setCart(prev => prev.map(c => {
+      if (c.id !== id) return c;
+      const newQty = c.qty + d;
+      if (newQty > c.stock_quantity) { toast(`Only ${c.stock_quantity} left in stock`, 'warn'); return c; }
+      return {...c, qty: newQty};
+    }).filter(c => c.qty > 0));
   }
 
   const allItems = menuGroups.flatMap(g => g.items||[]);
@@ -302,10 +351,24 @@ function CreateOrderModal({ onClose, onCreated }) {
   return (
     <Modal title="New Order" maxWidth={920} onClose={onClose}>
 
+      {/* ── No menu items guard ── */}
+      {loadErr && (
+        <div style={{ padding:'24px 0', textAlign:'center' }}>
+          <div style={{ fontSize:40, marginBottom:12 }}>🍽️</div>
+          <div style={{ color:'var(--amber)', fontWeight:700, fontSize:15, marginBottom:8 }}>
+            Menu Not Ready
+          </div>
+          <div style={{ color:'var(--cream3)', fontSize:13, lineHeight:1.7, marginBottom:20 }}>
+            {loadErr}
+          </div>
+          <button className="btn btn-ghost" onClick={onClose}>Close</button>
+        </div>
+      )}
+
+      {!loadErr && (<>
       {/* ── Mobile tab bar ── */}
       <div style={{ display:'flex', gap:4, marginBottom:12,
         background:'var(--card3)', borderRadius:'var(--r-md)', padding:3,
-        // hide on desktop via media not possible inline — use a wrapper class
       }} className="co-mob-tabs">
         {[{id:'menu',label:'🍴 Menu'},{id:'cart',label:`🛒 Cart${cartCount?' ('+cartCount+')':''}`}].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
@@ -415,7 +478,9 @@ function CreateOrderModal({ onClose, onCreated }) {
 
           {/* Order type */}
           <div style={{ display:'flex', gap:5, flexShrink:0 }}>
-            {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'room-service',i:'🛎',l:'Room Svc'},{k:'takeaway',i:'🥡',l:'Takeaway'}].map(t => (
+            {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'room-service',i:'🛎',l:'Room Svc'},{k:'takeaway',i:'🥡',l:'Takeaway'}]
+              .filter(t => t.k !== 'room-service' || hasRooms)
+              .map(t => (
               <button key={t.k}
                 onClick={() => setForm(f => ({...f, order_type:t.k, table_id:'', room_id:''}))}
                 style={{
@@ -622,6 +687,7 @@ function CreateOrderModal({ onClose, onCreated }) {
           </div>
         </div>
       )}
+      </>)}
     </Modal>
   );
 }
@@ -660,7 +726,9 @@ function PaymentModal({ order, onClose, onPaid }) {
       <div className="field">
         <label className="field-label">Payment Mode</label>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
-          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['room_charge','🏨','Room Charge']].map(([k,ic,lb]) => (
+          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['room_charge','🏨','Room Charge']]
+            .filter(([k]) => k !== 'room_charge' || order.order_type === 'room-service')
+            .map(([k,ic,lb]) => (
             <button key={k} onClick={() => setMode(k)} className="btn btn-sm" style={{
               justifyContent:'center', minHeight:44,
               background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
@@ -771,6 +839,270 @@ function InvoiceModal({ data, onClose }) {
 
         <div className="inv-divider" style={{ marginTop:20 }}/>
         <div style={{ textAlign:'center', fontSize:11, color:'#888' }}>Thank you for your patronage</div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Tables Manager Component ─────────────────────────────── */
+function TablesManager({ toast, user }) {
+  const [tables,    setTables]    = useState([]);
+  const [loading,   setLoading]   = useState(true);
+  const [editTable, setEditTable] = useState(null);
+  const [showAdd,   setShowAdd]   = useState(false);
+  const [qrTable,   setQrTable]   = useState(null); // QR code popup
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { const r = await api.tables(); setTables(r.data); }
+    catch (e) { toast(e.message,'error'); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function handleDelete(t) {
+    if (!window.confirm(`Delete Table ${t.table_number}?\nThis cannot be undone.`)) return;
+    try { await api.deleteTable(t.id); toast('Table deleted','info'); load(); }
+    catch (e) { toast(e.message,'error'); }
+  }
+
+  async function handleStatusChange(t, status) {
+    try { await api.tableStatus(t.id, {status}); load(); }
+    catch (e) { toast(e.message,'error'); }
+  }
+
+  const STATUS_COLOR = {
+    available: 'var(--green)', occupied: 'var(--amber)', reserved: 'var(--blue, #5b9cf6)'
+  };
+
+  // Group tables by floor
+  const floors = [...new Set(tables.map(t => t.floor || 1))].sort((a,b)=>a-b);
+
+  return (
+    <div>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
+        <div className="form-section" style={{ margin:0 }}>
+          Restaurant Tables ({tables.length})
+        </div>
+        {['admin','manager'].includes(user?.role) && (
+          <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Table</button>
+        )}
+      </div>
+
+      {loading ? (
+        <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28}/></div>
+      ) : tables.length === 0 ? (
+        <EmptyState icon="🪑" message="No tables yet. Add your first table."/>
+      ) : (
+        floors.map(floor => (
+          <div key={floor} style={{ marginBottom:20 }}>
+            <div style={{ fontSize:11, fontWeight:700, color:'var(--cream4)',
+              textTransform:'uppercase', letterSpacing:'1px', marginBottom:8 }}>
+              {floors.length > 1 ? `Floor ${floor}` : 'All Tables'}
+            </div>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', gap:10 }}>
+              {tables.filter(t => (t.floor||1) === floor).map(t => (
+                <div key={t.id} className="card" style={{
+                  borderLeft:`3px solid ${STATUS_COLOR[t.status]||'var(--cream4)'}`,
+                  padding:14,
+                }}>
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
+                    <div style={{ fontWeight:800, fontSize:15, color:'var(--cream)' }}>
+                      T{t.table_number}
+                    </div>
+                    <Badge status={t.status}/>
+                  </div>
+                  <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:10 }}>
+                    👥 {t.capacity} seats
+                    {t.location ? ` · ${t.location}` : ''}
+                  </div>
+                  <div style={{ display:'flex', gap:5, flexWrap:'wrap' }}>
+                    {['admin','manager'].includes(user?.role) && (<>
+                      <select value={t.status} onChange={e=>handleStatusChange(t,e.target.value)}
+                        className="field-sel" style={{ flex:1, fontSize:10, padding:'3px 6px', minWidth:0 }}>
+                        <option value="available">Available</option>
+                        <option value="occupied">Occupied</option>
+                        <option value="reserved">Reserved</option>
+                      </select>
+                      <button className="btn btn-ghost btn-sm" title="QR Code"
+                        onClick={() => setQrTable(t)}>QR</button>
+                      <button className="btn btn-ghost btn-sm" title="Edit"
+                        onClick={() => setEditTable(t)}>✎</button>
+                      <button className="btn btn-danger btn-sm" title="Delete"
+                        onClick={() => handleDelete(t)}>🗑</button>
+                    </>)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+
+      {showAdd && (
+        <TableModal onClose={() => setShowAdd(false)}
+          onSaved={() => { setShowAdd(false); load(); toast('Table added','success'); }}/>
+      )}
+      {editTable && (
+        <TableModal table={editTable} onClose={() => setEditTable(null)}
+          onSaved={() => { setEditTable(null); load(); toast('Table updated','success'); }}/>
+      )}
+      {qrTable && (
+        <QRCodeModal table={qrTable} onClose={() => setQrTable(null)}/>
+      )}
+    </div>
+  );
+}
+
+function TableModal({ table, onClose, onSaved }) {
+  const toast = useToast();
+  const [form, setForm] = useState({
+    table_number: table?.table_number || '',
+    capacity:     table?.capacity     || 4,
+    floor:        table?.floor        || 1,
+    location:     table?.location     || '',
+  });
+  const [loading, setLoad] = useState(false);
+  const [errors,  setErrors] = useState({});
+  const setF = (k,v) => { setForm(f => ({...f,[k]:v})); setErrors(e => ({...e,[k]:''})); };
+
+  async function handleSave() {
+    const e = {};
+    if (!form.table_number.trim()) e.table_number = 'Table number required';
+    if (form.capacity < 1) e.capacity = 'At least 1 seat required';
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setLoad(true);
+    try {
+      if (table) await api.updateTable(table.id, form);
+      else        await api.createTable(form);
+      onSaved();
+    } catch (err) { toast(err.message,'error'); }
+    finally { setLoad(false); }
+  }
+
+  return (
+    <Modal title={table ? 'Edit Table' : 'Add Table'} onClose={onClose} maxWidth={400}>
+      <div className="field">
+        <label className="field-label">Table Number / Name *</label>
+        <input className="field-inp" value={form.table_number}
+          onChange={e => setF('table_number', e.target.value)}
+          placeholder="e.g. 1, 2, A-1, VIP-1" autoFocus maxLength={20}/>
+        {errors.table_number && <div className="field-error">{errors.table_number}</div>}
+      </div>
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <div className="field" style={{ margin:0 }}>
+          <label className="field-label">Seats *</label>
+          <input className="field-inp" type="number" min={1} max={50} value={form.capacity}
+            onChange={e => setF('capacity', parseInt(e.target.value)||4)}/>
+          {errors.capacity && <div className="field-error">{errors.capacity}</div>}
+        </div>
+        <div className="field" style={{ margin:0 }}>
+          <label className="field-label">Floor</label>
+          <input className="field-inp" type="number" min={1} max={20} value={form.floor}
+            onChange={e => setF('floor', parseInt(e.target.value)||1)}/>
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label">Section / Location (optional)</label>
+        <input className="field-inp" value={form.location}
+          onChange={e => setF('location', e.target.value)}
+          placeholder="e.g. Indoor, Terrace, Garden, Bar" maxLength={50}/>
+      </div>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${loading?' btn-loading':''}`}
+          onClick={handleSave} disabled={loading}>
+          {loading ? '' : (table ? 'Save Changes' : 'Add Table')}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+
+function QRCodeModal({ table, onClose }) {
+  const tenantSlug = new URLSearchParams(window.location.search).get('slug') 
+    || window.location.hostname.split('.')[0] 
+    || 'YOUR-SLUG';
+  const fullUrl = table.qr_token 
+    ? `${window.location.origin}/qr/${tenantSlug}/${table.qr_token}`
+    : null;
+
+  function copyUrl() {
+    if (!fullUrl) return;
+    navigator.clipboard?.writeText(fullUrl)
+      .then(() => alert('Link copied to clipboard!'))
+      .catch(() => prompt('Copy this link:', fullUrl));
+  }
+
+  function printQR() {
+    if (!fullUrl) return;
+    const win = window.open('','_blank','width=420,height=560');
+    win.document.write(`<!DOCTYPE html><html><head>
+      <title>QR - Table ${table.table_number}</title>
+      <style>
+        body{font-family:Arial,sans-serif;text-align:center;padding:32px;color:#222}
+        h1{font-size:28px;margin:16px 0 4px}
+        p{color:#666;font-size:14px;margin:4px 0}
+        .url{font-size:10px;word-break:break-all;color:#444;margin:20px auto;padding:10px;
+             background:#f5f5f5;border-radius:6px;max-width:320px;border:1px solid #ddd}
+        .inst{font-size:12px;color:#888;margin-top:16px;line-height:1.6}
+        .box{border:2px dashed #ccc;border-radius:16px;padding:24px;display:inline-block;margin:20px auto}
+      </style></head>
+      <body>
+        <div class="box">
+          <div style="font-size:48px">🏨</div>
+          <h1>Table ${table.table_number}</h1>
+          <p>${table.capacity} seats${table.location ? ' &middot; ' + table.location : ''}</p>
+          <p style="margin-top:16px;font-size:15px;font-weight:bold;color:#333">📱 Scan to Order</p>
+          <div class="url">${fullUrl}</div>
+          <div class="inst">
+            1. Scan QR code or visit the link above<br>
+            2. Browse the menu<br>
+            3. Request PIN with your name<br>
+            4. Staff will share your 4-digit PIN<br>
+            5. Enter PIN to start ordering
+          </div>
+        </div>
+      </body></html>`);
+    win.document.close();
+    setTimeout(() => win.print(), 500);
+  }
+
+  return (
+    <Modal title={`Table ${table.table_number} — QR Code`} onClose={onClose} maxWidth={420}>
+      <div style={{ textAlign:'center', padding:'8px 0 16px' }}>
+        <div style={{ fontSize:52, marginBottom:12 }}>📱</div>
+        <p style={{ color:'var(--cream3)', fontSize:13, lineHeight:1.6, marginBottom:16 }}>
+          Customers scan this link to access the menu for{' '}
+          <strong style={{ color:'var(--gold-lt)' }}>Table {table.table_number}</strong>.
+          They browse, request a PIN, and you share the PIN to let them order.
+        </p>
+        {fullUrl ? (
+          <>
+            <div style={{
+              background:'rgba(255,255,255,.04)', border:'1px solid rgba(255,255,255,.08)',
+              borderRadius:8, padding:10, fontSize:10, color:'var(--cream4)',
+              wordBreak:'break-all', marginBottom:14, fontFamily:'monospace', textAlign:'left',
+            }}>
+              {fullUrl}
+            </div>
+            <div style={{ display:'flex', gap:8, justifyContent:'center', flexWrap:'wrap' }}>
+              <button className="btn btn-ghost" onClick={copyUrl}>📋 Copy Link</button>
+              <button className="btn btn-primary" onClick={printQR}>🖨️ Print Card</button>
+            </div>
+          </>
+        ) : (
+          <div style={{ background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.2)',
+            borderRadius:8, padding:12, color:'var(--red)', fontSize:12 }}>
+            ⚠️ No QR token found. Run <strong>migration_v4_complete.sql</strong> in Supabase to generate QR tokens for all tables.
+          </div>
+        )}
+      </div>
+      <div className="modal-actions" style={{ justifyContent:'center' }}>
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
       </div>
     </Modal>
   );

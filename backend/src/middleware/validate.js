@@ -26,8 +26,8 @@ const loginValidator = [
 const createUserValidator = [
   body('name').trim().notEmpty().withMessage('Name required').isLength({ max: 100 }),
   body('email').isEmail().normalizeEmail(),
-  body('password').isLength({ min: 6 }),
-  body('role').isIn(['admin','manager','cashier']),
+  body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('role').optional().isIn(['admin','manager','cashier','staff']),
   handleValidation,
 ];
 

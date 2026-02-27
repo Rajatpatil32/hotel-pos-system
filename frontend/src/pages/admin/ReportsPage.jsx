@@ -339,12 +339,12 @@ function InventoryReport() {
   const [data, setData]     = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api.rptInventory()
-      .then(r => setData(r.data))
-      .catch(e => toast(e.message, 'error'))
-      .finally(() => setLoading(false));
-  }, [toast]);
+ useEffect(() => {
+  api.rptInventory()
+    .then(r => setData(r.data))
+    .catch(e => toast(e.message, 'error'))
+    .finally(() => setLoading(false));
+}, [toast]);
 
   const outOfStock  = data.filter(i => i.stock_quantity === 0);
   const lowStock    = data.filter(i => i.stock_quantity > 0 && i.stock_quantity <= 5);

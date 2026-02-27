@@ -4,90 +4,94 @@ const { logger } = require('../utils/logger');
 
 async function createOrder(req, res) {
   try {
-    const { order_type, table_id=null, room_id=null, items, notes='' } = req.body;
+    const { order_type, table_id = null, room_id = null, items, notes = '' } = req.body;
+    const tid = req.tenantId;
 
-    // Business rule: cannot assign room-service to a vacant room
+    // ── Feature flag enforcement (backend) ──────────────────
+    if (order_type === 'room-service' && req.user?.feature_rooms === false) {
+      return res.status(403).json({ success: false, error: 'Room facility is not enabled for this account.' });
+    }
+    if (req.user?.feature_orders === false) {
+      return res.status(403).json({ success: false, error: 'Order feature is not enabled for this account.' });
+    }
+
     if (order_type === 'room-service' && room_id) {
-      const rm = await query('SELECT status FROM rooms WHERE id=$1', [room_id]);
-      if (!rm.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
+      const rm = await query('SELECT status FROM rooms WHERE id=$1 AND tenant_id=$2', [room_id, tid]);
+      if (!rm.rows.length) return res.status(404).json({ success: false, error: 'Room not found' });
       if (rm.rows[0].status !== 'occupied')
-        return res.status(422).json({ success:false, error:'Cannot place room-service order for a vacant room' });
+        return res.status(422).json({ success: false, error: 'Cannot place room-service for a vacant room' });
     }
 
     let createdOrder;
-
     await withTransaction(async (client) => {
-      // Fetch and validate all menu items
       const resolvedItems = [];
       for (const item of items) {
         const r = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
-          [item.menu_item_id]
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+          [item.menu_item_id, tid]
         );
         if (!r.rows.length || !r.rows[0].is_available)
-          throw Object.assign(new Error(`Item "${item.menu_item_id}" not available`), { status:422 });
-
+          throw Object.assign(new Error(`Item not available`), { status: 422 });
         const mi = r.rows[0];
-        // Business rule: cannot deduct if stock = 0
         if (mi.stock_quantity < item.quantity)
-          throw Object.assign(new Error(`Insufficient stock for "${mi.name}" (available: ${mi.stock_quantity})`), { status:422 });
-
+          throw Object.assign(new Error(`Insufficient stock for "${mi.name}" (only ${mi.stock_quantity} left)`), { status: 422 });
         resolvedItems.push({
           menu_item_id: mi.id,
-          item_name:    mi.name,
-          unit_price:   parseFloat(mi.price),
+          item_name: mi.name,
+          unit_price: parseFloat(mi.price),
           gst_percentage: parseFloat(mi.gst_percentage),
-          quantity:     item.quantity,
-          notes:        item.notes || '',
+          quantity: item.quantity,
+          notes: item.notes || '',
         });
       }
 
-      const totals      = calculateTotals(resolvedItems.map(i => ({ ...i, gst_percentage: i.gst_percentage })));
-      const orderNumber = await generateOrderNumber();
+      const totals = calculateTotals(resolvedItems);
+      const orderNumber = await generateOrderNumber(tid);
 
-      // Create order
       const orderR = await client.query(
         `INSERT INTO orders (order_number,order_type,table_id,room_id,status,payment_status,
-           subtotal,tax_amount,total_amount,notes,created_by)
-         VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9)
-         RETURNING *`,
+           subtotal,tax_amount,total_amount,notes,created_by,tenant_id)
+         VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9,$10) RETURNING *`,
         [orderNumber, order_type, table_id, room_id,
-         totals.subtotal, totals.tax_amount, totals.total_amount, notes, req.user?.id || null]
+          totals.subtotal, totals.tax_amount, totals.total_amount,
+          notes, req.user?.id || null, tid]
       );
       const order = orderR.rows[0];
 
-      // Insert order items
       for (const item of resolvedItems) {
         const lineTotal = item.unit_price * item.quantity;
-        const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
+        const lineTax = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
         await client.query(
           `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name,notes)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [order.id, item.menu_item_id, item.quantity, item.unit_price,
-           item.gst_percentage, lineTotal, lineTax, item.item_name, item.notes]
+          item.gst_percentage, lineTotal, lineTax, item.item_name, item.notes]
+        );
+        // Deduct stock immediately on order creation (prevents double-booking)
+        await client.query(
+          `UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id=$3`,
+          [item.quantity, item.menu_item_id, tid]
         );
       }
 
-      // Mark table as occupied for dine-in
-      if (order_type==='dine-in' && table_id) {
-        await client.query(`UPDATE restaurant_tables SET status='occupied' WHERE id=$1`, [table_id]);
+      if (order_type === 'dine-in' && table_id) {
+        await client.query(`UPDATE restaurant_tables SET status='occupied' WHERE id=$1 AND tenant_id=$2`, [table_id, tid]);
       }
-
       createdOrder = order;
     });
 
-    // Return order with items
-    const full = await getOrderById(createdOrder.id);
-    res.status(201).json({ success:true, data:full });
+    const full = await getOrderById(createdOrder.id, tid);
+    res.status(201).json({ success: true, data: full });
   } catch (err) {
-    logger.error('Create order error:', err);
-    res.status(err.status||500).json({ success:false, error:err.message||'Failed to create order' });
+    logger.error('Create order:', err);
+    res.status(err.status || 500).json({ success: false, error: err.message || 'Failed to create order' });
   }
 }
 
 async function getOrders(req, res) {
   try {
-    const { status, order_type, room_id, table_id, date, limit=50, offset=0 } = req.query;
+    const { status, order_type, room_id, table_id, date, limit = 50, offset = 0 } = req.query;
+    const tid = req.tenantId;
     let sql = `
       SELECT o.*,
         rt.table_number, r.room_number, r.guest_name,
@@ -96,100 +100,94 @@ async function getOrders(req, res) {
       LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
       LEFT JOIN rooms r ON r.id=o.room_id
       LEFT JOIN users u ON u.id=o.created_by
-      WHERE 1=1`;
-    const p = [];
+      WHERE o.tenant_id=$1`;
+    const p = [tid];
 
-    if (status)     { p.push(status);     sql += ` AND o.status=$${p.length}`; }
+    if (status) { p.push(status); sql += ` AND o.status=$${p.length}`; }
     if (order_type) { p.push(order_type); sql += ` AND o.order_type=$${p.length}`; }
-    if (room_id)    { p.push(room_id);    sql += ` AND o.room_id=$${p.length}`; }
-    if (table_id)   { p.push(table_id);   sql += ` AND o.table_id=$${p.length}`; }
-    if (date)       { p.push(date);       sql += ` AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date=$${p.length}`; }
+    if (room_id) { p.push(room_id); sql += ` AND o.room_id=$${p.length}`; }
+    if (table_id) { p.push(table_id); sql += ` AND o.table_id=$${p.length}`; }
+    if (date) { p.push(date); sql += ` AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date=$${p.length}`; }
 
-    sql += ` ORDER BY o.created_at DESC LIMIT $${p.length+1} OFFSET $${p.length+2}`;
+    sql += ` ORDER BY o.created_at DESC LIMIT $${p.length + 1} OFFSET $${p.length + 2}`;
     p.push(parseInt(limit), parseInt(offset));
 
     const r = await query(sql, p);
-
-    // Attach items to each order
     const orderIds = r.rows.map(o => o.id);
     let itemsMap = {};
     if (orderIds.length) {
-      const items = await query(
-        `SELECT * FROM order_items WHERE order_id = ANY($1::uuid[])`, [orderIds]
-      );
+      const items = await query(`SELECT * FROM order_items WHERE order_id = ANY($1::uuid[])`, [orderIds]);
       items.rows.forEach(i => {
         if (!itemsMap[i.order_id]) itemsMap[i.order_id] = [];
         itemsMap[i.order_id].push(i);
       });
     }
-
     const orders = r.rows.map(o => ({ ...o, items: itemsMap[o.id] || [] }));
-    res.json({ success:true, data:orders, count:orders.length });
+    res.json({ success: true, data: orders, count: orders.length });
   } catch (err) {
-    logger.error('Get orders error:', err);
-    res.status(500).json({ success:false, error:'Failed to fetch orders' });
+    logger.error('Get orders:', err);
+    res.status(500).json({ success: false, error: 'Failed to fetch orders' });
   }
 }
 
 async function getOrder(req, res) {
   try {
-    const order = await getOrderById(req.params.id);
-    if (!order) return res.status(404).json({ success:false, error:'Order not found' });
-    res.json({ success:true, data:order });
-  } catch (err) {
-    res.status(500).json({ success:false, error:'Failed to fetch order' });
-  }
+    const order = await getOrderById(req.params.id, req.tenantId);
+    if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
+    res.json({ success: true, data: order });
+  } catch (err) { res.status(500).json({ success: false, error: 'Failed to fetch order' }); }
 }
 
 async function updateOrderStatus(req, res) {
   try {
     const { status } = req.body;
     const orderId = req.params.id;
+    const tid = req.tenantId;
 
     await withTransaction(async (client) => {
-      const r = await client.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [orderId]);
-      if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
+      const r = await client.query('SELECT * FROM orders WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [orderId, tid]);
+      if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status: 404 });
       const order = r.rows[0];
 
-      // Business rule: when completed → deduct stock
-      if (status === 'completed' && order.status !== 'completed') {
-        const items = await client.query('SELECT * FROM order_items WHERE order_id=$1', [orderId]);
-        for (const item of items.rows) {
-          const mi = await client.query(
-            'SELECT stock_quantity FROM menu_items WHERE id=$1 FOR UPDATE', [item.menu_item_id]
-          );
-          if (!mi.rows.length) continue;
-          const before = mi.rows[0].stock_quantity;
-          // Business rule: cannot go below 0
-          const after  = Math.max(0, before - item.quantity);
+      // Stock was already deducted at order creation time (inside createOrder transaction)
+      // No additional stock deduction needed on completion
+      if (status === 'cancelled' && order.status !== 'cancelled') {
 
-          await client.query('UPDATE menu_items SET stock_quantity=$1 WHERE id=$2', [after, item.menu_item_id]);
+        const items = await client.query(
+          'SELECT menu_item_id, quantity FROM order_items WHERE order_id=$1',
+          [orderId]
+        );
+
+        for (const item of items.rows) {
           await client.query(
-            `INSERT INTO inventory_log (menu_item_id,change_type,quantity,stock_before,stock_after,reference_order_id,notes,created_by)
-             VALUES ($1,'deduction',$2,$3,$4,$5,'Order completed',$6)`,
-            [item.menu_item_id, item.quantity, before, after, orderId, req.user.id]
+            `UPDATE menu_items 
+       SET stock_quantity = stock_quantity + $1 
+       WHERE id=$2 AND tenant_id=$3`,
+            [item.quantity, item.menu_item_id, tid]
+          );
+        }
+
+        if (order.order_type === 'dine-in' && order.table_id) {
+          await client.query(
+            `UPDATE restaurant_tables 
+       SET status='available' 
+       WHERE id=$1 AND tenant_id=$2`,
+            [order.table_id, tid]
           );
         }
       }
-
-      // If cancelled and was dine-in, free the table
-      if (status === 'cancelled' && order.order_type==='dine-in' && order.table_id) {
-        await client.query(`UPDATE restaurant_tables SET status='available' WHERE id=$1`, [order.table_id]);
-      }
-
-      await client.query('UPDATE orders SET status=$1 WHERE id=$2', [status, orderId]);
+      await client.query('UPDATE orders SET status=$1 WHERE id=$2 AND tenant_id=$3', [status, orderId, tid]);
     });
 
-    const updated = await getOrderById(orderId);
-    res.json({ success:true, data:updated });
+    const updated = await getOrderById(orderId, tid);
+    res.json({ success: true, data: updated });
   } catch (err) {
-    logger.error('Update status error:', err);
-    res.status(err.status||500).json({ success:false, error:err.message||'Failed to update status' });
+    logger.error('Update status:', err);
+    res.status(err.status || 500).json({ success: false, error: err.message || 'Failed to update status' });
   }
 }
 
-// ── Internal helper ──────────────────────────────────────
-async function getOrderById(id) {
+async function getOrderById(id, tenantId) {
   const r = await query(`
     SELECT o.*,
       rt.table_number, r.room_number, r.guest_name, r.guest_phone,
@@ -198,7 +196,9 @@ async function getOrderById(id) {
     LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
     LEFT JOIN rooms r ON r.id=o.room_id
     LEFT JOIN users u ON u.id=o.created_by
-    WHERE o.id=$1`, [id]);
+    WHERE o.id=$1 ${tenantId ? 'AND o.tenant_id=$2' : ''}`,
+    tenantId ? [id, tenantId] : [id]
+  );
   if (!r.rows.length) return null;
   const order = r.rows[0];
   const items = await query('SELECT * FROM order_items WHERE order_id=$1 ORDER BY created_at', [id]);
@@ -206,110 +206,134 @@ async function getOrderById(id) {
   return order;
 }
 
-
-
-// ── Restaurant Table helpers ──────────────────────────────
-
 async function getTables(req, res) {
   try {
     const { status } = req.query;
-    let sql = 'SELECT * FROM restaurant_tables WHERE 1=1';
-    const p = [];
+    const tid = req.tenantId;
+    let sql = 'SELECT * FROM restaurant_tables WHERE tenant_id=$1';
+    const p = [tid];
     if (status) { p.push(status); sql += ` AND status=$${p.length}`; }
     sql += ' ORDER BY table_number';
     const r = await query(sql, p);
     res.json({ success: true, data: r.rows });
+  } catch (err) { res.status(500).json({ success: false, error: 'Failed to fetch tables' }); }
+}
+
+async function createTable(req, res) {
+  try {
+    const { table_number, capacity = 4, location = '', floor = 1 } = req.body;
+    if (!table_number?.trim()) return res.status(422).json({ success: false, error: 'Table number required' });
+    const r = await query(
+      `INSERT INTO restaurant_tables (table_number,capacity,location,floor,tenant_id)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [table_number.trim(), capacity, location, floor, req.tenantId]
+    );
+    res.status(201).json({ success: true, data: r.rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, error: 'Failed to fetch tables' });
+    if (err.code === '23505') return res.status(409).json({ success: false, error: 'Table number already exists' });
+    res.status(500).json({ success: false, error: 'Failed to create table' });
   }
+}
+
+async function updateTable(req, res) {
+  try {
+    const { table_number, capacity, location, floor } = req.body;
+    const r = await query(
+      `UPDATE restaurant_tables SET
+         table_number=COALESCE($1,table_number), capacity=COALESCE($2,capacity),
+         location=COALESCE($3,location), floor=COALESCE($4,floor)
+       WHERE id=$5 AND tenant_id=$6 RETURNING *`,
+      [table_number, capacity, location, floor, req.params.id, req.tenantId]
+    );
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Table not found' });
+    res.json({ success: true, data: r.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ success: false, error: 'Table number already exists' });
+    res.status(500).json({ success: false, error: 'Failed to update table' });
+  }
+}
+
+async function deleteTable(req, res) {
+  try {
+    const active = await query(
+      `SELECT id FROM orders WHERE table_id=$1 AND status NOT IN ('completed','cancelled') LIMIT 1`,
+      [req.params.id]
+    );
+    if (active.rows.length) return res.status(409).json({ success: false, error: 'Table has active orders — cannot delete' });
+    await query('DELETE FROM restaurant_tables WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: 'Failed to delete table' }); }
 }
 
 async function updateTableStatus(req, res) {
   try {
     const { status } = req.body;
     const valid = ['available', 'occupied', 'reserved'];
-    if (!valid.includes(status)) {
-      return res.status(422).json({ success: false, error: 'Invalid status' });
-    }
+    if (!valid.includes(status)) return res.status(422).json({ success: false, error: 'Invalid status' });
     const r = await query(
-      'UPDATE restaurant_tables SET status=$1 WHERE id=$2 RETURNING *',
-      [status, req.params.id]
+      'UPDATE restaurant_tables SET status=$1 WHERE id=$2 AND tenant_id=$3 RETURNING *',
+      [status, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success: false, error: 'Table not found' });
     res.json({ success: true, data: r.rows[0] });
-  } catch (err) {
-    res.status(500).json({ success: false, error: 'Failed to update table status' });
-  }
+  } catch (err) { res.status(500).json({ success: false, error: 'Failed to update table status' }); }
 }
 
-
-// ── Public order endpoint (customer QR scan — takeaway only) ─
 async function createPublicOrder(req, res) {
   try {
-    const { items, notes = '' } = req.body;
+    const { items, notes = '', tenant_slug } = req.body;
+    if (!items?.length) return res.status(422).json({ success: false, error: 'At least one item required' });
 
-    if (!items || !items.length) {
-      return res.status(422).json({ success: false, error: 'At least one item required' });
+    // resolve tenant from slug for public endpoint
+    let tid = req.tenantId;
+    if (!tid && tenant_slug) {
+      const t = await query('SELECT id FROM tenants WHERE slug=$1 AND is_active=true', [tenant_slug]);
+      if (!t.rows.length) return res.status(404).json({ success: false, error: 'Invalid tenant' });
+      tid = t.rows[0].id;
     }
 
     let createdOrder;
     await withTransaction(async (client) => {
       const resolvedItems = [];
-
       for (const item of items) {
         if (!item.menu_item_id || !item.quantity || item.quantity < 1) continue;
-
         const r = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
-          [item.menu_item_id]
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+          [item.menu_item_id, tid]
         );
-        if (!r.rows.length || !r.rows[0].is_available) {
+        if (!r.rows.length || !r.rows[0].is_available)
           throw Object.assign(new Error(`Item not available`), { status: 422 });
-        }
         const mi = r.rows[0];
-        if (mi.stock_quantity < item.quantity) {
-          throw Object.assign(new Error(`"${mi.name}" out of stock (${mi.stock_quantity} left)`), { status: 422 });
-        }
-
+        if (mi.stock_quantity < item.quantity)
+          throw Object.assign(new Error(`"${mi.name}" only ${mi.stock_quantity} left`), { status: 422 });
         resolvedItems.push({
-          menu_item_id:   mi.id,
-          item_name:      mi.name,
-          unit_price:     parseFloat(mi.price),
+          menu_item_id: mi.id, item_name: mi.name,
+          unit_price: parseFloat(mi.price),
           gst_percentage: parseFloat(mi.gst_percentage),
-          quantity:       item.quantity,
+          quantity: item.quantity,
         });
       }
-
-      if (!resolvedItems.length) {
-        throw Object.assign(new Error('No valid items'), { status: 422 });
-      }
-
-      const { calculateTotals } = require('../utils/helpers');
-      const totals      = calculateTotals(resolvedItems);
-      const orderNumber = await generateOrderNumber();
-
+      if (!resolvedItems.length) throw Object.assign(new Error('No valid items'), { status: 422 });
+      const totals = calculateTotals(resolvedItems);
+      const orderNumber = await generateOrderNumber(tid);
       const orderR = await client.query(
         `INSERT INTO orders (order_number,order_type,status,payment_status,
-           subtotal,tax_amount,total_amount,notes)
-         VALUES ($1,'takeaway','new','pending',$2,$3,$4,$5)
-         RETURNING *`,
-        [orderNumber, totals.subtotal, totals.tax_amount, totals.total_amount, notes]
+           subtotal,tax_amount,total_amount,notes,tenant_id)
+         VALUES ($1,'takeaway','new','pending',$2,$3,$4,$5,$6) RETURNING *`,
+        [orderNumber, totals.subtotal, totals.tax_amount, totals.total_amount, notes, tid]
       );
       const order = orderR.rows[0];
-
       for (const item of resolvedItems) {
         const lineTotal = item.unit_price * item.quantity;
-        const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
+        const lineTax = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
         await client.query(
           `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
           [order.id, item.menu_item_id, item.quantity, item.unit_price, item.gst_percentage, lineTotal, lineTax, item.item_name]
         );
       }
-
       createdOrder = order;
     });
-
     const full = await getOrderById(createdOrder.id);
     res.status(201).json({ success: true, data: full });
   } catch (err) {
@@ -317,28 +341,22 @@ async function createPublicOrder(req, res) {
   }
 }
 
-
 async function getPublicOrderStatus(req, res) {
   try {
-    const { id } = req.params;
-    const r = await query(`
-      SELECT id, order_number, status, payment_status, total_amount, subtotal, tax_amount,
-             order_type, notes, created_at
-      FROM orders WHERE id = $1`, [id]);
-
-    if (!r.rows.length) {
-      return res.status(404).json({ success: false, error: 'Order not found' });
-    }
-    const order = r.rows[0];
-    const items = await query(
-      'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1',
-      [id]
+    const r = await query(
+      `SELECT id,order_number,status,payment_status,total_amount,subtotal,tax_amount,order_type,notes,created_at
+       FROM orders WHERE id=$1`, [req.params.id]
     );
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Order not found' });
+    const order = r.rows[0];
+    const items = await query('SELECT item_name,quantity,unit_price,subtotal,tax_amount FROM order_items WHERE order_id=$1', [req.params.id]);
     order.items = items.rows;
     res.json({ success: true, data: order });
-  } catch (err) {
-    res.status(500).json({ success: false, error: 'Failed to fetch order' });
-  }
+  } catch (err) { res.status(500).json({ success: false, error: 'Failed to fetch order' }); }
 }
 
-module.exports = { createOrder, createPublicOrder, getPublicOrderStatus, getOrders, getOrder, updateOrderStatus, getTables, updateTableStatus };
+module.exports = {
+  createOrder, createPublicOrder, getPublicOrderStatus,
+  getOrders, getOrder, updateOrderStatus,
+  getTables, createTable, updateTable, deleteTable, updateTableStatus,
+};

@@ -102,10 +102,49 @@ async function updateMenuItem(req, res) {
   } catch (err) { res.status(500).json({ success:false, error:'Failed to update item' }); }
 }
 
+async function deleteCategory(req, res) {
+  try {
+    const tid = req.tenantId;
+    // Check if any active items exist in this category
+    const check = await query(
+      'SELECT COUNT(*)::int AS cnt FROM menu_items WHERE category_id=$1 AND tenant_id=$2 AND is_available=true',
+      [req.params.id, tid]
+    );
+    if (check.rows[0].cnt > 0) {
+      return res.status(409).json({
+        success: false,
+        error: `Cannot delete — this category has ${check.rows[0].cnt} active item(s). Hide or move them first.`,
+      });
+    }
+    // Soft delete (set is_active = false)
+    const r = await query(
+      'UPDATE categories SET is_active=false WHERE id=$1 AND tenant_id=$2 RETURNING id',
+      [req.params.id, tid]
+    );
+    if (!r.rows.length) return res.status(404).json({ success:false, error:'Category not found' });
+    res.json({ success:true, message:'Category hidden' });
+  } catch (err) {
+    res.status(500).json({ success:false, error:'Failed to delete category' });
+  }
+}
+
 async function deleteMenuItem(req, res) {
   try {
-    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND tenant_id=$2', [req.params.id,req.tenantId]);
-    res.json({ success:true, message:'Item hidden' });
+    // Check if referenced in any active/pending orders
+    const check = await query(
+      `SELECT COUNT(*)::int AS cnt FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE oi.menu_item_id=$1 AND o.status NOT IN ('completed','cancelled')`,
+      [req.params.id]
+    );
+    if (check.rows[0].cnt > 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'Item is in active orders. Cannot delete until those orders are completed.',
+      });
+    }
+    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    res.json({ success:true, message:'Item hidden from menu' });
   } catch (err) { res.status(500).json({ success:false, error:'Failed to delete item' }); }
 }
 
@@ -144,7 +183,36 @@ async function getLowStockItems(req, res) {
 }
 
 module.exports = {
-  getCategories, createCategory, updateCategory,
+  getCategories, createCategory, updateCategory, deleteCategory, moveCategoryItems,
   getMenuItems, getMenuPublic, createMenuItem, updateMenuItem, deleteMenuItem,
   updateStock, getLowStockItems,
 };
+
+// ── Move items from one category to another (before delete) ─
+async function moveCategoryItems(req, res) {
+  try {
+    const { target_category_id } = req.body;
+    const sourceId = req.params.id;
+    const tid = req.tenantId;
+
+    if (!target_category_id)
+      return res.status(422).json({ success:false, error:'target_category_id is required' });
+
+    // Verify target category exists and belongs to this tenant
+    const target = await query(
+      'SELECT id FROM categories WHERE id=$1 AND tenant_id=$2 AND is_active=true',
+      [target_category_id, tid]
+    );
+    if (!target.rows.length)
+      return res.status(404).json({ success:false, error:'Target category not found' });
+
+    // Move all items
+    const r = await query(
+      'UPDATE menu_items SET category_id=$1 WHERE category_id=$2 AND tenant_id=$3',
+      [target_category_id, sourceId, tid]
+    );
+    res.json({ success:true, moved: r.rowCount });
+  } catch(e) {
+    res.status(500).json({ success:false, error:'Failed to move items' });
+  }
+}

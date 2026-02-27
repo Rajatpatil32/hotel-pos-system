@@ -121,7 +121,8 @@ function DashboardPage({ toast }) {
 
   if (loading) return <div style={{ padding:40, textAlign:'center' }}><Spinner/></div>;
   if (!data)   return null;
-  const { stats, recent_tenants } = data;
+  const stats = data;
+const { recent_tenants } = data;
 
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
@@ -233,7 +234,11 @@ function TenantsPage({ toast, onSelect }) {
             >
               {/* Identity */}
               <div style={{ flex:'1 1 180px', minWidth:0 }}>
-                <div style={{ fontWeight:800, fontSize:14, color:'#f5ede0', marginBottom:2 }}>{t.name}</div>
+                <div onClick={()=>onSelect(t)} style={{ fontWeight:800, fontSize:14, color:'#e8b860',
+                  marginBottom:2, cursor:'pointer', textDecoration:'underline',
+                  textDecorationStyle:'dotted', textDecorationColor:'rgba(232,184,96,.4)' }}>
+                  {t.name}
+                </div>
                 <div style={{ fontSize:10, color:'#6b5c44', fontFamily:'monospace' }}>/{t.slug}</div>
                 <div style={{ fontSize:11, color:'#a89070', marginTop:2 }}>{t.email}</div>
               </div>
@@ -362,8 +367,15 @@ function NewTenantForm({ toast, onDone, onCancel }) {
           </Sel>
           <Inp label="Plan Expires" type="date" value={form.plan_expires_at}
             onChange={e=>setF('plan_expires_at',e.target.value)}/>
-          <button style={{ ...S.btn('ghost'), fontSize:10, marginBottom:14, padding:'5px 10px' }}
-            onClick={()=>setF('plan_expires_at',expires30())}>Set 30 days from today</button>
+          <div style={{ display:'flex', gap:5, marginBottom:14, flexWrap:'wrap' }}>
+            {[[1,'1 Month'],[3,'3 Months'],[6,'6 Months'],[12,'1 Year']].map(([months,label])=>(
+              <button key={months} style={{ ...S.btn('ghost'), padding:'4px 10px', fontSize:10 }}
+                onClick={()=>{
+                  const d = new Date(); d.setMonth(d.getMonth()+months);
+                  setF('plan_expires_at', d.toISOString().slice(0,10));
+                }}>{label}</button>
+            ))}
+          </div>
 
           {/* Feature toggles */}
           <div style={{ marginBottom:14 }}>
@@ -511,6 +523,15 @@ function TenantDetail({ tenantId, toast, onBack }) {
               </Sel>
               <Inp label="Plan Expires" type="date" value={editForm.plan_expires_at?.slice(0,10)||''}
                 onChange={e=>setEF('plan_expires_at',e.target.value)}/>
+              <div style={{ display:'flex', gap:5, marginBottom:14, flexWrap:'wrap' }}>
+                {[[1,'1M'],[3,'3M'],[6,'6M'],[12,'1Y']].map(([months,label])=>(
+                  <button key={months} style={{ ...S.btn('ghost'), padding:'3px 8px', fontSize:10 }}
+                    onClick={()=>{
+                      const d = new Date(); d.setMonth(d.getMonth()+months);
+                      setEF('plan_expires_at', d.toISOString().slice(0,10));
+                    }}>{label}</button>
+                ))}
+              </div>
               <div style={{ marginBottom:14 }}>
                 <label style={S.label}>Modules</label>
                 {[['feature_orders','📋 Orders'],['feature_rooms','🏨 Rooms'],['feature_reports','📊 Reports']].map(([k,lb])=>(
@@ -614,7 +635,7 @@ function TenantDetail({ tenantId, toast, onBack }) {
             <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
               <thead>
                 <tr style={{ borderBottom:'1px solid rgba(255,248,230,.07)' }}>
-                  {['Name','Email','Role','Status','Joined'].map(h=>(
+                  {['Name','Email','Role','Status','Actions'].map(h=>(
                     <th key={h} style={{ textAlign:'left', padding:'6px 8px', color:'#6b5c44',
                       fontSize:9, fontWeight:700, textTransform:'uppercase' }}>{h}</th>
                   ))}
@@ -622,25 +643,7 @@ function TenantDetail({ tenantId, toast, onBack }) {
               </thead>
               <tbody>
                 {users.map(u=>(
-                  <tr key={u.id} style={{ borderBottom:'1px solid rgba(255,248,230,.04)' }}>
-                    <td style={{ padding:'8px', color:'#f5ede0', fontWeight:600 }}>{u.name}</td>
-                    <td style={{ padding:'8px', color:'#a89070' }}>{u.email}</td>
-                    <td style={{ padding:'8px' }}>
-                      <Badge color={u.role==='admin'?'#c9933a':u.role==='manager'?'#5b9cf6':'#a89070'}
-                        bg={u.role==='admin'?'rgba(201,147,58,.15)':u.role==='manager'?'rgba(91,156,246,.15)':'rgba(168,144,112,.15)'}>
-                        {u.role}
-                      </Badge>
-                    </td>
-                    <td style={{ padding:'8px' }}>
-                      <Badge color={u.is_active?'#4caf82':'#e05555'}
-                        bg={u.is_active?'rgba(76,175,130,.12)':'rgba(224,85,85,.12)'}>
-                        {u.is_active?'Active':'Disabled'}
-                      </Badge>
-                    </td>
-                    <td style={{ padding:'8px', color:'#6b5c44', fontSize:10 }}>
-                      {new Date(u.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
-                    </td>
-                  </tr>
+                  <EditableUserRow key={u.id} user={u} tenantId={tenantId} toast={toast} onDone={load}/>
                 ))}
                 {users.length===0&&<tr><td colSpan={5} style={{padding:24,textAlign:'center',color:'#6b5c44'}}>No staff yet</td></tr>}
               </tbody>
@@ -665,7 +668,7 @@ function TenantDetail({ tenantId, toast, onBack }) {
             <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
               <thead>
                 <tr style={{ borderBottom:'1px solid rgba(255,248,230,.07)' }}>
-                  {['Plan','Period','Amount','Status','Ref','Date'].map(h=>(
+                  {['Plan','Period','Amount','Status','Ref','Actions'].map(h=>(
                     <th key={h} style={{ textAlign:'left', padding:'6px 8px', color:'#6b5c44',
                       fontSize:9, fontWeight:700, textTransform:'uppercase' }}>{h}</th>
                   ))}
@@ -673,24 +676,7 @@ function TenantDetail({ tenantId, toast, onBack }) {
               </thead>
               <tbody>
                 {billing.map(b=>(
-                  <tr key={b.id} style={{ borderBottom:'1px solid rgba(255,248,230,.04)' }}>
-                    <td style={{ padding:'8px' }}>{planBadge(b.plan)}</td>
-                    <td style={{ padding:'8px', color:'#a89070', fontSize:10 }}>
-                      {new Date(b.period_from).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} →{' '}
-                      {new Date(b.period_to).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'})}
-                    </td>
-                    <td style={{ padding:'8px', color:'#e8b860', fontWeight:800 }}>₹{Number(b.amount).toLocaleString('en-IN')}</td>
-                    <td style={{ padding:'8px' }}>
-                      <Badge color={b.status==='paid'?'#4caf82':b.status==='pending'?'#e0a030':'#e05555'}
-                        bg={b.status==='paid'?'rgba(76,175,130,.12)':b.status==='pending'?'rgba(224,160,48,.12)':'rgba(224,85,85,.12)'}>
-                        {b.status}
-                      </Badge>
-                    </td>
-                    <td style={{ padding:'8px', color:'#6b5c44', fontSize:10, fontFamily:'monospace' }}>{b.payment_ref||'—'}</td>
-                    <td style={{ padding:'8px', color:'#6b5c44', fontSize:10 }}>
-                      {new Date(b.created_at).toLocaleDateString('en-IN')}
-                    </td>
-                  </tr>
+                  <EditableBillingRow key={b.id} record={b} toast={toast} onDone={load}/>
                 ))}
                 {billing.length===0&&<tr><td colSpan={6} style={{padding:24,textAlign:'center',color:'#6b5c44'}}>No billing records</td></tr>}
               </tbody>
@@ -987,6 +973,154 @@ function Shell() {
         select option{background:#1a1612;color:#f5ede0;}
       `}</style>
     </div>
+  );
+}
+
+/* ── Editable billing row ────────────────────────────────── */
+function EditableBillingRow({ record: b, toast, onDone }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({
+    amount: b.amount, plan: b.plan,
+    period_from: b.period_from?.slice(0,10), period_to: b.period_to?.slice(0,10),
+    status: b.status, payment_ref: b.payment_ref||'',
+  });
+  const [saving, setSaving] = useState(false);
+  const setF = (k,v) => setForm(p=>({...p,[k]:v}));
+  const inp = { ...S.input, padding:'4px 7px', fontSize:10 };
+
+  async function save() {
+    setSaving(true);
+    try {
+      await superApi.updateBilling(b.id, { ...form, amount: parseFloat(form.amount) });
+      toast('Billing record updated','success'); setEditing(false); onDone();
+    } catch(e) { toast(e.message,'error'); }
+    finally { setSaving(false); }
+  }
+
+  const rowSt = { borderBottom:'1px solid rgba(255,248,230,.04)' };
+  if (editing) return (
+    <tr style={rowSt}>
+      <td style={{ padding:'4px 6px' }}>
+        <select style={inp} value={form.plan} onChange={e=>setF('plan',e.target.value)}>
+          {Object.keys(PLANS).map(k=><option key={k} value={k}>{PLANS[k].label}</option>)}
+        </select>
+      </td>
+      <td style={{ padding:'4px 6px' }}>
+        <div style={{ display:'flex', gap:3 }}>
+          <input style={{ ...inp, width:90 }} type="date" value={form.period_from} onChange={e=>setF('period_from',e.target.value)}/>
+          <input style={{ ...inp, width:90 }} type="date" value={form.period_to} onChange={e=>setF('period_to',e.target.value)}/>
+        </div>
+      </td>
+      <td style={{ padding:'4px 6px' }}>
+        <input style={{ ...inp, width:80 }} type="number" value={form.amount} onChange={e=>setF('amount',e.target.value)}/>
+      </td>
+      <td style={{ padding:'4px 6px' }}>
+        <select style={inp} value={form.status} onChange={e=>setF('status',e.target.value)}>
+          <option value="paid">Paid</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+          <option value="refunded">Refunded</option>
+        </select>
+      </td>
+      <td style={{ padding:'4px 6px' }}>
+        <input style={{ ...inp, width:100 }} value={form.payment_ref} onChange={e=>setF('payment_ref',e.target.value)} placeholder="Ref"/>
+      </td>
+      <td style={{ padding:'4px 6px' }}>
+        <div style={{ display:'flex', gap:4 }}>
+          <button style={{ ...S.btn('gold'), padding:'3px 7px', fontSize:10 }} onClick={save} disabled={saving}>{saving?'…':'✓'}</button>
+          <button style={{ ...S.btn('ghost'), padding:'3px 7px', fontSize:10 }} onClick={()=>setEditing(false)}>✕</button>
+        </div>
+      </td>
+    </tr>
+  );
+
+  return (
+    <tr style={rowSt}>
+      <td style={{ padding:'8px' }}>{planBadge(b.plan)}</td>
+      <td style={{ padding:'8px', color:'#a89070', fontSize:10 }}>
+        {new Date(b.period_from).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} →{' '}
+        {new Date(b.period_to).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'})}
+      </td>
+      <td style={{ padding:'8px', color:'#e8b860', fontWeight:800 }}>₹{Number(b.amount).toLocaleString('en-IN')}</td>
+      <td style={{ padding:'8px' }}>
+        <Badge color={b.status==='paid'?'#4caf82':b.status==='pending'?'#e0a030':'#e05555'}
+          bg={b.status==='paid'?'rgba(76,175,130,.12)':b.status==='pending'?'rgba(224,160,48,.12)':'rgba(224,85,85,.12)'}>
+          {b.status}
+        </Badge>
+      </td>
+      <td style={{ padding:'8px', color:'#6b5c44', fontSize:10, fontFamily:'monospace' }}>{b.payment_ref||'—'}</td>
+      <td style={{ padding:'8px' }}>
+        <button style={{ ...S.btn('ghost'), padding:'3px 8px', fontSize:10 }} onClick={()=>setEditing(true)}>✎</button>
+      </td>
+    </tr>
+  );
+}
+
+/* ── Editable user row ───────────────────────────────────── */
+function EditableUserRow({ user: u, tenantId, toast, onDone }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ name:u.name, email:u.email, role:u.role, password:'' });
+  const [saving, setSaving] = useState(false);
+  const setF = (k,v) => setForm(p=>({...p,[k]:v}));
+
+  async function save() {
+    if (!form.name||!form.email) return toast('Name and email required','error');
+    if (form.password && form.password.length < 6) return toast('Password must be at least 6 characters','error');
+    setSaving(true);
+    try {
+      const payload = { name:form.name, email:form.email, role:form.role };
+      if (form.password) payload.password = form.password;
+      await superApi.updateTenantUser(tenantId, u.id, payload);
+      toast('User updated','success'); setEditing(false); onDone();
+    } catch(e) { toast(e.message,'error'); }
+    finally { setSaving(false); }
+  }
+
+  const inp = { ...S.input, padding:'5px 8px', fontSize:11 };
+  const rowSt = { borderBottom:'1px solid rgba(255,248,230,.04)' };
+
+  if (editing) return (
+    <tr style={rowSt}>
+      <td style={{ padding:'5px 6px' }}><input style={inp} value={form.name} onChange={e=>setF('name',e.target.value)}/></td>
+      <td style={{ padding:'5px 6px' }}><input style={inp} type="email" value={form.email} onChange={e=>setF('email',e.target.value)}/></td>
+      <td style={{ padding:'5px 6px' }}>
+        <select style={inp} value={form.role} onChange={e=>setF('role',e.target.value)}>
+          <option value="admin">Admin</option>
+          <option value="manager">Manager</option>
+          <option value="cashier">Cashier</option>
+        </select>
+      </td>
+      <td style={{ padding:'5px 6px' }}></td>
+      <td style={{ padding:'5px 6px' }}>
+        <div style={{ display:'flex', gap:5, alignItems:'center' }}>
+          <input style={{ ...inp, width:120 }} type="password" value={form.password}
+            onChange={e=>setF('password',e.target.value)} placeholder="New password"/>
+          <button style={{ ...S.btn('gold'), padding:'4px 8px', fontSize:10 }} onClick={save} disabled={saving}>{saving?'…':'✓'}</button>
+          <button style={{ ...S.btn('ghost'), padding:'4px 8px', fontSize:10 }} onClick={()=>setEditing(false)}>✕</button>
+        </div>
+      </td>
+    </tr>
+  );
+
+  return (
+    <tr style={rowSt}>
+      <td style={{ padding:'8px', color:'#f5ede0', fontWeight:600 }}>{u.name}</td>
+      <td style={{ padding:'8px', color:'#a89070' }}>{u.email}</td>
+      <td style={{ padding:'8px' }}>
+        <Badge color={u.role==='admin'?'#c9933a':u.role==='manager'?'#5b9cf6':'#a89070'}
+          bg={u.role==='admin'?'rgba(201,147,58,.15)':u.role==='manager'?'rgba(91,156,246,.15)':'rgba(168,144,112,.15)'}>
+          {u.role}
+        </Badge>
+      </td>
+      <td style={{ padding:'8px' }}>
+        <Badge color={u.is_active?'#4caf82':'#e05555'} bg={u.is_active?'rgba(76,175,130,.12)':'rgba(224,85,85,.12)'}>
+          {u.is_active?'Active':'Disabled'}
+        </Badge>
+      </td>
+      <td style={{ padding:'8px' }}>
+        <button style={{ ...S.btn('ghost'), padding:'4px 10px', fontSize:10 }} onClick={()=>setEditing(true)}>✎ Edit</button>
+      </td>
+    </tr>
   );
 }
 

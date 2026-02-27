@@ -136,41 +136,83 @@ async function paymentSummary(req, res) {
 
 async function roomPendingDues(req, res) {
   try {
-    const r = await query(`
-      SELECT rm.room_number, rm.floor, rm.room_type, rm.guest_name, rm.guest_phone,
-             rm.check_in_date, rm.check_out_date,
-             COUNT(o.id)::int                    AS order_count,
-             COALESCE(SUM(o.total_amount),0)::numeric AS total_due
-      FROM rooms rm
-      JOIN orders o ON o.room_id=rm.id AND o.payment_status IN ('pending','room_charge')
-      WHERE rm.status='occupied'
-      GROUP BY rm.id
-      HAVING SUM(o.total_amount) > 0
-      ORDER BY total_due DESC`);
+    const tid = req.tenantId;
 
-    const grandTotal = r.rows.reduce((s,row) => s + parseFloat(row.total_due), 0);
-    res.json({ success:true, data:r.rows, grand_total: +grandTotal.toFixed(2) });
+    const r = await query(`
+      SELECT 
+        rm.room_number,
+        rm.floor,
+        rm.room_type,
+        rm.guest_name,
+        rm.guest_phone,
+        rm.check_in_date,
+        rm.check_out_date,
+        rm.rate_per_night,
+        (rm.rate_per_night * 
+          GREATEST(
+            (CURRENT_DATE - rm.check_in_date), 
+            1
+          )
+        )::numeric AS total_due
+      FROM rooms rm
+      WHERE 
+        rm.status = 'occupied'
+        AND rm.tenant_id = $1
+      ORDER BY total_due DESC
+    `, [tid]);
+
+    const grandTotal = r.rows.reduce(
+      (s,row) => s + parseFloat(row.total_due),
+      0
+    );
+
+    res.json({
+      success:true,
+      data:r.rows,
+      grand_total:+grandTotal.toFixed(2)
+    });
+
   } catch (err) {
-    res.status(500).json({ success:false, error:'Failed to fetch pending dues' });
+    res.status(500).json({
+      success:false,
+      error:'Failed to fetch pending dues'
+    });
   }
 }
-
 async function inventoryReport(req, res) {
-  try {
+
+  const tid = req.tenantId;
+  // try {
     const r = await query(`
-      SELECT m.name, c.name AS category, m.stock_quantity, m.is_available,
-             COALESCE(SUM(il.quantity) FILTER (WHERE il.change_type='deduction' AND il.created_at::date=CURRENT_DATE),0)::int AS today_sold
+      SELECT 
+        m.name, 
+        c.name AS category, 
+        m.stock_quantity, 
+        m.is_available,
+        COALESCE(
+          SUM(il.quantity) 
+          FILTER (
+            WHERE il.change_type='deduction' 
+            AND il.created_at::date = CURRENT_DATE
+          ),
+        0)::int AS today_sold
       FROM menu_items m
-      JOIN categories c ON c.id=m.category_id
-      LEFT JOIN inventory_log il ON il.menu_item_id=m.id
-      WHERE m.is_available=true
+      JOIN categories c 
+        ON c.id = m.category_id
+      LEFT JOIN inventory_log il 
+        ON il.menu_item_id = m.id
+      WHERE 
+        m.is_available = true
+        AND m.tenant_id = $1
       GROUP BY m.id, c.name
-      ORDER BY m.stock_quantity ASC`);
+      ORDER BY m.stock_quantity ASC
+    `, [tid]);
+
 
     res.json({ success:true, data:r.rows });
-  } catch (err) {
-    res.status(500).json({ success:false, error:'Failed to generate inventory report' });
-  }
+  // } catch (err) {
+  //   res.status(500).json({ success:false, error:'Failed to generate inventory report' });
+  // }
 }
 
 module.exports = { dailySalesSummary, itemWiseSales, gstSummary, paymentSummary, roomPendingDues, inventoryReport };
