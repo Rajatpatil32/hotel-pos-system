@@ -5,6 +5,26 @@ import { useToast } from '../../context/ToastContext';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+// ── CSV Export Utility ─────────────────────────────────────
+function downloadCSV(rows, filename) {
+  if (!rows.length) return;
+  const headers = Object.keys(rows[0]);
+  const csv = [
+    headers.join(','),
+    ...rows.map(row => headers.map(h => {
+      const val = row[h] ?? '';
+      // Escape commas and quotes
+      const str = String(val).replace(/"/g, '""');
+      return str.includes(',') || str.includes('\n') || str.includes('"') ? `"${str}"` : str;
+    }).join(',')),
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = filename;
+  a.click(); URL.revokeObjectURL(url);
+}
+
 export default function ReportsPage() {
   const [tab, setTab]     = useState('daily');
 
@@ -221,8 +241,32 @@ function GSTReport() {
         <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28} /></div>
       ) : data && (
         <>
-          <div style={{ marginBottom:12, fontSize:11, color:'var(--cream4)' }}>
-            GSTIN: <strong style={{ color:'var(--gold-lt)' }}>{data.hotel_gst}</strong>
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12, flexWrap:'wrap', gap:8 }}>
+            <div style={{ fontSize:11, color:'var(--cream4)' }}>
+              GSTIN: <strong style={{ color:'var(--gold-lt)' }}>{data.hotel_gst}</strong>
+              <span style={{ marginLeft:12, color:'var(--cream4)' }}>Period: {from} to {to}</span>
+            </div>
+            <button className="btn btn-sm btn-ghost" onClick={() => {
+              const exportRows = data.by_rate.map(r => ({
+                'GST Rate (%)': r.gst_rate,
+                'Taxable Value (₹)': Number(r.taxable_value).toFixed(2),
+                'CGST (₹)': Number(r.tax_amount/2).toFixed(2),
+                'SGST (₹)': Number(r.tax_amount/2).toFixed(2),
+                'Total Tax (₹)': Number(r.tax_amount).toFixed(2),
+                'Grand Total (₹)': Number(r.total).toFixed(2),
+              }));
+              exportRows.push({
+                'GST Rate (%)': 'TOTAL',
+                'Taxable Value (₹)': Number(data.totals.taxable_value).toFixed(2),
+                'CGST (₹)': Number(data.totals.tax_amount/2).toFixed(2),
+                'SGST (₹)': Number(data.totals.tax_amount/2).toFixed(2),
+                'Total Tax (₹)': Number(data.totals.tax_amount).toFixed(2),
+                'Grand Total (₹)': Number(data.totals.total).toFixed(2),
+              });
+              downloadCSV(exportRows, `GST_Report_${from}_to_${to}.csv`);
+            }}>
+              📥 Export CSV
+            </button>
           </div>
           <div className="card">
             <div className="card-hd">GST Slab-wise Summary</div>

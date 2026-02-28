@@ -130,6 +130,10 @@ export const api = {
   checkOut:     (id)   => req('PATCH',  `/rooms/${id}/checkout`),
   roomStatus:   (id,b) => req('PATCH',  `/rooms/${id}/status`, b),
 
+  // Stale orders management
+  staleOrders:  ()     => req('GET',  '/orders/stale'),
+  bulkComplete: (b)    => req('POST', '/orders/bulk-complete', b),
+
   // Reports
   rptDaily:     (p={}) => req('GET',`/reports/daily${qs(p)}`),
   rptItems:     (p={}) => req('GET',`/reports/items${qs(p)}`),
@@ -153,12 +157,15 @@ export const api = {
 // Public API (no auth token) — for QR customer flow
 export const publicApi = {
   // Table QR ordering
-  menu:        (slug)               => pub('GET', `/public/${slug}/menu`),
+  menu:        (slug='default')      => pub('GET', `/public/${slug}/menu`),
   table:       (slug, qrToken)      => pub('GET', `/public/${slug}/table/${qrToken}`),
   requestPin:  (slug, qrToken, b)   => pub('POST',`/public/${slug}/table/${qrToken}/request-pin`, b),
   verifyPin:   (slug, qrToken, b)   => pub('POST',`/public/${slug}/table/${qrToken}/verify-pin`, b),
   placeOrder:  (slug, b)            => pub('POST',`/public/${slug}/orders`, b),
   orderStatus: (orderId)            => pub('GET', `/public/orders/${orderId}/status`),
+  // Customer comments on their order (no auth)
+  orderComments:    (orderId)       => pub('GET', `/public/comments?order_id=${orderId}`),
+  addOrderComment:  (b)             => pub('POST','/public/comments', b),
   // Room QR requests — no auth needed, customer scans room QR
   roomByQR:         (qrToken)       => pub('GET', `/public/room/${qrToken}`),
   roomRequests:     (qrToken)       => pub('GET', `/public/room/${qrToken}/requests`),

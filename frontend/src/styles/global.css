@@ -1320,3 +1320,112 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
   color: var(--green) !important;
   border: 1px solid var(--green) !important;
 }
+
+/* ============================================================
+   ADDITIONS: Animations, Loader, Notification Banner, Comments
+============================================================ */
+
+/* Keyframes */
+@keyframes slideDown {
+  from { transform:translateY(-100%); opacity:0; }
+  to   { transform:translateY(0);     opacity:1; }
+}
+@keyframes pulse {
+  0%,100% { opacity:1; }
+  50%      { opacity:.5; }
+}
+@keyframes spin {
+  to { transform:rotate(360deg); }
+}
+@keyframes fadeIn {
+  from { opacity:0; transform:translateY(8px); }
+  to   { opacity:1; transform:none; }
+}
+
+/* Spinner */
+.spinner {
+  display:inline-block;
+  width:20px; height:20px;
+  border-radius:50%;
+  border:2px solid rgba(201,147,58,.2);
+  border-top-color:var(--gold);
+  animation:spin .9s linear infinite;
+}
+
+/* Notification banner top offset for content */
+.has-notification .topbar,
+.has-notification.app-shell { padding-top:0; }
+
+/* Fix loader SVG animation */
+svg circle[style*="spin"] {
+  transform-origin:40px 40px;
+}
+
+/* Badge improvements */
+.badge {
+  display:inline-flex; align-items:center;
+  padding:2px 9px; border-radius:var(--r-full);
+  font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+  white-space:nowrap;
+}
+.badge-new         { background:rgba(201,147,58,.15); color:var(--amber); }
+.badge-pending     { background:rgba(224,160,48,.12); color:var(--amber); }
+.badge-preparing   { background:rgba(91,156,246,.12); color:var(--blue); }
+.badge-ready       { background:rgba(76,175,130,.15); color:var(--green); }
+.badge-delivered   { background:rgba(127,255,212,.1); color:#7fffd4; }
+.badge-completed   { background:rgba(76,175,130,.12); color:var(--green); }
+.badge-cancelled   { background:rgba(224,85,85,.12);  color:var(--red); }
+.badge-paid        { background:rgba(76,175,130,.12); color:var(--green); }
+.badge-room_charge { background:rgba(91,156,246,.12); color:var(--blue); }
+.badge-occupied    { background:rgba(201,147,58,.15); color:var(--amber); }
+.badge-vacant      { background:rgba(76,175,130,.12); color:var(--green); }
+.badge-available   { background:rgba(76,175,130,.12); color:var(--green); }
+.badge-maintenance { background:rgba(224,85,85,.12);  color:var(--red); }
+.badge-dine-in     { background:rgba(91,156,246,.12); color:var(--blue); }
+.badge-room-service{ background:rgba(155,109,217,.12); color:#9b6dd9; }
+.badge-takeaway    { background:rgba(76,175,130,.12); color:var(--green); }
+
+/* Button danger variant */
+.btn-danger {
+  background:rgba(224,85,85,.15);
+  border:1px solid rgba(224,85,85,.3);
+  color:var(--red);
+}
+.btn-danger:hover { background:rgba(224,85,85,.25); }
+
+/* Smooth page transitions */
+.page-body { animation:fadeIn .2s ease; }
+
+/* Report export button */
+.btn-export {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:5px 14px; borderRadius:8px; font-size:11px; font-weight:700;
+  background:rgba(76,175,130,.12); border:1px solid rgba(76,175,130,.25);
+  color:var(--green); cursor:pointer; transition:all .15s;
+}
+.btn-export:hover { background:rgba(76,175,130,.22); }
+
+/* Fix mobile overflow in forms */
+@media (max-width:640px) {
+  .modal-box {
+    max-width:100% !important;
+    margin:0 12px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  .page-hd {
+    padding:10px 14px 6px !important;
+  }
+}
+
+/* Super admin scrollable content */
+.super-content {
+  flex:1; overflow-y:auto; padding:24px;
+}
+
+/* Fix z-index for stale banner */
+.stale-banner {
+  position:fixed; top:0; left:0; right:0;
+  z-index:200;
+}

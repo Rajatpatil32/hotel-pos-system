@@ -52,18 +52,25 @@ export default function CustomerMenuPage() {
   const [notes,     setNotes]     = useState('');
   const pollRef = useRef(null);
 
-  // Load public menu
+  // Load public menu via public slug endpoint
   useEffect(() => {
-    publicReq('GET', '/menu/public')
-      .then(r => setMenu(r.data || []))
-      .catch(e => setError(e.message));
+    const slug = window.location.pathname.split('/').filter(Boolean)[1] || 
+                 new URLSearchParams(window.location.search).get('hotel') || 'default';
+    publicReq('GET', `/public/${slug}/menu`)
+      .then(r => { setMenu(r.data || []); })
+      .catch(() => {
+        // fallback to authenticated menu endpoint  
+        publicReq('GET', '/menu/public')
+          .then(r => setMenu(r.data || []))
+          .catch(e => setError(e.message));
+      });
   }, []);
 
   // Live order status polling
   const pollStatus = useCallback(async () => {
     if (!order?.id) return;
     try {
-      const r = await publicReq('GET', `/orders/${order.id}/public`);
+      const r = await publicReq('GET', `/public/orders/${order.id}/status`);
       setOrder(r.data);
       // Stop polling when terminal state
       if (['completed', 'cancelled'].includes(r.data.status)) {
@@ -124,9 +131,10 @@ export default function CustomerMenuPage() {
         items: cart.map(i => ({ menu_item_id: i.id, quantity: i.qty })),
       };
 
-      // For takeaway via QR (customer-facing), we don't need auth
-      // Use a public order endpoint
-      const r = await publicReq('POST', '/orders/public', payload);
+      // For customer QR orders, use slug-based public endpoint
+      const slug = window.location.pathname.split('/').filter(Boolean)[1] || 
+                   new URLSearchParams(window.location.search).get('hotel') || 'default';
+      const r = await publicReq('POST', `/public/${slug}/orders`, payload);
       setOrder(r.data);
       setCart([]);
       setView('status');
@@ -143,6 +151,36 @@ export default function CustomerMenuPage() {
     const matchSearch = !search || i.name.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch && i.stock_quantity > 0;
   });
+
+  // Customer comments on order
+  const [custComments, setCustComments] = useState([]);
+  const [custNote, setCustNote] = useState('');
+  const [sendingNote, setSendingNote] = useState(false);
+
+  const loadOrderComments = useCallback(async () => {
+    if (!order?.id) return;
+    try {
+      const r = await publicReq('GET', `/public/comments?order_id=${order.id}`);
+      setCustComments(r.data || []);
+    } catch {}
+  }, [order?.id]);
+
+  useEffect(() => {
+    if (order?.id) loadOrderComments();
+  }, [order?.id, loadOrderComments]);
+
+  async function sendNote() {
+    if (!custNote.trim() || !order?.id || sendingNote) return;
+    setSendingNote(true);
+    try {
+      await publicReq('POST', '/public/comments', {
+        order_id: order.id, body: custNote.trim(), customer_name: 'Customer',
+      });
+      setCustNote('');
+      loadOrderComments();
+    } catch {}
+    finally { setSendingNote(false); }
+  }
 
   const hotelName = process.env.REACT_APP_HOTEL_NAME || 'Grand Palace Hotel';
 
@@ -346,6 +384,65 @@ export default function CustomerMenuPage() {
       {view === 'status' && order && (
         <div style={{ padding:20, maxWidth:480, margin:'0 auto' }}>
           <OrderStatusCard order={order} />
+          {/* Customer ↔ Staff notes */}
+          <div style={{ marginTop:20, background:'var(--card2)', borderRadius:14,
+            border:'1px solid rgba(255,248,230,.07)', padding:16 }}>
+            <div style={{ fontSize:12, fontWeight:700, color:'var(--cream3)', marginBottom:12,
+              display:'flex', alignItems:'center', gap:6 }}>
+              <span>💬</span> Notes / Requests
+              {custComments.length > 0 && (
+                <span style={{ background:'var(--gold-glow)', color:'var(--gold-lt)',
+                  border:'1px solid var(--gold-rim)', borderRadius:99,
+                  padding:'1px 7px', fontSize:10 }}>{custComments.length}</span>
+              )}
+            </div>
+            {/* Comments feed */}
+            <div style={{ maxHeight:200, overflowY:'auto', display:'flex',
+              flexDirection:'column', gap:8, marginBottom:12 }}>
+              {custComments.length === 0 ? (
+                <div style={{ textAlign:'center', color:'var(--cream4)', fontSize:12, padding:'12px 0' }}>
+                  Have a special request? Write us a note!
+                </div>
+              ) : custComments.map(cc => (
+                <div key={cc.id} style={{
+                  padding:'8px 12px', borderRadius:10, fontSize:12,
+                  background: cc.is_customer ? 'linear-gradient(135deg,rgba(201,147,58,.18),rgba(201,147,58,.08))' : 'var(--card3)',
+                  border: cc.is_customer ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.07)',
+                  alignSelf: cc.is_customer ? 'flex-end' : 'flex-start',
+                  maxWidth:'85%',
+                }}>
+                  <div style={{ fontSize:9, color:'var(--cream4)', marginBottom:3 }}>
+                    {cc.is_customer ? '👤 You' : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+                  </div>
+                  <div style={{ color:'var(--cream)', lineHeight:1.5 }}>{cc.body}</div>
+                </div>
+              ))}
+            </div>
+            {/* Input */}
+            <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+              <input
+                value={custNote}
+                onChange={e => setCustNote(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && sendNote()}
+                placeholder="Type a request or note…"
+                style={{
+                  flex:1, padding:'8px 12px', borderRadius:10,
+                  background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)',
+                  color:'var(--cream)', fontSize:12, fontFamily:'inherit', outline:'none',
+                }}
+              />
+              <button onClick={sendNote} disabled={!custNote.trim() || sendingNote}
+                style={{
+                  padding:'8px 14px', borderRadius:10, fontSize:13, fontWeight:700,
+                  background: custNote.trim() ? 'var(--gold)' : 'var(--card4)',
+                  color: custNote.trim() ? '#1a0e00' : 'var(--cream4)',
+                  border:'none', cursor: custNote.trim() ? 'pointer' : 'default',
+                  transition:'all .15s', fontFamily:'inherit',
+                }}>
+                {sendingNote ? '…' : '▲'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

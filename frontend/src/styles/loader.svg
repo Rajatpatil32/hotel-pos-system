@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" style="stop-color:#c9933a;stop-opacity:0.3"/>
+      <stop offset="100%" style="stop-color:#c9933a;stop-opacity:0"/>
+    </radialGradient>
+  </defs>
+  <!-- Outer glow -->
+  <circle cx="40" cy="40" r="38" fill="url(#glow)" opacity="0.5">
+    <animate attributeName="opacity" values="0.3;0.7;0.3" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <!-- Track ring -->
+  <circle cx="40" cy="40" r="28" fill="none" stroke="rgba(201,147,58,0.15)" stroke-width="3"/>
+  <!-- Spinning arc -->
+  <circle cx="40" cy="40" r="28" fill="none" stroke="#c9933a" stroke-width="3"
+    stroke-linecap="round" stroke-dasharray="44 132" transform-origin="40 40">
+    <animateTransform attributeName="transform" type="rotate"
+      values="0 40 40;360 40 40" dur="1.2s" repeatCount="indefinite" calcMode="linear"/>
+    <animate attributeName="stroke-dasharray" values="8 168;88 88;8 168" dur="1.2s" repeatCount="indefinite"/>
+  </circle>
+  <!-- Inner dot -->
+  <circle cx="40" cy="40" r="4" fill="#c9933a">
+    <animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.7;1;0.7" dur="1.2s" repeatCount="indefinite"/>
+  </circle>
+  <!-- Hotel icon (simplified H) -->
+  <text x="40" y="45" text-anchor="middle" font-size="14" font-weight="900"
+    fill="#c9933a" font-family="Georgia, serif" opacity="0.9">🏨</text>
+</svg>

@@ -900,8 +900,8 @@ function Shell() {
   function handleBack()          { setSelId(null);  setPage('tenants'); }
 
   return (
-    <div style={{ minHeight:'100vh', background:'#0c0a07', fontFamily:'Lato,sans-serif',
-      display:'flex', flexDirection:'column' }}>
+    <div style={{ height:'100vh', background:'#0c0a07', fontFamily:'Lato,sans-serif',
+      display:'flex', flexDirection:'column', overflow:'hidden' }}>
       <Toasts toasts={toasts}/>
 
       {/* Topbar */}
@@ -917,10 +917,11 @@ function Shell() {
 
         {NAV.map(n => (
           <button key={n.k} onClick={()=>{ setPage(n.k); setSelId(null); }}
-            style={{ background:'none', border:'none', fontFamily:'inherit', cursor:'pointer',
+            style={{ 
+              background: page===n.k||((page==='tenant-detail')&&n.k==='tenants')?'rgba(201,147,58,.1)':'none',
+              border:'none', fontFamily:'inherit', cursor:'pointer',
               padding:'6px 12px', borderRadius:8, fontSize:12, fontWeight:700, transition:'all .15s',
               color: page===n.k||((page==='tenant-detail')&&n.k==='tenants') ?'#e8b860':'#6b5c44',
-              background: page===n.k||((page==='tenant-detail')&&n.k==='tenants')?'rgba(201,147,58,.1)':'transparent',
             }}>
             {n.icon} {n.label}
           </button>
@@ -938,7 +939,8 @@ function Shell() {
       </div>
 
       {/* Page content */}
-      <div style={{ flex:1, padding:24, maxWidth:1300, width:'100%', margin:'0 auto' }}>
+      <div style={{ flex:1, padding:24, maxWidth:1300, width:'100%', margin:'0 auto',
+        overflowY:'auto', maxHeight:'calc(100vh - 54px)' }}>
         <div style={{ marginBottom:18, display:'flex', alignItems:'center', gap:10 }}>
           <div>
             <div style={{ fontSize:20, fontWeight:900, color:'#f5ede0', fontFamily:'serif' }}>
