@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../../utils/api';
 import { INR, Badge, EmptyState, Spinner } from '../../components/shared';
+import { useLang } from '../../context/LangContext';
 
-export default function DashboardPage({ features = {} }) {
+export default function DashboardPage({ features = {}, onNavigate }) {
+  const { t, lang } = useLang();
   const [stats,    setStats]    = useState(null);
   const [orders,   setOrders]   = useState([]);
   const [lowStock, setLowStock] = useState([]);
@@ -65,18 +67,38 @@ export default function DashboardPage({ features = {} }) {
       {/* Stats Row — only show relevant stats */}
       <div className="stats-grid">
         {showOrders && <>
-          <StatCard color="gold"  icon="📦" val={s.total_orders||0}     label="Today's Orders"   />
-          <StatCard color="green" icon="✅" val={s.completed_orders||0} label="Completed"        />
-          <StatCard color="amber" icon="⏳" val={(s.total_orders||0)-(s.completed_orders||0)-(s.cancelled_orders||0)} label="Active Orders" />
+          <StatCard color="gold"  icon="📦"
+            val={s.total_orders||0}
+            label={t('todayOrders')}
+            sub={`${s.cancelled_orders||0} ${lang==='hi'?'रद्द':'cancelled'}`}
+            onClick={() => onNavigate?.('orders')} />
+          <StatCard color="green" icon="✅"
+            val={s.completed_orders||0}
+            label={t('completed')}
+            onClick={() => onNavigate?.('orders')} />
+          <StatCard color="amber" icon="⏳"
+            val={(s.total_orders||0)-(s.completed_orders||0)-(s.cancelled_orders||0)}
+            label={t('active')}
+            sub={(s.total_orders||0)-(s.completed_orders||0)-(s.cancelled_orders||0)>0 ? (lang==='hi'?'ध्यान चाहिए':'needs attention') : (lang==='hi'?'सब ठीक':'all clear')}
+            onClick={() => onNavigate?.('orders')} />
         </>}
         {showReports && <>
-          <StatCard color="blue"  icon="💰" val={INR(s.collected||0)}   label="Revenue Collected"/>
-          <StatCard color="green" icon="📊" val={INR(s.gross_sales||0)} label="Gross Sales"      />
-          <StatCard color="amber" icon="🧾" val={INR(s.total_tax||0)}   label="GST Collected"   />
+          <StatCard color="blue"  icon="💰"
+            val={INR(s.collected||0)}
+            label={t('revenueCollected')}
+            onClick={() => onNavigate?.('reports')} />
+          <StatCard color="green" icon="📊"
+            val={INR(s.gross_sales||0)}
+            label={t('grossSales')}
+            onClick={() => onNavigate?.('reports')} />
+          <StatCard color="amber" icon="🧾"
+            val={INR(s.total_tax||0)}
+            label={t('gstCollected')}
+            onClick={() => onNavigate?.('reports')} />
         </>}
         {!showOrders && !showReports && (
           <div style={{ gridColumn:'1/-1', textAlign:'center', padding:20, color:'var(--cream4)' }}>
-            Welcome to Hotel POS
+            {lang==='hi' ? 'होटल POS में आपका स्वागत है' : 'Welcome to Hotel POS'}
           </div>
         )}
       </div>
@@ -92,7 +114,14 @@ export default function DashboardPage({ features = {} }) {
         {/* Live New Orders */}
         {showOrders && (
           <div className="card" style={{ gridColumn: showRooms ? '1 / 3' : '1 / -1' }}>
-            <div className="card-hd">⚡ New Incoming Orders</div>
+            <div className="card-hd" style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <span>⚡ {t ? t('newOrders') : 'New Incoming Orders'}</span>
+              {orders.length > 0 && (
+                <button className="btn btn-sm btn-primary" onClick={() => onNavigate?.('orders')}>
+                  {lang==='hi' ? 'सभी देखें →' : 'View All →'}
+                </button>
+              )}
+            </div>
             {orders.length === 0 ? (
               <div style={{ padding:20 }}><EmptyState icon="✅" message="No new orders" /></div>
             ) : (
@@ -102,7 +131,7 @@ export default function DashboardPage({ features = {} }) {
                 </tr></thead>
                 <tbody>
                   {orders.map(o => (
-                    <tr key={o.id}>
+                    <tr key={o.id} onClick={() => onNavigate?.('orders')} style={{ cursor:'pointer' }}>
                       <td style={{fontFamily:'monospace',fontSize:11}}>{o.order_number}</td>
                       <td>
                         <div style={{fontWeight:700,fontSize:12}}>
@@ -195,12 +224,17 @@ export default function DashboardPage({ features = {} }) {
   );
 }
 
-function StatCard({ color, icon, val, label }) {
+function StatCard({ color, icon, val, label, sub, onClick }) {
   return (
-    <div className={`stat-card ${color}`}>
+    <div
+      className={`stat-card ${color}${onClick ? ' clickable' : ''}`}
+      onClick={onClick}
+      style={{ cursor: onClick ? 'pointer' : 'default' }}
+    >
       <div className="stat-ico">{icon}</div>
       <div className="stat-val">{val}</div>
       <div className="stat-lbl">{label}</div>
+      {sub && <div style={{ fontSize:9, color:'var(--cream4)', marginTop:2, letterSpacing:.5 }}>{sub}</div>}
     </div>
   );
 }

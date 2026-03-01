@@ -4,6 +4,7 @@ import { INR, Badge, Modal, EmptyState, Spinner, Field } from '../../components/
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import CommentsPanel from '../../components/shared/CommentsPanel';
+import { useLang } from '../../context/LangContext';
 
 /* ── constants ─────────────────────────────────────────── */
 const REQ_CATEGORIES = [
@@ -49,6 +50,7 @@ export default function RoomsPage() {
   const [showAddRoom,  setShowAddRoom]  = useState(false);
   const [confirmDel,   setConfirmDel]   = useState(null);   // room to delete
 
+  const { t, lang } = useLang();
   const isAdmin = ['admin','manager'].includes(user?.role);
 
   const load = useCallback(async () => {
@@ -127,8 +129,38 @@ export default function RoomsPage() {
     </>
   );
 
+  const vacantCount = rooms.filter(r => r.status === 'vacant').length;
+  const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
+  const maintCount = rooms.filter(r => r.status === 'maintenance').length;
+
   return (
     <div className="page-body">
+      {/* ── Room Stats Bar ── */}
+      {!loading && rooms.length > 0 && (
+        <div style={{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap' }}>
+          {[
+            { val: rooms.length,  label: t('allRooms'),    color:'var(--gold-lt)',  bg:'rgba(201,147,58,.12)', filt:'' },
+            { val: occupiedCount, label: t('occupied'),    color:'var(--amber)',    bg:'rgba(224,160,48,.12)', filt:'occupied' },
+            { val: vacantCount,   label: t('vacant'),      color:'var(--green)',    bg:'rgba(76,175,130,.12)', filt:'vacant' },
+            { val: maintCount,    label: t('maintenance'), color:'var(--red)',      bg:'rgba(224,85,85,.1)',   filt:'maintenance' },
+          ].map(r => (            // ← always show ALL buttons; never hide any
+            <button key={r.filt}
+              onClick={() => setFilter(f => f===r.filt ? '' : r.filt)}
+              style={{
+                padding:'5px 14px', borderRadius:99, cursor:'pointer', fontSize:12, fontWeight:700,
+                background: filter===r.filt ? r.bg : 'var(--card3)',
+                border: filter===r.filt ? '1px solid '+r.color+'55' : 'var(--border2)',
+                color: filter===r.filt ? r.color : (r.val === 0 ? 'var(--cream5)' : 'var(--cream4)'),
+                fontFamily:'inherit', transition:'all .12s',
+                outline: filter===r.filt ? '2px solid '+r.color+'40' : 'none',
+                opacity: r.val === 0 && filter !== r.filt ? 0.45 : 1,
+              }}>
+              {r.val} {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Main tabs: Dashboard | Manage Rooms */}
       {isAdmin && (
         <div style={{ display:'flex', gap:6, marginBottom:14 }}>

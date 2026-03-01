@@ -4,6 +4,7 @@ import { INR, Badge, Modal, Spinner, EmptyState } from '../../components/shared'
 import { useToast } from '../../context/ToastContext';
 import CommentsPanel from '../../components/shared/CommentsPanel';
 import { useAuth } from '../../context/AuthContext';
+import { useLang } from '../../context/LangContext';
 
 const STATUSES = ['new','preparing','ready','delivered','completed','cancelled'];
 const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel' };
@@ -121,25 +122,79 @@ export default function OrdersPage({ createMode = false }) {
           onClick={() => setCreate(true)}>+ New Order</button>
       </div>
 
+      {/* Status Summary Bar */}
+      {!loading && shown.length > 0 && (
+        <div style={{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap' }}>
+          {[
+            { s:'new',       label:'New',        color:'var(--amber)' },
+            { s:'preparing', label:'Prep',        color:'var(--blue)' },
+            { s:'ready',     label:'Ready',       color:'var(--green)' },
+            { s:'delivered', label:'Delivered',   color:'#7fffd4' },
+          ].map(({ s, label, color }) => {
+            const n = shown.filter(o => o.status === s).length;
+            if (!n) return null;
+            return (
+              <div key={s} onClick={() => setFilter(f => ({...f, status: filter.status===s ? '' : s}))}
+                style={{
+                  padding:'4px 12px', borderRadius:99, fontSize:11, fontWeight:700,
+                  background:`${color}18`, border:`1px solid ${color}44`,
+                  color, cursor:'pointer', display:'flex', alignItems:'center', gap:5,
+                  outline: filter.status===s ? `2px solid ${color}` : 'none',
+                }}>
+                <span style={{ fontWeight:900 }}>{n}</span> {label}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Status Summary Pill Bar ── */}
+      {!loading && shown.length > 0 && (
+        <div style={{ display:'flex', gap:6, marginBottom:12, flexWrap:'wrap' }}>
+          {[
+            { s:'new',       label:'New',      color:'#e0a030' },
+            { s:'preparing', label:'Prep',     color:'#5b9cf6' },
+            { s:'ready',     label:'Ready',    color:'#4caf82' },
+            { s:'delivered', label:'Delivered',color:'#7fffd4' },
+          ].map(({ s, label, color }) => {
+            const n = shown.filter(o => o.status === s).length;
+            if (!n) return null;
+            return (
+              <button key={s}
+                onClick={() => setFilter(f => ({ ...f, status: filter.status === s ? '' : s }))}
+                style={{
+                  padding:'3px 11px', borderRadius:99, fontSize:11, fontWeight:700,
+                  background:color+'20', border:'1px solid '+color+'55', color,
+                  cursor:'pointer', fontFamily:'inherit', display:'flex', alignItems:'center', gap:5,
+                  outline: filter.status === s ? '2px solid '+color+'88' : 'none',
+                  transition:'all .12s',
+                }}>
+                <span style={{ fontWeight:900, fontSize:13 }}>{n}</span> {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Lists */}
       {loading ? (
         <div style={{ display:'flex', justifyContent:'center', padding:40 }}><Spinner size={28}/></div>
       ) : (
         <>
-          {active.length > 0 && <>
+          {active.length > 0 && (<>
             <div className="form-section">Active Orders ({active.length})</div>
             <div className="orders-grid">
               {active.map(o => <OrderCard key={o.id} order={o} currentUser={user}
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
             </div>
-          </>}
-          {history.length > 0 && <>
+          </>)}
+          {history.length > 0 && (<>
             <div className="form-section" style={{ marginTop:20 }}>History ({history.length})</div>
             <div className="orders-grid">
               {history.map(o => <OrderCard key={o.id} order={o} currentUser={user}
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
             </div>
-          </>}
+          </>)}
           {shown.length === 0 && <EmptyState icon={search ? '🔍' : '📋'}
             message={search ? `No orders matching "${search}"` : 'No orders found'} />}
         </>
@@ -169,8 +224,10 @@ export default function OrdersPage({ createMode = false }) {
    ORDER CARD
 ───────────────────────────────────────── */
 function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
+  const { lang, t } = useLang();
   const [open,         setOpen]        = useState(true);
   const [showComments, setShowComments] = useState(false);
+  const [advancing,    setAdvancing]   = useState(false);
   const elapsed = Math.floor((Date.now() - new Date(o.created_at)) / 60000);
   const tColor  = elapsed < 10 ? 'var(--green)' : elapsed < 20 ? 'var(--amber)' : 'var(--red)';
   const who     = o.guest_name
@@ -212,7 +269,36 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
             <span className="order-grand">{INR(o.total_amount)}</span>
           </div>
 
-          {/* Status */}
+          {/* One-click advance */}
+          {(() => {
+            const flow = ['new','preparing','ready','delivered','completed'];
+            const idx = flow.indexOf(o.status);
+            const next = idx >= 0 && idx < flow.length - 1 ? flow[idx + 1] : null;
+            const nextLabels = lang === 'hi'
+              ? { new:'▶ तैयारी शुरू', preparing:'▶ तैयार', ready:'▶ डिलीवर किया', delivered:'▶ पूर्ण करें' }
+              : { new:'▶ Start Prep',  preparing:'▶ Mark Ready', ready:'▶ Mark Delivered', delivered:'▶ Complete' };
+            if (next) return (
+              <button
+                disabled={advancing}
+                onClick={async () => {
+                  setAdvancing(true);
+                  await onStatus(o.id, next);
+                  setAdvancing(false);
+                }}
+                style={{
+                  width:'100%', padding:'7px', marginBottom:6, borderRadius:8,
+                  background:'linear-gradient(90deg,rgba(201,147,58,.25),rgba(201,147,58,.12))',
+                  border:'1px solid var(--gold-rim)', color:'var(--gold-lt)',
+                  fontSize:12, fontWeight:800, cursor:'pointer', fontFamily:'inherit',
+                  opacity: advancing ? .7 : 1,
+                }}>
+                {advancing ? '⏳ …' : `${nextLabels[o.status] || `→ ${next}`}`}
+              </button>
+            );
+            return null;
+          })()}
+
+          {/* Full status row */}
           <div style={{ display:'flex', gap:4, flexWrap:'wrap', marginBottom:8 }}>
             {STATUSES
               .filter(s => !(s === 'cancelled' && o.status === 'completed'))
@@ -254,6 +340,9 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
 ───────────────────────────────────────── */
 function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const toast = useToast();
+  const { t, lang } = useLang();
+  const [staleWarn, setStaleWarn] = useState(null); // {orders:[...]} — show warning modal
+  const [completingStale, setCompletingStale] = useState(false);
   const [menuGroups, setMenuGroups] = useState([]);
   const [rooms,      setRooms]      = useState([]);
   const [tables,     setTables]     = useState([]);
@@ -328,10 +417,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const total     = subtotal + tax;
   const cartCount = cart.reduce((s,i) => s + i.qty, 0);
 
-  async function handlePlace() {
-    if (!cart.length)                                         { toast('Add items','error');    return; }
-    if (form.order_type==='dine-in'      && !form.table_id)  { toast('Select table','error'); return; }
-    if (form.order_type==='room-service' && !form.room_id)   { toast('Select room','error');  return; }
+  async function doPlace() {
     setSaving(true);
     try {
       await api.createOrder({
@@ -346,10 +432,137 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
     finally    { setSaving(false); }
   }
 
+  async function handlePlace() {
+    if (!cart.length)                                         { toast(lang==='hi'?'आइटम जोड़ें':'Add items','error');    return; }
+    if (form.order_type==='dine-in'      && !form.table_id)  { toast(lang==='hi'?'टेबल चुनें':'Select table','error'); return; }
+    if (form.order_type==='room-service' && !form.room_id)   { toast(lang==='hi'?'कमरा चुनें':'Select room','error');  return; }
+
+    // Check for stale orders (> 6 hours old, not completed/cancelled)
+    try {
+      const r = await api.staleOrders();
+      const stale = (r.data || []).filter(o => {
+        const hoursAgo = (Date.now() - new Date(o.created_at)) / 3600000;
+        return hoursAgo > 6 && !['completed','cancelled'].includes(o.status);
+      });
+      if (stale.length > 0) {
+        setStaleWarn({ orders: stale });
+        return; // pause — show warning popup first
+      }
+    } catch {} // if check fails, proceed normally
+
+    doPlace();
+  }
+
+  async function handleMarkStaleCompleted() {
+    setCompletingStale(true);
+    try {
+      await api.bulkComplete({ order_ids: staleWarn.orders.map(o => o.id) });
+      toast(lang==='hi' ? 'पुराने ऑर्डर पूर्ण किए गए' : 'Old orders marked completed', 'success');
+    } catch(e) { toast(e.message,'error'); }
+    finally { setCompletingStale(false); setStaleWarn(null); doPlace(); }
+  }
+
   const isMobile = window.innerWidth <= 768;
 
   return (
-    <Modal title="New Order" maxWidth={920} onClose={onClose}>
+    <>
+    {/* ── Stale Orders Warning Popup ── */}
+    {staleWarn && (
+      <div style={{
+        position:'fixed', inset:0, background:'rgba(0,0,0,.82)', zIndex:9999,
+        display:'flex', alignItems:'center', justifyContent:'center', padding:'0 16px',
+      }}>
+        <div style={{
+          background:'var(--card2)', border:'2px solid rgba(224,160,48,.45)',
+          borderRadius:'var(--r-xl)', padding:'32px 28px', maxWidth:440, width:'100%',
+          boxShadow:'0 24px 64px rgba(0,0,0,.7)', animation:'slideUp .25s ease',
+        }}>
+          {/* Icon */}
+          <div style={{ textAlign:'center', fontSize:48, marginBottom:12 }}>⏰</div>
+
+          {/* Title */}
+          <div style={{ fontSize:17, fontWeight:800, color:'var(--amber)', textAlign:'center', marginBottom:10 }}>
+            {t('staleWarnTitle')}
+          </div>
+
+          {/* Body */}
+          <div style={{ fontSize:13, color:'var(--cream3)', lineHeight:1.7, textAlign:'center', marginBottom:8 }}>
+            {t('staleWarnBody')}
+          </div>
+
+          {/* Order list */}
+          <div style={{
+            background:'var(--card3)', borderRadius:'var(--r-md)',
+            padding:'10px 14px', marginBottom:16, maxHeight:160, overflowY:'auto',
+          }}>
+            {staleWarn.orders.map(o => {
+              const hrs = Math.floor((Date.now() - new Date(o.created_at)) / 3600000);
+              return (
+                <div key={o.id} style={{
+                  display:'flex', justifyContent:'space-between', alignItems:'center',
+                  padding:'5px 0', borderBottom:'1px solid rgba(255,248,230,.05)',
+                  fontSize:12,
+                }}>
+                  <div>
+                    <span style={{ fontFamily:'monospace', color:'var(--cream4)', fontSize:10 }}>{o.order_number}</span>
+                    <span style={{ marginLeft:8, color:'var(--cream)' }}>
+                      {o.table_number ? (lang==='hi'?`टेबल ${o.table_number}`:`Table ${o.table_number}`)
+                       : o.room_number ? (lang==='hi'?`कमरा ${o.room_number}`:`Room ${o.room_number}`)
+                       : o.order_type}
+                    </span>
+                  </div>
+                  <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                    <span style={{ color:'var(--red)', fontSize:11, fontWeight:700 }}>
+                      {hrs}{lang==='hi'?'घं':'h'} {lang==='hi'?'पुराना':'ago'}
+                    </span>
+                    <span className={'badge badge-'+o.status} style={{ fontSize:9 }}>{o.status}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ fontSize:12, color:'var(--amber)', textAlign:'center', marginBottom:20, fontWeight:700 }}>
+            {t('staleWarnQuestion')}
+          </div>
+
+          {/* Buttons */}
+          <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+            <button
+              onClick={handleMarkStaleCompleted}
+              disabled={completingStale}
+              style={{
+                padding:'11px', borderRadius:'var(--r-md)', border:'none', cursor:'pointer',
+                background:'linear-gradient(90deg, var(--amber), var(--gold))',
+                color:'#1a0e00', fontSize:13, fontWeight:800, fontFamily:'inherit',
+                opacity: completingStale ? .7 : 1,
+              }}>
+              {completingStale ? '⏳ …' : ('✓ ' + t('staleWarnMarkAll'))}
+            </button>
+            <button
+              onClick={() => { setStaleWarn(null); doPlace(); }}
+              style={{
+                padding:'10px', borderRadius:'var(--r-md)',
+                background:'var(--card3)', border:'var(--border2)',
+                color:'var(--cream3)', fontSize:12, fontWeight:700,
+                cursor:'pointer', fontFamily:'inherit',
+              }}>
+              → {t('staleWarnSkip')}
+            </button>
+            <button
+              onClick={() => setStaleWarn(null)}
+              style={{
+                padding:'8px', borderRadius:'var(--r-md)', background:'none', border:'none',
+                color:'var(--cream4)', fontSize:11, cursor:'pointer', fontFamily:'inherit',
+              }}>
+              {t('staleWarnClose')}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    <Modal title={lang==='hi'?'नया ऑर्डर':'New Order'} maxWidth={920} onClose={onClose}>
 
       {/* ── No menu items guard ── */}
       {loadErr && (
@@ -428,7 +641,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   style={{
                     display:'flex', alignItems:'center', gap:10, padding:'9px 6px',
                     borderBottom:'var(--border2)', cursor: oos?'not-allowed':'pointer',
-                    opacity: oos?.4:1, transition:'background .1s',
+                    opacity: oos ? 0.4 : 1, transition:'background .1s',
                   }}
                   onMouseEnter={e => { if(!oos) e.currentTarget.style.background='var(--card2)'; }}
                   onMouseLeave={e => { e.currentTarget.style.background=''; }}>
@@ -461,7 +674,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                       style={{ width:30, height:30, borderRadius:'50%', flexShrink:0,
                         background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
                         color:'var(--gold-lt)', fontSize:20, fontWeight:700,
-                        cursor: oos?'not-allowed':'pointer', opacity: oos?.3:1,
+                        cursor: oos?'not-allowed':'pointer', opacity: oos ? 0.3 : 1,
                         display:'flex', alignItems:'center', justifyContent:'center' }}>+</button>
                   )}
                 </div>
@@ -689,6 +902,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
       )}
       </>)}
     </Modal>
+    </>
   );
 }
 
@@ -1023,10 +1237,13 @@ function TableModal({ table, onClose, onSaved }) {
 
 
 function QRCodeModal({ table, onClose }) {
-  const tenantSlug = new URLSearchParams(window.location.search).get('slug') 
-    || window.location.hostname.split('.')[0] 
-    || 'YOUR-SLUG';
-  const fullUrl = table.qr_token 
+  const { user } = useAuth();
+  // Use slug from logged-in user's tenant (returned by login API)
+  const tenantSlug = user?.tenant_slug
+    || new URLSearchParams(window.location.search).get('slug')
+    || window.location.hostname.split('.')[0]
+    || 'hotel';
+  const fullUrl = table.qr_token
     ? `${window.location.origin}/qr/${tenantSlug}/${table.qr_token}`
     : null;
 

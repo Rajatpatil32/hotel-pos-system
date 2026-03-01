@@ -89,12 +89,11 @@ router.patch ('/tables/:id/status',      A, ...v.uuidParam('id'), orderCtrl.upda
 // Orders
 router.post  ('/orders',                 A, v.createOrderValidator, orderCtrl.createOrder);
 router.get   ('/orders',                 A, orderCtrl.getOrders);
-router.get   ('/orders/:id',             A, ...v.uuidParam('id'), orderCtrl.getOrder);
-router.patch ('/orders/:id/status',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), v.updateOrderStatusValidator, orderCtrl.updateOrderStatus);
-// Stale orders management
+// Stale orders — MUST be before /:id so 'stale' is not matched as a UUID
 router.get   ('/orders/stale',           A, auth.requireRole('admin','manager'), qrCtrl.getStaleOrders);
 router.post  ('/orders/bulk-complete',   A, auth.requireRole('admin','manager'), qrCtrl.bulkCompleteStaleOrders);
-
+router.get   ('/orders/:id',             A, ...v.uuidParam('id'), orderCtrl.getOrder);
+router.patch ('/orders/:id/status',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), v.updateOrderStatusValidator, orderCtrl.updateOrderStatus);
 // Billing
 router.post('/billing/orders/:id/payment',    A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('id'), v.paymentValidator, billingCtrl.recordPayment);
 router.get ('/billing/orders/:id/invoice',    A, ...v.uuidParam('id'), billingCtrl.getInvoice);

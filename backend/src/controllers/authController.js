@@ -8,7 +8,7 @@ async function login(req, res) {
     const { email, password } = req.body;
     const r = await query(
       `SELECT u.id,u.name,u.email,u.password,u.role,u.is_active,u.tenant_id,u.assigned_floor,
-              t.name AS tenant_name, t.is_active AS tenant_active, t.plan,
+              t.name AS tenant_name, t.slug AS tenant_slug, t.is_active AS tenant_active, t.plan,
               t.plan_expires_at, t.feature_rooms, t.feature_orders, t.feature_reports
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
@@ -28,6 +28,7 @@ async function login(req, res) {
     res.json({ success:true, token, user:{
       id:user.id, name:user.name, email:user.email, role:user.role,
       tenant_id:user.tenant_id, tenant_name:user.tenant_name,
+      tenant_slug:user.tenant_slug,
       assigned_floor: user.assigned_floor,
       plan:user.plan, plan_expires_at:user.plan_expires_at,
       features:{ rooms:user.feature_rooms, orders:user.feature_orders, reports:user.feature_reports },
