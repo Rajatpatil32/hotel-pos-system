@@ -5,7 +5,13 @@ const { logger } = require('../utils/logger');
 async function getRooms(req, res) {
   try {
     const { status } = req.query;
-    let sql = `SELECT * FROM rooms WHERE tenant_id=$1`;
+    let sql = `SELECT 
+        r.*,
+        u.name AS assigned_staff_name
+      FROM rooms r
+      LEFT JOIN users u 
+        ON r.assigned_staff_id = u.id
+      WHERE r.tenant_id = $1`;
     const p = [req.tenantId];
     if (status) { p.push(status); sql += ` AND status=$${p.length}`; }
     sql += ` ORDER BY room_number`;

@@ -111,28 +111,55 @@ export default function LoginPage() {
           </form>
 
           {/* Quick-fill demo buttons */}
-          <div style={{ marginTop:18, borderTop:'1px solid rgba(255,248,230,.07)', paddingTop:14 }}>
-            <div style={{ fontSize:9, color:'var(--cream4)', textTransform:'uppercase',
-              letterSpacing:1.5, marginBottom:8, fontWeight:700, textAlign:'center' }}>
-              {lang === 'hi' ? 'डेमो लॉगिन' : 'Quick Demo Login'}
-            </div>
-            <div style={{ display:'flex', gap:6, justifyContent:'center' }}>
-              {DEMO.map(d => (
-                <button key={d.role}
-                  onClick={() => { setEmail(d.email); setPass(d.pass); }}
-                  style={{
-                    flex:1, padding:'7px 4px', borderRadius:8, fontSize:11, fontWeight:700,
-                    background:'rgba(255,248,230,.04)', border:'1px solid rgba(255,248,230,.08)',
-                    color:'var(--cream3)', cursor:'pointer', fontFamily:'inherit', transition:'all .12s',
-                  }}>
-                  {d.role}
-                </button>
-              ))}
-            </div>
-            <div style={{ textAlign:'center', marginTop:8, fontSize:9, color:'var(--cream4)' }}>
-              {lang === 'hi' ? 'भूमिका चुनें फिर साइन इन करें' : 'Click a role to prefill, then Sign In'}
-            </div>
-          </div>
+          <div style={{
+  marginTop: 20,
+  padding: 16,
+  borderRadius: 14,
+  background: 'linear-gradient(145deg, rgba(255,248,230,0.06), rgba(255,248,230,0.02))',
+  border: '1px solid rgba(255,248,230,0.08)',
+  textAlign: 'center',
+  backdropFilter: 'blur(6px)'
+}}>
+
+  {/* Title */}
+  <div style={{
+    fontSize: 11,
+    fontWeight: 700,
+    color: 'var(--cream3)',
+    letterSpacing: 1,
+    marginBottom: 6,
+    textTransform: 'uppercase'
+  }}>
+    🔒 {lang === 'hi' ? 'सुरक्षित लॉगिन पोर्टल' : 'Secure Access Portal'}
+  </div>
+
+  {/* Description */}
+  <div style={{
+    fontSize: 10,
+    color: 'var(--cream4)',
+    lineHeight: 1.5,
+    marginBottom: 10
+  }}>
+    {lang === 'hi'
+      ? 'केवल अधिकृत स्टाफ के लिए। सभी लॉगिन गतिविधियाँ सुरक्षित रूप से मॉनिटर की जाती हैं।'
+      : 'Authorized staff access only. All login activities are securely monitored.'
+    }
+  </div>
+
+  {/* Branding */}
+  <div style={{
+    fontSize: 9,
+    color: 'var(--cream4)',
+    opacity: 0.7,
+    letterSpacing: 1
+  }}>
+    {lang === 'hi'
+      ? 'नेत्रा POS • स्मार्ट • तेज • पेपरलेस'
+      : 'Netra POS • Smart • Fast • Paperless'
+    }
+  </div>
+
+</div>
         </div>
       </div>
     </div>

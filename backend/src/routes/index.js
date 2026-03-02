@@ -11,7 +11,9 @@ const requestCtrl = require('../controllers/requestController');
 const billingCtrl = require('../controllers/billingController');
 const roomCtrl    = require('../controllers/roomController');
 const rptCtrl     = require('../controllers/reportsController');
-const superCtrl   = require('../controllers/superController');
+const superCtrl    = require('../controllers/superController');
+const staffCtrl    = require('../controllers/staffController');
+const waCtrl       = require('../controllers/whatsappController');
 
 // ═══════════════════════════════════════════════════════════
 // PUBLIC ROUTES — No authentication required
@@ -34,6 +36,10 @@ router.post('/public/comments',                  qrCtrl.addPublicComment);
 router.get ('/public/room/:qrToken',             roomCtrl.getRoomByQR);
 router.get ('/public/room/:qrToken/requests',    roomCtrl.getPublicRoomRequests);
 router.post('/public/room/:qrToken/requests',    roomCtrl.createPublicRoomRequest);
+
+// WhatsApp webhook (public — Meta calls this)
+router.get ('/webhook/whatsapp',  waCtrl.verifyWebhook);
+router.post('/webhook/whatsapp',  waCtrl.receiveWebhook);
 
 // ═══════════════════════════════════════════════════════════
 // SUPER-ADMIN ROUTES
@@ -128,5 +134,22 @@ router.get   ('/room-requests',          A, requestCtrl.getRequests);
 router.post  ('/room-requests',          A, requestCtrl.createRequest);
 router.patch ('/room-requests/:id',      A, ...v.uuidParam('id'), requestCtrl.updateRequest);
 router.delete('/room-requests/:id',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), requestCtrl.deleteRequest);
+
+// Staff management
+router.get   ('/staff',                  A, auth.requireRole('admin','manager'), staffCtrl.listStaff);
+router.post  ('/staff',                  A, auth.requireRole('admin','manager'), staffCtrl.createStaff);
+router.get   ('/staff/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.getStaff);
+router.patch ('/staff/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.updateStaff);
+router.delete('/staff/:id',              A, auth.requireRole('admin'),           ...v.uuidParam('id'), staffCtrl.deleteStaff);
+
+// Assign staff to orders/rooms
+router.patch ('/orders/:id/assign-staff',A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.assignOrderStaff);
+router.patch ('/rooms/:id/assign-staff', A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.assignRoomStaff);
+
+// Room tasks
+router.get   ('/room-tasks',             A, staffCtrl.listRoomTasks);
+router.post  ('/room-tasks',             A, auth.requireRole('admin','manager'), staffCtrl.createRoomTask);
+router.patch ('/room-tasks/:id',         A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.updateRoomTask);
+router.delete('/room-tasks/:id',         A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.deleteRoomTask);
 
 module.exports = router;

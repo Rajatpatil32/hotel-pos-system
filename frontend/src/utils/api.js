@@ -130,6 +130,23 @@ export const api = {
   checkOut:     (id)   => req('PATCH',  `/rooms/${id}/checkout`),
   roomStatus:   (id,b) => req('PATCH',  `/rooms/${id}/status`, b),
 
+  // Staff management
+  listStaff:   ()     => req('GET',  '/staff'),
+  getStaff:    (id)   => req('GET',  `/staff/${id}`),
+  createStaff: (b)    => req('POST', '/staff', b),
+  updateStaff: (id,b) => req('PATCH',`/staff/${id}`, b),
+  deleteStaff: (id)   => req('DELETE',`/staff/${id}`),
+
+  // Staff assignment
+  assignOrderStaff: (id,b) => req('PATCH',`/orders/${id}/assign-staff`, b),
+  assignRoomStaff:  (id,b) => req('PATCH',`/rooms/${id}/assign-staff`, b),
+
+  // Room tasks
+  roomTasks:        (p={})  => req('GET', `/room-tasks${qs(p)}`),
+  createRoomTask:   (b)     => req('POST', '/room-tasks', b),
+  updateRoomTask:   (id,b)  => req('PATCH', `/room-tasks/${id}`, b),
+  deleteRoomTask:   (id)    => req('DELETE', `/room-tasks/${id}`),
+
   // Stale orders management
   staleOrders:  ()     => req('GET',  '/orders/stale'),
   bulkComplete: (b)    => req('POST', '/orders/bulk-complete', b),

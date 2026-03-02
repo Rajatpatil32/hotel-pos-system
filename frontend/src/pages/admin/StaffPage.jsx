@@ -182,9 +182,10 @@ function StaffModal({ user, onClose, onSaved }) {
       </Field>
       <Field label={t('role')}>
         <select className="field-sel" value={form.role} onChange={e => setF('role', e.target.value)}>
+          <option value="admin">Admin</option>
           <option value="cashier">Cashier</option>
           <option value="manager">Manager</option>
-          <option value="admin">Admin</option>
+          <option value="staff">Staff</option>
         </select>
       </Field>
       <div className="modal-actions">

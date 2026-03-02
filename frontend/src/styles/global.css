@@ -902,7 +902,7 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 /* ── Rooms Grid — mobile ── */
 @media (max-width: 768px) {
   .rooms-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(1, 1fr);
     gap: 9px;
   }
   .room-card { padding: 12px; }
