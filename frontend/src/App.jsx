@@ -16,6 +16,7 @@ import RoomsPage        from './pages/admin/RoomsPage';
 import ReportsPage      from './pages/admin/ReportsPage';
 import StaffPage        from './pages/admin/StaffPage';
 import SuperAdminApp    from './pages/super/SuperAdminApp';
+import HotelOpsPage     from './pages/admin/HotelOpsPage';
 
 /* ─── Route detection ───────────────────────────────────── */
 function detectMode() {
@@ -35,26 +36,29 @@ function buildNav(role, features = {}) {
   const hasRooms   = features.rooms   !== false;
   const hasReports = features.reports !== false;
   return [
-    { key:'dashboard', icon:'⚡', roles:['admin','manager'],                        show:true        },
-    { key:'orders',    icon:'📋', roles:['admin','manager','cashier','staff'],       show:hasOrders   },
-    { key:'menu',      icon:'🍴', roles:['admin','manager'],                         show:hasOrders   },
-    { key:'rooms',     icon:'🏨', roles:['admin','manager','cashier'],               show:hasRooms    },
-    { key:'reports',   icon:'📊', roles:['admin','manager'],                         show:hasReports  },
-    { key:'staff',     icon:'👥', roles:['admin'],                                   show:true        },
+    { key:'dashboard', icon:'⚡', roles:['admin','manager'],            show:true        },
+    { key:'orders',    icon:'📋', roles:['admin','manager','staff'],    show:hasOrders   },
+    { key:'menu',      icon:'🍴', roles:['admin','manager'],             show:hasOrders   },
+    { key:'rooms',     icon:'🏨', roles:['admin','manager'],             show:hasRooms    },
+    { key:'ops',       icon:'📋', roles:['admin','manager'],             show:true        },
+    { key:'reports',   icon:'📊', roles:['admin','manager'],             show:hasReports  },
+    { key:'staff',     icon:'👥', roles:['admin','manager'],             show:true        },
   ].filter(i => i.roles.includes(role) && i.show);
 }
 
 /* ─── Page info (lang-aware) ─────────────────────────────── */
-const PAGE_ICONS = { dashboard:'⚡', orders:'📋', menu:'🍴', rooms:'🏨', reports:'📊', staff:'👥' };
+const PAGE_ICONS = { dashboard:'⚡', orders:'📋', menu:'🍴', rooms:'🏨', ops:'📋', reports:'📊', staff:'👥' };
 const PAGE_SUB = {
   en: {
     dashboard:'Live operations overview', orders:'Manage all orders & tables',
     menu:'Items, categories & stock',     rooms:'Check-in, checkout & ledger',
+    ops:'Hotel operations history & tracking',
     reports:'Sales, GST & analytics',     staff:'User accounts & access',
   },
   hi: {
     dashboard:'लाइव ऑपरेशन ओवरव्यू',       orders:'सभी ऑर्डर और टेबल प्रबंधित करें',
     menu:'आइटम, श्रेणियां और स्टॉक',        rooms:'चेक-इन, चेकआउट और लेजर',
+    ops:'होटल संचालन इतिहास और ट्रैकिंग',
     reports:'बिक्री, GST और विश्लेषण',      staff:'उपयोगकर्ता खाते और पहुंच',
   },
 };
@@ -121,8 +125,9 @@ function StaleOrdersBanner({ user }) {
   const { t } = useLang();
   const [stale,     setStale]     = useState([]);
   const [dismissed, setDismissed] = useState(false);
-  const [open,      setOpen]      = useState(false);
+  const [showModal, setShowModal] = useState(false);
   const [saving,    setSaving]    = useState(false);
+  const [selected,  setSelected]  = useState({});
 
   const isAdmin   = ['admin','manager'].includes(user?.role);
   const hasOrders = user?.features?.orders !== false;
@@ -135,63 +140,164 @@ function StaleOrdersBanner({ user }) {
   }, [isAdmin, hasOrders]);
 
   async function check() {
-    try { const r = await api.staleOrders(); setStale(r.data || []); } catch {}
+    try {
+      const r = await api.staleOrders();
+      const data = r.data || [];
+      setStale(data);
+      // Auto-show modal on first load if there are stale orders
+      if (data.length > 0) {
+        const allSelected = {};
+        data.forEach(o => allSelected[o.id] = true);
+        setSelected(allSelected);
+      }
+    } catch {}
   }
-  async function completeAll() {
+
+  async function completeSelected() {
+    const ids = Object.keys(selected).filter(id => selected[id]);
+    if (!ids.length) return;
     setSaving(true);
-    try { await api.bulkComplete({ order_ids: stale.map(o => o.id) }); setStale([]); }
-    catch {} finally { setSaving(false); }
+    try {
+      await api.bulkComplete({ order_ids: ids });
+      setStale(prev => prev.filter(o => !ids.includes(o.id)));
+      setSelected({});
+      setShowModal(false);
+    } catch {} finally { setSaving(false); }
   }
+
+  const selectedCount = Object.values(selected).filter(Boolean).length;
 
   if (!isAdmin || !hasOrders || dismissed || !stale.length) return null;
 
   return (
-    <div style={{
-      position:'fixed', top:0, left:0, right:0, zIndex:500,
-      background:'linear-gradient(90deg,#e0a030,#c9933a)',
-      display:'flex', alignItems:'center', gap:10, padding:'6px 14px',
-      boxShadow:'0 3px 16px rgba(0,0,0,.4)',
-    }}>
-      <span style={{ fontSize:16 }}>⏰</span>
-      <div style={{ flex:1, fontSize:11, fontWeight:700, color:'#1a0900' }}>
-        {stale.length} {t('staleOrdersMsg')}
+    <>
+      {/* Banner */}
+      <div style={{
+        position:'fixed', top:0, left:0, right:0, zIndex:500,
+        background:'linear-gradient(90deg,#b86a00,#c9933a)',
+        display:'flex', alignItems:'center', gap:10, padding:'7px 14px',
+        boxShadow:'0 3px 16px rgba(0,0,0,.5)',
+      }}>
+        <span style={{ fontSize:16 }}>⏰</span>
+        <div style={{ flex:1, fontSize:12, fontWeight:700, color:'#fff8e6' }}>
+          {stale.length} previous-day order{stale.length!==1?'s':''} pending — review before starting today
+        </div>
+        <button onClick={() => setShowModal(true)}
+          style={{ padding:'4px 12px', borderRadius:6, fontSize:11, fontWeight:700,
+            background:'rgba(0,0,0,.25)', border:'1px solid rgba(255,255,255,.2)',
+            color:'#fff8e6', cursor:'pointer', fontFamily:'inherit' }}>
+          📋 Review & Close
+        </button>
+        <button onClick={() => setDismissed(true)}
+          style={{ padding:'2px 7px', background:'none', border:'none',
+            color:'rgba(255,255,255,.5)', fontSize:16, cursor:'pointer',
+            fontWeight:900, fontFamily:'inherit', lineHeight:1 }}>✕</button>
       </div>
-      <button onClick={() => setOpen(v=>!v)}
-        style={{ padding:'3px 10px', borderRadius:6, fontSize:11, fontWeight:700,
-          background:'rgba(0,0,0,.15)', border:'none', color:'#1a0900', cursor:'pointer', fontFamily:'inherit' }}>
-        👁 {t('reviewOrders')}
-      </button>
-      <button onClick={completeAll} disabled={saving}
-        style={{ padding:'3px 10px', borderRadius:6, fontSize:11, fontWeight:700,
-          background:'#1a0900', border:'none', color:'#e8b860', cursor:'pointer', fontFamily:'inherit' }}>
-        {saving ? '…' : '✓ '}{t('markCompleted')}
-      </button>
-      <button onClick={() => setDismissed(true)}
-        style={{ padding:'2px 6px', background:'none', border:'none', color:'rgba(0,0,0,.4)',
-          fontSize:14, cursor:'pointer', fontWeight:900, fontFamily:'inherit' }}>✕</button>
 
-      {open && (
+      {/* Modal */}
+      {showModal && (
         <div style={{
-          position:'absolute', top:'100%', left:0, right:0,
-          background:'#100e0b', borderBottom:'1px solid rgba(201,147,58,.2)',
-          maxHeight:220, overflowY:'auto', zIndex:501,
+          position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center',
+          padding:16,
         }}>
-          {stale.map(o => (
-            <div key={o.id} style={{ display:'flex', alignItems:'center', gap:10,
-              padding:'7px 14px', borderBottom:'1px solid rgba(255,255,255,.04)', fontSize:12 }}>
-              <code style={{ fontSize:10, color:'#6b5c44' }}>{o.order_number}</code>
-              <strong style={{ color:'#e8b860' }}>
-                {o.table_number?`Table ${o.table_number}`:o.room_number?`Room ${o.room_number}`:o.order_type}
-              </strong>
-              {o.guest_name && <span style={{ color:'#a89070' }}>{o.guest_name}</span>}
-              <span style={{ marginLeft:'auto', color:'#6b5c44', fontSize:10 }}>
-                {new Date(o.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
-              </span>
+          <div style={{
+            background:'#1c1812', border:'1px solid rgba(201,147,58,.3)',
+            borderRadius:16, width:'100%', maxWidth:640,
+            maxHeight:'85vh', display:'flex', flexDirection:'column',
+            boxShadow:'0 20px 60px rgba(0,0,0,.7)',
+          }}>
+            {/* Header */}
+            <div style={{ padding:'18px 20px 14px', borderBottom:'1px solid rgba(255,248,230,.07)' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:4 }}>
+                <span style={{ fontSize:22 }}>⏰</span>
+                <div>
+                  <div style={{ fontSize:16, fontWeight:800, color:'#e8b860', fontFamily:"'Playfair Display',serif" }}>
+                    Previous Day Orders
+                  </div>
+                  <div style={{ fontSize:11, color:'#6b5c44' }}>
+                    {stale.length} order{stale.length!==1?'s':''} from previous date(s) still open — select which to mark as completed
+                  </div>
+                </div>
+                <button onClick={() => setShowModal(false)}
+                  style={{ marginLeft:'auto', background:'none', border:'none',
+                    color:'#6b5c44', fontSize:20, cursor:'pointer', fontFamily:'inherit', lineHeight:1 }}>✕</button>
+              </div>
+              {/* Select all */}
+              <label style={{ display:'flex', alignItems:'center', gap:8, fontSize:12, color:'#a89070', cursor:'pointer', marginTop:8 }}>
+                <input type="checkbox"
+                  checked={selectedCount === stale.length}
+                  onChange={e => {
+                    const next = {};
+                    if (e.target.checked) stale.forEach(o => next[o.id] = true);
+                    setSelected(next);
+                  }} />
+                Select all ({stale.length})
+              </label>
             </div>
-          ))}
+
+            {/* Order list */}
+            <div style={{ flex:1, overflowY:'auto', padding:'8px 0' }}>
+              {stale.map(o => {
+                const dateStr = new Date(o.created_at).toLocaleDateString('en-IN',
+                  { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+                return (
+                  <label key={o.id} style={{
+                    display:'flex', alignItems:'center', gap:12, padding:'10px 20px',
+                    borderBottom:'1px solid rgba(255,248,230,.04)', cursor:'pointer',
+                    background: selected[o.id] ? 'rgba(201,147,58,.07)' : 'transparent',
+                  }}>
+                    <input type="checkbox" checked={!!selected[o.id]}
+                      onChange={e => setSelected(prev => ({ ...prev, [o.id]: e.target.checked }))} />
+                    <div style={{ flex:1 }}>
+                      <div style={{ display:'flex', gap:8, alignItems:'center', marginBottom:2 }}>
+                        <code style={{ fontSize:11, color:'#c9933a' }}>{o.order_number}</code>
+                        <span style={{ fontSize:11, fontWeight:700, color:'#e8b860' }}>
+                          {o.table_number ? `Table ${o.table_number}` : o.room_number ? `Room ${o.room_number}` : o.order_type}
+                        </span>
+                        {o.guest_name && <span style={{ fontSize:11, color:'#a89070' }}>{o.guest_name}</span>}
+                        <span style={{ marginLeft:'auto', fontSize:10,
+                          padding:'2px 8px', borderRadius:99,
+                          background:'rgba(224,160,48,.15)', color:'#e0a030',
+                          textTransform:'uppercase', fontWeight:700, letterSpacing:.5 }}>
+                          {o.status}
+                        </span>
+                      </div>
+                      <div style={{ fontSize:10, color:'#6b5c44' }}>
+                        Created: {dateStr}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              padding:'14px 20px', borderTop:'1px solid rgba(255,248,230,.07)',
+              display:'flex', gap:8, justifyContent:'flex-end', alignItems:'center',
+            }}>
+              <span style={{ fontSize:12, color:'#6b5c44', flex:1 }}>
+                {selectedCount} of {stale.length} selected
+              </span>
+              <button onClick={() => setShowModal(false)}
+                style={{ padding:'8px 18px', borderRadius:8, border:'1px solid rgba(255,248,230,.1)',
+                  background:'none', color:'#a89070', fontSize:13, cursor:'pointer', fontFamily:'inherit' }}>
+                Skip for Now
+              </button>
+              <button onClick={completeSelected} disabled={saving || selectedCount === 0}
+                style={{ padding:'8px 18px', borderRadius:8, border:'none',
+                  background: selectedCount === 0 ? 'rgba(201,147,58,.2)' : '#c9933a',
+                  color: selectedCount === 0 ? '#6b5c44' : '#1a0900',
+                  fontSize:13, fontWeight:800, cursor: selectedCount===0 ? 'not-allowed' : 'pointer',
+                  fontFamily:'inherit' }}>
+                {saving ? 'Completing…' : `✓ Complete ${selectedCount} Order${selectedCount!==1?'s':''}`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -440,6 +546,7 @@ function Shell({ user }) {
           {page === 'rooms'     && features.rooms   !== false && <RoomsPage />}
           {page === 'reports'   && features.reports !== false && <ReportsPage />}
           {page === 'staff'     && <StaffPage />}
+          {page === 'ops'       && <HotelOpsPage />}
         </div>
       </div>
 

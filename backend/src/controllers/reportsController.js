@@ -215,4 +215,234 @@ async function inventoryReport(req, res) {
   // }
 }
 
-module.exports = { dailySalesSummary, itemWiseSales, gstSummary, paymentSummary, roomPendingDues, inventoryReport };
+
+// ══════════════════════════════════════════════════════════════
+// HOTEL OPERATIONS HISTORY ENDPOINTS
+// ══════════════════════════════════════════════════════════════
+
+// ── Room Occupancy History ─────────────────────────────────
+async function roomOccupancyHistory(req, res) {
+  try {
+    const { date_from, date_to, status } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date().toISOString().slice(0,10);
+    const to   = date_to   || from;
+    const p = [tid, from, to];
+    let extra = '';
+    console.log("from-->",from)
+    console.log("to-->",to)
+    if (status) { p.push(status); extra = ` AND r.status=$${p.length}`; }
+    const r = await query(`
+      SELECT r.room_number, r.room_type, r.floor, r.status,
+             r.guest_name, r.guest_phone,
+             r.check_in_date, r.check_out_date,
+             r.notes,
+             COALESCE(s.name,'Not Assigned') AS assigned_staff_name,
+             r.updated_at
+      FROM rooms r
+      LEFT JOIN users s ON s.id = r.assigned_staff_id
+      WHERE r.tenant_id = $1
+        AND r.check_in_date <= $3
+        AND (r.check_out_date >= $2 OR r.check_out_date IS NULL)
+        ${extra}
+      ORDER BY r.room_number`, p);
+    res.json({ success:true, data:r.rows });
+  } catch(e) { logger.error('roomOccupancyHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Room Service Orders History ────────────────────────────
+async function roomServiceHistory(req, res) {
+  try {
+    const { date_from, date_to, status } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date().toISOString().slice(0,10);
+    const to   = date_to   || from;
+    const p = [tid, from, to];
+    let extra = '';
+    if (status) { p.push(status); extra = ` AND o.status=$${p.length}`; }
+    const r = await query(`
+      SELECT o.id, o.order_number, o.status, o.payment_status,
+             o.total_amount, o.notes, o.created_at,
+             rm.room_number, rm.guest_name,
+             s.name AS assigned_staff_name,
+             json_agg(json_build_object(
+               'name', oi.item_name,
+               'qty',  oi.quantity,
+               'price',oi.unit_price,
+               'total',oi.subtotal
+             ) ORDER BY oi.created_at) AS items
+      FROM orders o
+      JOIN rooms rm ON rm.id=o.room_id
+      LEFT JOIN order_items oi ON oi.order_id=o.id
+      LEFT JOIN staff s ON s.id=o.assigned_staff_id
+      WHERE o.tenant_id=$1
+        AND o.order_type='room-service'
+        AND o.created_at::date BETWEEN $2 AND $3
+        ${extra}
+      GROUP BY o.id, rm.room_number, rm.guest_name, s.name
+      ORDER BY o.created_at DESC`, p);
+    res.json({ success:true, data:r.rows });
+  } catch(e) { logger.error('roomServiceHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Combined Payments History ──────────────────────────────
+async function paymentsHistory(req, res) {
+  try {
+    const { date_from, date_to, payment_mode } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date().toISOString().slice(0,10);
+    const to   = date_to   || from;
+    const p = [tid, from, to];
+    let extra = '';
+    if (payment_mode) { p.push(payment_mode); extra = ` AND p.payment_mode=$${p.length}`; }
+    const r = await query(`
+      SELECT p.id, p.payment_mode, p.amount, p.transaction_reference, p.paid_at,
+             o.order_number, o.order_type, o.payment_status,
+             COALESCE(rm.guest_name, o.notes, 'Walk-in') AS guest_name,
+             rm.room_number,
+             tbl.table_number,
+             u.name AS collected_by
+      FROM payments p
+      JOIN orders o ON o.id=p.order_id
+      LEFT JOIN rooms rm ON rm.id=o.room_id
+      LEFT JOIN restaurant_tables tbl ON tbl.id=o.table_id
+      LEFT JOIN users u ON u.id=p.processed_by
+      WHERE o.tenant_id=$1
+        AND p.paid_at::date BETWEEN $2 AND $3
+        ${extra}
+      ORDER BY p.paid_at DESC`, p);
+    res.json({ success:true, data:r.rows });
+  } catch(e) { logger.error('paymentsHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Daily Revenue Summary ──────────────────────────────────
+async function dailyRevenueSummary(req, res) {
+  try {
+    const { date_from, date_to } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date(Date.now()-6*86400000).toISOString().slice(0,10);
+    const to   = date_to   || new Date().toISOString().slice(0,10);
+    const r = await query(`
+      SELECT
+        o.created_at::date AS date,
+        COALESCE(SUM(o.total_amount) FILTER (WHERE o.order_type='room-service'),0)::numeric    AS food_revenue,
+        COALESCE(SUM(o.total_amount) FILTER (WHERE o.order_type!='room-service'),0)::numeric   AS other_revenue,
+        COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='cash'),0)::numeric    AS cash_payments,
+        COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='card'),0)::numeric    AS card_payments,
+        COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='upi'),0)::numeric     AS upi_payments,
+        COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS pending_payments,
+        COALESCE(SUM(o.total_amount),0)::numeric AS total_revenue
+      FROM orders o
+      LEFT JOIN payments p ON p.order_id=o.id
+      WHERE o.tenant_id=$1
+        AND o.created_at::date BETWEEN $2 AND $3
+        AND o.status NOT IN ('cancelled')
+      GROUP BY o.created_at::date
+      ORDER BY date DESC`, [tid, from, to]);
+    res.json({ success:true, data:r.rows, period:{ from, to } });
+  } catch(e) { logger.error('dailyRevenueSummary:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Housekeeping / Cleaning Tasks ─────────────────────────
+async function housekeepingHistory(req, res) {
+  try {
+    const { date_from, date_to, status } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date().toISOString().slice(0,10);
+    const to   = date_to   || from;
+    const p = [tid, from, to];
+    let extra = '';
+    if (status) { p.push(status); extra = ` AND rt.status=$${p.length}`; }
+
+    // First try room_tasks (if table exists), fallback gracefully
+    let rows = [];
+    try {
+      const r = await query(`
+        SELECT rt.id, rt.title, rt.task_type, rt.status, rt.priority,
+               rt.created_at, rt.started_at, rt.completed_at, rt.description,
+               r.room_number,
+               s.name AS staff_name
+        FROM room_tasks rt
+        LEFT JOIN rooms r ON r.id=rt.room_id
+        LEFT JOIN staff s ON s.id=rt.assigned_staff_id
+        WHERE rt.tenant_id=$1
+          AND rt.created_at::date BETWEEN $2 AND $3
+          ${extra}
+        ORDER BY rt.created_at DESC`, p);
+      rows = r.rows;
+    } catch { /* room_tasks may not exist yet */ }
+
+    res.json({ success:true, data:rows });
+  } catch(e) { logger.error('housekeepingHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Guest Stay Log ─────────────────────────────────────────
+async function guestStayLog(req, res) {
+  try {
+    const { date_from, date_to } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+    const to   = date_to   || new Date().toISOString().slice(0,10);
+    const r = await query(`
+      SELECT r.room_number, r.room_type, r.floor,
+             r.guest_name, r.guest_phone,
+             r.check_in_date, r.check_out_date,
+             r.status,
+             r.notes,
+             CASE 
+               WHEN r.check_in_date IS NOT NULL AND r.check_out_date IS NOT NULL 
+               THEN (r.check_out_date - r.check_in_date)
+               WHEN r.check_in_date IS NOT NULL 
+               THEN (CURRENT_DATE - r.check_in_date)
+               ELSE NULL
+             END AS stay_days,
+             (SELECT SUM(o.total_amount) FROM orders o 
+              WHERE o.room_id=r.id AND o.payment_status='pending') AS pending_amount,
+             r.updated_at
+      FROM rooms r
+      WHERE r.tenant_id=$1
+        AND r.guest_name IS NOT NULL
+        AND (
+          r.check_in_date BETWEEN $2 AND $3
+          OR r.check_out_date BETWEEN $2 AND $3
+          OR (r.status='occupied' AND r.check_in_date<=$3)
+        )
+      ORDER BY r.check_in_date DESC NULLS LAST`, [tid, from, to]);
+    res.json({ success:true, data:r.rows });
+  } catch(e) { logger.error('guestStayLog:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+// ── Maintenance Issues ─────────────────────────────────────
+async function maintenanceHistory(req, res) {
+  try {
+    const { date_from, date_to, status } = req.query;
+    const tid = req.tenantId;
+    const from = date_from || new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+    const to   = date_to   || new Date().toISOString().slice(0,10);
+    const p = [tid, from, to];
+    let extra = '';
+    if (status) { p.push(status); extra = ` AND rt.status=$${p.length}`; }
+
+    let rows = [];
+    try {
+      const r = await query(`
+        SELECT rt.id, rt.title, rt.description, rt.task_type, rt.status, rt.priority,
+               rt.created_at, rt.completed_at,
+               r.room_number,
+               s.name AS staff_name
+        FROM room_tasks rt
+        LEFT JOIN rooms r ON r.id=rt.room_id
+        LEFT JOIN staff s ON s.id=rt.assigned_staff_id
+        WHERE rt.tenant_id=$1
+          AND rt.task_type='maintenance'
+          AND rt.created_at::date BETWEEN $2 AND $3
+          ${extra}
+        ORDER BY rt.created_at DESC`, p);
+      rows = r.rows;
+    } catch { /* room_tasks may not exist yet */ }
+
+    res.json({ success:true, data:rows });
+  } catch(e) { logger.error('maintenanceHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+}
+
+module.exports = { dailySalesSummary, itemWiseSales, gstSummary, paymentSummary, roomPendingDues, inventoryReport, roomOccupancyHistory, roomServiceHistory, paymentsHistory, dailyRevenueSummary, housekeepingHistory, guestStayLog, maintenanceHistory };

@@ -24,7 +24,7 @@ const T = {
   en: {
     // Nav
     dashboard:'Dashboard', orders:'Orders', menu:'Menu', rooms:'Rooms',
-    reports:'Reports', staff:'Staff', signOut:'Sign Out',
+    reports:'Reports', staff:'Staff', ops:'Operations', signOut:'Sign Out',
     // Common
     save:'Save Changes', cancel:'Cancel', add:'Add', edit:'Edit', delete:'Delete',
     loading:'Loading…', noData:'No data found', confirm:'Confirm',
@@ -83,7 +83,7 @@ const T = {
   hi: {
     // Nav
     dashboard:'डैशबोर्ड', orders:'ऑर्डर', menu:'मेनू', rooms:'कमरे',
-    reports:'रिपोर्ट', staff:'स्टाफ', signOut:'साइन आउट',
+    reports:'रिपोर्ट', staff:'स्टाफ', ops:'संचालन', signOut:'साइन आउट',
     // Common
     save:'बदलाव सहेजें', cancel:'रद्द करें', add:'जोड़ें', edit:'संपादित करें', delete:'हटाएं',
     loading:'लोड हो रहा है…', noData:'कोई डेटा नहीं मिला', confirm:'पुष्टि करें',

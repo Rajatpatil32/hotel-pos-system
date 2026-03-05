@@ -95,11 +95,13 @@ async function getOrders(req, res) {
     let sql = `
       SELECT o.*,
         rt.table_number, r.room_number, r.guest_name,
-        u.name AS created_by_name
+        u.name AS created_by_name,
+        s.name AS assigned_staff_name, s.phone_number AS assigned_staff_phone
       FROM orders o
       LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
       LEFT JOIN rooms r ON r.id=o.room_id
       LEFT JOIN users u ON u.id=o.created_by
+      LEFT JOIN staff s ON s.id=o.assigned_staff_id
       WHERE o.tenant_id=$1`;
     const p = [tid];
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../utils/api';
-import { INR, Badge, Modal, Spinner, EmptyState } from '../../components/shared';
+import { INR, Badge, Modal, Spinner, EmptyState, SkeletonCard } from '../../components/shared';
 import { useToast } from '../../context/ToastContext';
 import CommentsPanel from '../../components/shared/CommentsPanel';
 import { useAuth } from '../../context/AuthContext';
@@ -36,6 +36,8 @@ export default function OrdersPage({ createMode = false }) {
   const [invoice,    setInvoice]  = useState(null);
   const [payOrder,   setPayOrder] = useState(null);
   const [mainTab,    setMainTab]  = useState('orders'); // 'orders' | 'tables'
+  const [staffList,  setStaffList] = useState([]);
+  const [assignOrder, setAssignOrder] = useState(null); // order to assign staff to
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +46,11 @@ export default function OrdersPage({ createMode = false }) {
     } catch (e) { toast(e.message, 'error'); }
     finally     { setLoading(false); }
   }, [filter]);
+
+  // Load staff list once on mount (for assign-staff modal)
+  useEffect(() => {
+    api.listStaff().then(r => setStaffList(r.data || [])).catch(() => {});
+  }, []);
 
   useEffect(() => {
     load();
@@ -178,28 +185,39 @@ export default function OrdersPage({ createMode = false }) {
 
       {/* Lists */}
       {loading ? (
-        <div style={{ display:'flex', justifyContent:'center', padding:40 }}><Spinner size={28}/></div>
+        <SkeletonCard count={6} />
       ) : (
         <>
-          {active.length > 0 && (<>
+          {active.length > 0 && <>
             <div className="form-section">Active Orders ({active.length})</div>
             <div className="orders-grid">
               {active.map(o => <OrderCard key={o.id} order={o} currentUser={user}
-                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
+                staffList={staffList}
+                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)}
+                onAssign={() => setAssignOrder(o)} />)}
             </div>
-          </>)}
-          {history.length > 0 && (<>
+          </>}
+          {history.length > 0 && <>
             <div className="form-section" style={{ marginTop:20 }}>History ({history.length})</div>
             <div className="orders-grid">
               {history.map(o => <OrderCard key={o.id} order={o} currentUser={user}
-                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)} />)}
+                staffList={staffList}
+                onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)}
+                onAssign={() => setAssignOrder(o)} />)}
             </div>
-          </>)}
+          </>}
           {shown.length === 0 && <EmptyState icon={search ? '🔍' : '📋'}
             message={search ? `No orders matching "${search}"` : 'No orders found'} />}
         </>
       )}
 
+      {assignOrder && (
+        <AssignOrderStaffModal
+          order={assignOrder}
+          staffList={staffList}
+          onClose={() => setAssignOrder(null)}
+          onAssign={(staffId) => handleAssignOrderStaff(assignOrder.id, staffId)} />
+      )}
       {showCreate && <CreateOrderModal onClose={() => setCreate(false)}
         features={user?.features || {}}
         onCreated={() => { setCreate(false); load(); toast('Order created!','success'); }} />}
@@ -218,12 +236,23 @@ export default function OrdersPage({ createMode = false }) {
     try { const r = await api.invoice(id); setInvoice(r.data); }
     catch (e) { toast(e.message,'error'); }
   }
+
+  async function handleAssignOrderStaff(orderId, staffId) {
+    try {
+      await api.assignOrderStaff(orderId, { assigned_staff_id: staffId || null });
+      toast(staffId ? 'Staff assigned to order' : 'Staff unassigned', 'success');
+      setAssignOrder(null);
+      load();
+    } catch(e) {
+      toast(e.message || 'Failed to assign staff', 'error');
+    }
+  }
 }
 
 /* ─────────────────────────────────────────
    ORDER CARD
 ───────────────────────────────────────── */
-function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
+function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, currentUser, staffList }) {
   const { lang, t } = useLang();
   const [open,         setOpen]        = useState(true);
   const [showComments, setShowComments] = useState(false);
@@ -263,6 +292,35 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, currentUser }) {
             {(o.items||[]).map((i,idx) => <span key={idx} className="item-chip">{i.item_name} ×{i.quantity}</span>)}
           </div>
           {o.notes && <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:8 }}>📝 {o.notes}</div>}
+
+          {/* Assigned Staff row */}
+          <div style={{
+            display:'flex', alignItems:'center', gap:8, marginBottom:8,
+            padding:'6px 10px', borderRadius:8,
+            background: o.assigned_staff_name ? 'rgba(76,175,130,.08)' : 'var(--card3)',
+            border: o.assigned_staff_name ? '1px solid rgba(76,175,130,.18)' : '1px solid rgba(255,248,230,.06)',
+          }}>
+            <span style={{ fontSize:13, flexShrink:0 }}>{o.assigned_staff_name ? '👷' : '👤'}</span>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontSize:9, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:.8 }}>Staff</div>
+              <div style={{ fontSize:11, fontWeight:700,
+                color: o.assigned_staff_name ? 'var(--green)' : 'var(--cream4)',
+                overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
+              }}>
+                {o.assigned_staff_name || 'Not Assigned'}
+              </div>
+            </div>
+            {['admin','manager'].includes(currentUser?.role) && (
+              <button onClick={onAssign} style={{
+                padding:'3px 8px', borderRadius:6, fontSize:10, fontWeight:700, flexShrink:0,
+                background:'transparent', border:'1px solid rgba(255,248,230,.1)',
+                color:'var(--cream4)', cursor:'pointer', fontFamily:'inherit',
+                whiteSpace:'nowrap',
+              }}>
+                {o.assigned_staff_name ? '↺ Change' : '+ Assign'}
+              </button>
+            )}
+          </div>
 
           <div className="order-totals">
             <span style={{ fontSize:11 }}>Sub {INR(o.subtotal)} + GST {INR(o.tax_amount)}</span>
@@ -641,7 +699,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   style={{
                     display:'flex', alignItems:'center', gap:10, padding:'9px 6px',
                     borderBottom:'var(--border2)', cursor: oos?'not-allowed':'pointer',
-                    opacity: oos ? 0.4 : 1, transition:'background .1s',
+                    opacity: oos?.4:1, transition:'background .1s',
                   }}
                   onMouseEnter={e => { if(!oos) e.currentTarget.style.background='var(--card2)'; }}
                   onMouseLeave={e => { e.currentTarget.style.background=''; }}>
@@ -674,7 +732,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                       style={{ width:30, height:30, borderRadius:'50%', flexShrink:0,
                         background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
                         color:'var(--gold-lt)', fontSize:20, fontWeight:700,
-                        cursor: oos?'not-allowed':'pointer', opacity: oos ? 0.3 : 1,
+                        cursor: oos?'not-allowed':'pointer', opacity: oos?.3:1,
                         display:'flex', alignItems:'center', justifyContent:'center' }}>+</button>
                   )}
                 </div>
@@ -1320,6 +1378,95 @@ function QRCodeModal({ table, onClose }) {
       </div>
       <div className="modal-actions" style={{ justifyContent:'center' }}>
         <button className="btn btn-ghost" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  );
+}
+/* ─────────────────────────────────────────
+   ASSIGN ORDER STAFF MODAL
+   Admin/manager picks a staff member to
+   assign to a specific order for tracking.
+───────────────────────────────────────── */
+function AssignOrderStaffModal({ order, staffList, onClose, onAssign }) {
+  const [selected, setSelected] = useState(order.assigned_staff_id || '');
+  const [saving,   setSaving]   = useState(false);
+  const active = (staffList || []).filter(s => s.is_active !== false);
+
+  async function handleSave() {
+    setSaving(true);
+    await onAssign(selected || null);
+    setSaving(false);
+  }
+
+  return (
+    <Modal title={`Assign Staff — Order #${order.order_number}`}
+      subtitle={order.assigned_staff_name ? `Currently: ${order.assigned_staff_name}` : 'No staff assigned'}
+      onClose={onClose} maxWidth={400}>
+
+      <div style={{ marginBottom:16 }}>
+        {/* Unassign option */}
+        <div onClick={() => setSelected('')} style={{
+          display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
+          borderRadius:10, cursor:'pointer', marginBottom:8,
+          background: selected === '' ? 'rgba(201,147,58,.12)' : 'var(--card3)',
+          border: selected === '' ? '1px solid rgba(201,147,58,.3)' : '1px solid rgba(255,248,230,.07)',
+          transition:'all .1s',
+        }}>
+          <span style={{ fontSize:18 }}>🚫</span>
+          <div style={{ flex:1 }}>
+            <div style={{ fontSize:12, fontWeight:700,
+              color: selected === '' ? 'var(--gold-lt)' : 'var(--cream3)' }}>Not Assigned</div>
+            <div style={{ fontSize:10, color:'var(--cream4)' }}>Remove staff assignment</div>
+          </div>
+          {selected === '' && <span style={{ color:'var(--gold-lt)' }}>✓</span>}
+        </div>
+
+        {/* Staff list */}
+        {active.length === 0 ? (
+          <div style={{ padding:'16px', textAlign:'center', color:'var(--cream4)', fontSize:12,
+            background:'var(--card3)', borderRadius:8 }}>
+            No active staff found.<br/>
+            <span style={{ fontSize:10 }}>Add staff members in the Staff section first.</span>
+          </div>
+        ) : (
+          active.map(s => (
+            <div key={s.id} onClick={() => setSelected(s.id)} style={{
+              display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
+              borderRadius:10, cursor:'pointer', marginBottom:6,
+              background: selected === s.id ? 'rgba(76,175,130,.1)' : 'var(--card3)',
+              border: selected === s.id ? '1px solid rgba(76,175,130,.3)' : '1px solid rgba(255,248,230,.07)',
+              transition:'all .1s',
+            }}>
+              <div style={{
+                width:34, height:34, borderRadius:'50%', background:'var(--card4)',
+                display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
+                fontSize:14, fontWeight:800, color:'var(--gold-lt)',
+              }}>
+                {s.name?.[0]?.toUpperCase()}
+              </div>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontSize:12, fontWeight:700,
+                  color: selected === s.id ? 'var(--green)' : 'var(--cream)' }}>
+                  {s.name}
+                </div>
+                <div style={{ fontSize:10, color:'var(--cream4)', textTransform:'capitalize' }}>
+                  {s.role}{s.phone_number ? ` · ${s.phone_number}` : ''}
+                </div>
+              </div>
+              {selected === s.id && <span style={{ color:'var(--green)', fontSize:14, flexShrink:0 }}>✓</span>}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button
+          className={`btn btn-primary${saving ? ' btn-loading' : ''}`}
+          onClick={handleSave}
+          disabled={saving}>
+          {saving ? '' : 'Assign Staff'}
+        </button>
       </div>
     </Modal>
   );

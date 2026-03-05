@@ -13,10 +13,43 @@ function friendlyError(status, serverMessage) {
   return serverMessage || `Error (${status})`;
 }
 
+// ── GIF loader overlay manager ────────────────────────────
+let _loadCount = 0;
+let _overlayEl = null;
+
+function _showLoader() {
+  _loadCount++;
+  if (_loadCount === 1) {
+    if (!_overlayEl) {
+      _overlayEl = document.createElement('div');
+      _overlayEl.className = 'api-loading-overlay';
+      const img = document.createElement('img');
+      img.src = '/loader.gif';
+      img.alt = '';
+      _overlayEl.appendChild(img);
+    }
+    document.body.appendChild(_overlayEl);
+  }
+}
+
+function _hideLoader() {
+  _loadCount = Math.max(0, _loadCount - 1);
+  if (_loadCount === 0 && _overlayEl && _overlayEl.parentNode) {
+    _overlayEl.parentNode.removeChild(_overlayEl);
+  }
+}
+
+// Mutations (POST/PATCH/DELETE) show the GIF overlay.
+// GET requests use skeleton loaders instead — no overlay for reads.
+const MUTATION_METHODS = new Set(['POST','PATCH','PUT','DELETE']);
+
 async function req(method, path, body) {
   const headers = { 'Content-Type': 'application/json' };
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const isMutation = MUTATION_METHODS.has(method.toUpperCase());
+  if (isMutation) _showLoader();
 
   let res;
   try {
@@ -25,7 +58,11 @@ async function req(method, path, body) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
+    if (isMutation) _hideLoader();
     throw new Error('Network error. Please check your connection.');
+  } finally {
+    // Always hide on mutations
+    if (isMutation) _hideLoader();
   }
 
   if (res.status === 401) {
@@ -127,8 +164,26 @@ export const api = {
   deleteRoom:   (id)   => req('DELETE', `/rooms/${id}`),
   roomDues:     ()     => req('GET',    '/rooms/dues'),
   checkIn:      (id,b) => req('PATCH',  `/rooms/${id}/checkin`, b),
+  updateGuest:  (id,b) => req('PATCH',  `/rooms/${id}/guest`, b),
   checkOut:     (id)   => req('PATCH',  `/rooms/${id}/checkout`),
   roomStatus:   (id,b) => req('PATCH',  `/rooms/${id}/status`, b),
+
+  // Staff management
+  listStaff:   ()     => req('GET',  '/staff'),
+  getStaff:    (id)   => req('GET',  `/staff/${id}`),
+  createStaff: (b)    => req('POST', '/staff', b),
+  updateStaff: (id,b) => req('PATCH',`/staff/${id}`, b),
+  deleteStaff: (id)   => req('DELETE',`/staff/${id}`),
+
+  // Staff assignment
+  assignOrderStaff: (id,b) => req('PATCH',`/orders/${id}/assign-staff`, b),
+  assignRoomStaff:  (id,b) => req('PATCH',`/rooms/${id}/assign-staff`, b),
+
+  // Room tasks
+  roomTasks:        (p={})  => req('GET', `/room-tasks${qs(p)}`),
+  createRoomTask:   (b)     => req('POST', '/room-tasks', b),
+  updateRoomTask:   (id,b)  => req('PATCH', `/room-tasks/${id}`, b),
+  deleteRoomTask:   (id)    => req('DELETE', `/room-tasks/${id}`),
 
   // Stale orders management
   staleOrders:  ()     => req('GET',  '/orders/stale'),
@@ -146,6 +201,15 @@ export const api = {
   comments:        (p={}) => req('GET',   `/comments${qs(p)}`),
   addComment:      (b)    => req('POST',  '/comments', b),
   deleteComment:   (id)   => req('DELETE',`/comments/${id}`),
+
+  // Hotel Ops History (view-only)
+  opsRoomOccupancy:  (p={}) => req('GET', `/ops/room-occupancy${qs(p)}`),
+  opsRoomService:    (p={}) => req('GET', `/ops/room-service${qs(p)}`),
+  opsPayments:       (p={}) => req('GET', `/ops/payments${qs(p)}`),
+  opsDailyRevenue:   (p={}) => req('GET', `/ops/daily-revenue${qs(p)}`),
+  opsHousekeeping:   (p={}) => req('GET', `/ops/housekeeping${qs(p)}`),
+  opsGuestStayLog:   (p={}) => req('GET', `/ops/guest-stay-log${qs(p)}`),
+  opsMaintenance:    (p={}) => req('GET', `/ops/maintenance${qs(p)}`),
 
   // Room Requests
   roomRequests:      (p={}) => req('GET',   `/room-requests${qs(p)}`),

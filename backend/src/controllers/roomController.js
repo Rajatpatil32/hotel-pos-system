@@ -1,14 +1,22 @@
 const { query } = require('../config/database');
+const waService = require('../services/whatsappService');
 const { logger } = require('../utils/logger');
 
 // ── List Rooms ─────────────────────────────────────────────
 async function getRooms(req, res) {
   try {
     const { status } = req.query;
-    let sql = `SELECT * FROM rooms WHERE tenant_id=$1`;
+    let sql = `
+      SELECT r.*,
+        s.name  AS assigned_staff_name,
+        s.phone_number AS assigned_staff_phone,
+        s.id    AS assigned_staff_id
+      FROM rooms r
+      LEFT JOIN staff s ON s.id = r.assigned_staff_id
+      WHERE r.tenant_id=$1`;
     const p = [req.tenantId];
-    if (status) { p.push(status); sql += ` AND status=$${p.length}`; }
-    sql += ` ORDER BY room_number`;
+    if (status) { p.push(status); sql += ` AND r.status=$${p.length}`; }
+    sql += ` ORDER BY r.room_number`;
     const r = await query(sql, p);
     res.json({ success:true, data:r.rows });
   } catch(e) {
@@ -116,6 +124,11 @@ async function checkIn(req, res) {
 // ── Check Out ──────────────────────────────────────────────
 async function checkOut(req, res) {
   try {
+    // Store room data before clearing guest info
+    const existing = await query('SELECT * FROM rooms WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    if (!existing.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
+    const prevRoom = existing.rows[0];
+
     const r = await query(
       `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
          check_in_date=NULL, check_out_date=NULL, updated_at=NOW()
@@ -124,6 +137,9 @@ async function checkOut(req, res) {
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
     res.json({ success:true, data:r.rows[0] });
+
+    // Fire WA cleaning notification (async — don't block response)
+    waService.triggerCheckoutCleaning({ room: prevRoom, tenantId: req.tenantId });
   } catch(e) {
     logger.error('checkOut:', e);
     res.status(500).json({ success:false, error:'Check-out failed. Please try again.' });
@@ -134,9 +150,9 @@ async function checkOut(req, res) {
 async function updateRoomStatus(req, res) {
   try {
     const { status } = req.body;
-    const valid = ['vacant','occupied','maintenance'];
+    const valid = ['vacant','occupied','maintenance','cleaning'];
     if (!valid.includes(status))
-      return res.status(422).json({ success:false, error:'Status must be vacant, occupied, or maintenance' });
+      return res.status(422).json({ success:false, error:'Status must be vacant, occupied, maintenance, or cleaning' });
 
     const r = await query(
       `UPDATE rooms SET status=$1, updated_at=NOW() WHERE id=$2 AND tenant_id=$3 RETURNING *`,
@@ -253,8 +269,53 @@ async function getPublicRoomRequests(req, res) {
   }
 }
 
+
+// ── Update Guest Info (works on occupied rooms) ────────────
+async function updateGuestInfo(req, res) {
+  try {
+    const {
+      guest_name, guest_phone,
+      check_in_date, check_out_date,
+      rate_per_night, notes,
+    } = req.body;
+
+    // Build dynamic SET clause — only update provided fields
+    const sets = ['updated_at=NOW()'];
+    const p    = [];
+
+    if (guest_name     !== undefined) { p.push(guest_name);     sets.push(`guest_name=$${p.length}`); }
+    if (guest_phone    !== undefined) { p.push(guest_phone||null); sets.push(`guest_phone=$${p.length}`); }
+    if (check_in_date  !== undefined) { p.push(check_in_date);  sets.push(`check_in_date=$${p.length}`); }
+    if (check_out_date !== undefined) { p.push(check_out_date); sets.push(`check_out_date=$${p.length}`); }
+    if (rate_per_night !== undefined) { p.push(rate_per_night); sets.push(`rate_per_night=$${p.length}`); }
+    if (notes          !== undefined) { p.push(notes||null);    sets.push(`notes=$${p.length}`); }
+
+    if (sets.length === 1) {
+      return res.status(422).json({ success:false, error:'No fields to update' });
+    }
+
+    p.push(req.params.id);
+    p.push(req.tenantId);
+
+    const r = await query(
+      `UPDATE rooms SET ${sets.join(',')}
+       WHERE id=$${p.length-1} AND tenant_id=$${p.length}
+       RETURNING *`,
+      p
+    );
+
+    if (!r.rows.length)
+      return res.status(404).json({ success:false, error:'Room not found' });
+
+    res.json({ success:true, data:r.rows[0] });
+  } catch(e) {
+    logger.error('updateGuestInfo:', e);
+    res.status(500).json({ success:false, error:'Failed to update guest info' });
+  }
+}
+
 module.exports = {
-  getRooms, createRoom, updateRoom, deleteRoom,
+  getRooms, createRoom, updateRoom, updateGuestInfo, deleteRoom,
   checkIn, checkOut, updateRoomStatus, getAllRoomDues,
   getRoomByQR, createPublicRoomRequest, getPublicRoomRequests,
 };

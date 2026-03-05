@@ -1626,3 +1626,131 @@ svg circle[style*="spin"] {
   from { transform: translateY(20px); opacity: 0; }
   to   { transform: translateY(0);    opacity: 1; }
 }
+
+
+/* ============================================================
+   SKELETON LOADING & INSTANT-FEEL SYSTEM
+============================================================ */
+
+/* Base shimmer animation */
+@keyframes shimmer {
+  0%   { background-position: -800px 0; }
+  100% { background-position:  800px 0; }
+}
+
+/* Skeleton line — drop-in replacement anywhere */
+.skel {
+  display: inline-block;
+  background: linear-gradient(
+    90deg,
+    rgba(255,248,230,.04) 0px,
+    rgba(255,248,230,.10) 40px,
+    rgba(255,248,230,.04) 80px
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 5px;
+  color: transparent !important;
+  user-select: none;
+  pointer-events: none;
+}
+.skel-text  { height: 13px; width: 80%; border-radius: 4px; }
+.skel-title { height: 20px; width: 55%; border-radius: 5px; }
+.skel-btn   { height: 30px; width: 90px; border-radius: 8px; }
+.skel-badge { height: 20px; width: 60px; border-radius: 99px; }
+.skel-card  { height: 160px; width: 100%; border-radius: 12px; }
+.skel-row   { height: 40px;  width: 100%; border-radius: 6px;  margin-bottom: 2px; }
+
+/* Full skeleton card grid for rooms/orders */
+.skel-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+/* Fade-in when real content appears */
+@keyframes contentFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+.content-ready { animation: contentFadeIn .22s ease; }
+
+/* Optimistic row — highlight briefly when updated */
+@keyframes rowFlash {
+  0%   { background: rgba(201,147,58,.18); }
+  100% { background: transparent; }
+}
+.row-flash { animation: rowFlash .7s ease-out; }
+
+/* Inline save spinner (replaces button text) */
+@keyframes spin { to { transform: rotate(360deg); } }
+.save-spin::after {
+  content: '';
+  display: inline-block;
+  width: 12px; height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+/* Toast notification — instant, above everything */
+.toast-flash {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  background: rgba(22,18,14,.97);
+  border: 1px solid rgba(201,147,58,.3);
+  border-radius: 10px;
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cream);
+  z-index: 9999;
+  box-shadow: 0 8px 32px rgba(0,0,0,.6);
+  animation: toastIn .2s ease, toastOut .3s ease 2.5s forwards;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@keyframes toastIn  { from { opacity:0; transform: translateX(-50%) translateY(12px); } }
+@keyframes toastOut { to   { opacity:0; transform: translateX(-50%) translateY(-8px); } }
+
+/* GIF loader overlay — shown during API calls */
+.api-loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(12,10,7,.65);
+  backdrop-filter: blur(2px);
+  z-index: 8000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: contentFadeIn .15s ease;
+}
+.api-loading-overlay img {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  box-shadow: 0 0 40px rgba(201,147,58,.4);
+  opacity: .92;
+}
+
+/* Page-level transition — instant tab switching feel */
+.page-body {
+  animation: contentFadeIn .18s ease;
+}
+
+/* Muted loading state for inline data — subtle not jarring */
+.data-stale {
+  opacity: .5;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.data-ready {
+  opacity: 1;
+  transition: opacity .15s;
+}

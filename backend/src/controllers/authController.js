@@ -14,7 +14,6 @@ async function login(req, res) {
        JOIN tenants t ON t.id = u.tenant_id
        WHERE LOWER(u.email) = LOWER($1)`, [email]
     );
-    console.log("datasuper-->",email," ",r.rows)
     const dummy = '$2b$10$YKpZ3J3GQG4F6vY8MXmNROZ9.RfB6gQKG0l7sN1bZkJ1tOBbNhNcq';
     const user  = r.rows[0];
     const match = await bcrypt.compare(password, user?.password || dummy);
@@ -44,7 +43,6 @@ async function superLogin(req, res) {
     const { email, password } = req.body;
     const r = await query('SELECT * FROM super_admins WHERE LOWER(email)=LOWER($1)', [email]);
     const sa = r.rows[0];
-    console.log("super-->",r.rows)
     const dummy = '$2b$10$YKpZ3J3GQG4F6vY8MXmNROZ9.RfB6gQKG0l7sN1bZkJ1tOBbNhNcq';
     const match = await bcrypt.compare(password, sa?.password || dummy);
     if (!sa || !match || !sa.is_active)
