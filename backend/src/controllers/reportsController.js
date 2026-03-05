@@ -240,7 +240,7 @@ async function roomOccupancyHistory(req, res) {
              COALESCE(s.name,'Not Assigned') AS assigned_staff_name,
              r.updated_at
       FROM rooms r
-      LEFT JOIN users s ON s.id = r.assigned_staff_id
+      LEFT JOIN staff s ON s.id = r.assigned_staff_id
       WHERE r.tenant_id = $1
         AND r.check_in_date <= $3
         AND (r.check_out_date >= $2 OR r.check_out_date IS NULL)

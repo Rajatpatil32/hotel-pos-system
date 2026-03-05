@@ -36,7 +36,7 @@ async function updateCategory(req, res) {
     const r = await query(
       `UPDATE categories SET name=COALESCE($1,name), description=COALESCE($2,description),
          sort_order=COALESCE($3,sort_order), is_active=COALESCE($4,is_active)
-       WHERE id=$5 AND tenant_id=$6 RETURNING *`,
+       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) RETURNING *`,
       [name,description,sort_order,is_active,req.params.id,req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Category not found' });
@@ -94,7 +94,7 @@ async function updateMenuItem(req, res) {
          description=COALESCE($3,description), price=COALESCE($4,price),
          gst_percentage=COALESCE($5,gst_percentage), is_available=COALESCE($6,is_available),
          stock_quantity=COALESCE($7,stock_quantity)
-       WHERE id=$8 AND tenant_id=$9 RETURNING *`,
+       WHERE id=$8 AND (tenant_id=$9 OR tenant_id IS NULL) RETURNING *`,
       [category_id,name,description,price,gst_percentage,is_available,stock_quantity,req.params.id,req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Item not found' });
@@ -107,7 +107,7 @@ async function deleteCategory(req, res) {
     const tid = req.tenantId;
     // Check if any active items exist in this category
     const check = await query(
-      'SELECT COUNT(*)::int AS cnt FROM menu_items WHERE category_id=$1 AND tenant_id=$2 AND is_available=true',
+      'SELECT COUNT(*)::int AS cnt FROM menu_items WHERE category_id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND is_available=true',
       [req.params.id, tid]
     );
     if (check.rows[0].cnt > 0) {
@@ -118,7 +118,7 @@ async function deleteCategory(req, res) {
     }
     // Soft delete (set is_active = false)
     const r = await query(
-      'UPDATE categories SET is_active=false WHERE id=$1 AND tenant_id=$2 RETURNING id',
+      'UPDATE categories SET is_active=false WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING id',
       [req.params.id, tid]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Category not found' });
@@ -143,7 +143,7 @@ async function deleteMenuItem(req, res) {
         error: 'Item is in active orders. Cannot delete until those orders are completed.',
       });
     }
-    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
     res.json({ success:true, message:'Item hidden from menu' });
   } catch (err) { res.status(500).json({ success:false, error:'Failed to delete item' }); }
 }
@@ -154,7 +154,7 @@ async function updateStock(req, res) {
     const itemId = req.params.id;
     let updatedItem;
     await withTransaction(async (client) => {
-      const row = await client.query('SELECT * FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [itemId,req.tenantId]);
+      const row = await client.query('SELECT * FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE', [itemId,req.tenantId]);
       if (!row.rows.length) throw Object.assign(new Error('Item not found'), { status:404 });
       const current  = row.rows[0].stock_quantity;
       const newStock = change_type==='addition' ? current + parseInt(quantity) : parseInt(quantity);
@@ -200,7 +200,7 @@ async function moveCategoryItems(req, res) {
 
     // Verify target category exists and belongs to this tenant
     const target = await query(
-      'SELECT id FROM categories WHERE id=$1 AND tenant_id=$2 AND is_active=true',
+      'SELECT id FROM categories WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND is_active=true',
       [target_category_id, tid]
     );
     if (!target.rows.length)
@@ -208,7 +208,7 @@ async function moveCategoryItems(req, res) {
 
     // Move all items
     const r = await query(
-      'UPDATE menu_items SET category_id=$1 WHERE category_id=$2 AND tenant_id=$3',
+      'UPDATE menu_items SET category_id=$1 WHERE category_id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
       [target_category_id, sourceId, tid]
     );
     res.json({ success:true, moved: r.rowCount });

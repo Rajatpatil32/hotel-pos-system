@@ -54,8 +54,12 @@ export default function CustomerMenuPage() {
 
   // Load public menu via public slug endpoint
   useEffect(() => {
-    const slug = window.location.pathname.split('/').filter(Boolean)[1] || 
-                 new URLSearchParams(window.location.search).get('hotel') || 'default';
+    // Use env slug (hotel-specific), or extract from URL path /qr/:slug/:token
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const slug = process.env.REACT_APP_HOTEL_SLUG
+      || (pathParts[0] === 'qr' ? pathParts[1] : null)
+      || new URLSearchParams(window.location.search).get('hotel')
+      || 'hotel';
     publicReq('GET', `/public/${slug}/menu`)
       .then(r => { setMenu(r.data || []); })
       .catch(() => {
@@ -132,8 +136,11 @@ export default function CustomerMenuPage() {
       };
 
       // For customer QR orders, use slug-based public endpoint
-      const slug = window.location.pathname.split('/').filter(Boolean)[1] || 
-                   new URLSearchParams(window.location.search).get('hotel') || 'default';
+      const pathParts2 = window.location.pathname.split('/').filter(Boolean);
+      const slug = process.env.REACT_APP_HOTEL_SLUG
+        || (pathParts2[0] === 'qr' ? pathParts2[1] : null)
+        || new URLSearchParams(window.location.search).get('hotel')
+        || 'hotel';
       const r = await publicReq('POST', `/public/${slug}/orders`, payload);
       setOrder(r.data);
       setCart([]);
@@ -182,7 +189,7 @@ export default function CustomerMenuPage() {
     finally { setSendingNote(false); }
   }
 
-  const hotelName = process.env.REACT_APP_HOTEL_NAME || 'Grand Palace Hotel';
+  const hotelName = process.env.REACT_APP_HOTEL_NAME || 'Hotel';
 
   return (
     <div className="cust-page">

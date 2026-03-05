@@ -9,7 +9,7 @@ async function recordPayment(req, res) {
     const tid = req.tenantId;
 
     await withTransaction(async (client) => {
-      const r = await client.query('SELECT * FROM orders WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [orderId, tid]);
+      const r = await client.query('SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE', [orderId, tid]);
       if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
       const order = r.rows[0];
       if (order.payment_status === 'paid') throw Object.assign(new Error('Order already paid'), { status:409 });
@@ -38,7 +38,7 @@ async function recordPayment(req, res) {
             [o.table_id, orderId]
           );
           if (!active.rows.length) {
-            await client.query(`UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2`, [o.table_id, tid]);
+            await client.query(`UPDATE restaurant_tables SET status='available' WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`, [o.table_id, tid]);
           }
         }
       }
@@ -98,7 +98,7 @@ async function getRoomLedger(req, res) {
     const rm = await query(
       `SELECT *
        FROM rooms
-       WHERE id=$1 AND tenant_id=$2`,
+       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
       [room_id, tid]
     );
 
@@ -143,7 +143,7 @@ async function settleRoomLedger(req, res) {
     const rm = await query(
       `SELECT *
        FROM rooms
-       WHERE id=$1 AND tenant_id=$2`,
+       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
       [room_id, tid]
     );
 
@@ -182,7 +182,7 @@ async function settleRoomLedger(req, res) {
              guest_phone=NULL,
              check_in_date=NULL,
              check_out_date=NULL
-         WHERE id=$1 AND tenant_id=$2`,
+         WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
         [room_id, tid]
       );
     });
@@ -202,7 +202,7 @@ async function settleRoomLedger(req, res) {
 //   try {
 //     const { room_id } = req.params;
 //     const tid = req.tenantId;
-//     const rm = await query('SELECT * FROM rooms WHERE id=$1 AND tenant_id=$2', [room_id, tid]);
+//     const rm = await query('SELECT * FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [room_id, tid]);
 //     if (!rm.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
 
 //     const orders = await query(`
@@ -240,7 +240,7 @@ async function settleRoomLedger(req, res) {
 //   `SELECT id,total_amount
 //    FROM orders
 //    WHERE room_id=$1
-//      AND tenant_id=$2
+//      AND (tenant_id=$2 OR tenant_id IS NULL)
 //      AND payment_status='pending'`,
 //   [room_id, tid]
 // );
@@ -272,7 +272,7 @@ async function settleRoomLedger(req, res) {
 //          guest_phone=NULL,
 //          check_in_date=NULL,
 //          check_out_date=NULL
-//      WHERE id=$1 AND tenant_id=$2`,
+//      WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
 //     [room_id, tid]
 //   );
 // });

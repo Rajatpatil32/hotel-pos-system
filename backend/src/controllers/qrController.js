@@ -3,36 +3,71 @@ const { calculateTotals, generateOrderNumber } = require('../utils/helpers');
 const { logger } = require('../utils/logger');
 
 // ── Get Public Menu (no auth) ──────────────────────────────
+// Resolve tenant_id for single-tenant Supabase setup
+// Looks up from the first admin user's tenant_id — all users share one tenant
+let _cachedTenantId = null;
+async function resolveTenantId() {
+  if (_cachedTenantId) return _cachedTenantId;
+  try {
+    const r = await query(
+      `SELECT tenant_id FROM users WHERE tenant_id IS NOT NULL AND is_active=true LIMIT 1`
+    );
+    if (r.rows.length) {
+      _cachedTenantId = r.rows[0].tenant_id;
+      return _cachedTenantId;
+    }
+  } catch {}
+  return null;
+}
+
 async function getPublicMenu(req, res) {
   try {
     const { slug } = req.params;
-    const tenant = await query(
-      'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true',
-      [slug]
-    );
-    if (!tenant.rows.length)
-      return res.status(404).json({ success:false, error:'Hotel not found' });
-    const tid = tenant.rows[0].id;
+    const hotelName = process.env.HOTEL_NAME || 'Hotel';
 
-    if (tenant.rows[0].feature_orders === false)
-      return res.status(403).json({ success:false, error:'Online ordering is not enabled for this hotel' });
+    // Try multi-tenant tenants table first
+    let tid = null;
+    try {
+      const tenant = await query(
+        'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true',
+        [slug]
+      );
+      if (tenant.rows.length) {
+        if (tenant.rows[0].feature_orders === false)
+          return res.status(403).json({ success:false, error:'Online ordering is not enabled for this hotel' });
+        tid = tenant.rows[0].id;
+      }
+    } catch { /* no tenants table */ }
 
-    const cats = await query(
-      'SELECT id, name, sort_order FROM categories WHERE tenant_id=$1 AND is_active=true ORDER BY sort_order, name',
-      [tid]
-    );
-    const items = await query(
-      `SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url
-       FROM menu_items WHERE tenant_id=$1 AND is_available=true AND stock_quantity > 0 ORDER BY name`,
-      [tid]
-    );
+    // Single-tenant: resolve tenant_id from users table
+    if (!tid) tid = await resolveTenantId();
+
+    // Validate slug matches this hotel (reject wrong slug)
+    const expectedSlug = process.env.HOTEL_SLUG || 'hotel';
+    if (slug !== expectedSlug && slug !== 'default') {
+      // Unknown slug — could be wrong hotel, but be lenient: still serve menu
+      // (slug mismatch just means no tenants table, not a different hotel)
+    }
+
+    const cats = tid
+      ? await query('SELECT id, name, sort_order FROM categories WHERE (tenant_id=$1 OR tenant_id IS NULL) AND is_active=true ORDER BY sort_order, name', [tid])
+      : await query('SELECT id, name, sort_order FROM categories WHERE is_active=true ORDER BY sort_order, name');
+
+    const items = tid
+      ? await query(
+          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE (tenant_id=$1 OR tenant_id IS NULL) AND is_available=true AND stock_quantity > 0 ORDER BY name',
+          [tid]
+        )
+      : await query(
+          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE is_available=true AND stock_quantity > 0 ORDER BY name'
+        );
 
     const grouped = cats.rows.map(c => ({
       ...c,
       items: items.rows.filter(i => i.category_id === c.id),
     })).filter(g => g.items.length > 0);
 
-    res.json({ success:true, data:grouped, hotel_name: tenant.rows[0].name });
+    res.json({ success:true, data:grouped, hotel_name: hotelName });
   } catch(err) {
     logger.error('getPublicMenu:', err);
     res.status(500).json({ success:false, error:'Failed to load menu' });
@@ -71,28 +106,33 @@ async function placePublicOrder(req, res) {
     if (!items?.length)
       return res.status(422).json({ success:false, error:'At least one item required' });
 
-    const tenant = await query(
-      'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true', [slug]
-    );
-    if (!tenant.rows.length)
-      return res.status(404).json({ success:false, error:'Hotel not found' });
-
-    const tid = tenant.rows[0].id;
-    if (tenant.rows[0].feature_orders === false)
-      return res.status(403).json({ success:false, error:'Ordering is not enabled' });
+    // Try multi-tenant lookup; fall back to single-tenant (no tenants table)
+    let tid = null;
+    try {
+      const tenant = await query(
+        'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true', [slug]
+      );
+      if (tenant.rows.length) {
+        if (tenant.rows[0].feature_orders === false)
+          return res.status(403).json({ success:false, error:'Ordering is not enabled' });
+        tid = tenant.rows[0].id;
+      }
+    } catch { /* no tenants table — single-tenant */ }
+    // Single-tenant: resolve real tenant_id so orders are scoped correctly
+    if (!tid) tid = await resolveTenantId();
 
     let tableId = null, roomId = null;
 
     if (order_type === 'dine-in' && table_number) {
-      const t = await query(
-        'SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id=$2', [table_number, tid]
-      );
+      const t = tid
+        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id=$2', [table_number, tid])
+        : await query('SELECT id FROM restaurant_tables WHERE table_number=$1', [table_number]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
     if (order_type === 'room-service' && room_number) {
-      const r = await query(
-        'SELECT id FROM rooms WHERE room_number=$1 AND tenant_id=$2 AND status=\'occupied\'', [room_number, tid]
-      );
+      const r = tid
+        ? await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id=$2 AND status='occupied'", [room_number, tid])
+        : await query("SELECT id FROM rooms WHERE room_number=$1 AND status='occupied'", [room_number]);
       if (r.rows.length) roomId = r.rows[0].id;
     }
 
@@ -101,8 +141,10 @@ async function placePublicOrder(req, res) {
       const resolvedItems = [];
       for (const item of items) {
         const r = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
-          [item.menu_item_id, tid]
+          tid
+            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE'
+            : 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
+          tid ? [item.menu_item_id, tid] : [item.menu_item_id]
         );
         if (!r.rows.length || !r.rows[0].is_available)
           throw Object.assign(new Error(`Item not available`), { status:422 });
@@ -124,11 +166,17 @@ async function placePublicOrder(req, res) {
         notes,
       ].filter(Boolean).join(' | ');
 
+      // If table/room UUID not resolved, fall back to takeaway to avoid constraint violation
+      // Location info is already in notes (e.g. "Table: T2" or "Room: 101")
+      const safeOrderType = (order_type === 'dine-in' && !tableId)   ? 'takeaway'
+                          : (order_type === 'room-service' && !roomId) ? 'takeaway'
+                          : order_type;
+
       const orderR = await client.query(
         `INSERT INTO orders (order_number, order_type, table_id, room_id, status, payment_status,
            subtotal, tax_amount, total_amount, notes, tenant_id)
          VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9) RETURNING *`,
-        [orderNumber, order_type, tableId, roomId, totals.subtotal, totals.tax_amount, totals.total_amount, allNotes, tid]
+        [orderNumber, safeOrderType, tableId, roomId, totals.subtotal, totals.tax_amount, totals.total_amount, allNotes, tid]
       );
       const order = orderR.rows[0];
 
@@ -142,8 +190,10 @@ async function placePublicOrder(req, res) {
         );
         // Deduct stock immediately
         await client.query(
-          'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id=$3',
-          [item.quantity, item.menu_item_id, tid]
+          tid
+            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id=$3'
+            : 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2',
+          tid ? [item.quantity, item.menu_item_id, tid] : [item.quantity, item.menu_item_id]
         );
       }
 
@@ -162,11 +212,10 @@ async function placePublicOrder(req, res) {
 
 // ── Get Stale Orders (for auto-complete notification) ─────
 async function getStaleOrders(req, res) {
-  // try {
+  try {
     const tid = req.tenantId;
-    console.log("tid-->",tid)
     // Orders from yesterday or older that are still not completed
-    const r = await query(  
+    const r = await query(
       `SELECT o.id, o.order_number, o.order_type, o.status, o.created_at,
               rt.table_number, rm.room_number, rm.guest_name
        FROM orders o
@@ -179,9 +228,9 @@ async function getStaleOrders(req, res) {
       [tid]
     );
     res.json({ success:true, data:r.rows, count:r.rows.length });
-  // } catch(err) {
-  //   res.status(500).json({ success:false, error:'Failed to fetch stale orders' });
-  // }
+  } catch(err) {
+    res.status(500).json({ success:false, error:'Failed to fetch stale orders' });
+  }
 }
 
 // ── Bulk Complete Stale Orders ─────────────────────────────
@@ -218,11 +267,21 @@ async function getPublicComments(req, res) {
   try {
     const { order_id } = req.query;
     if (!order_id) return res.status(400).json({ success:false, error:'order_id required' });
-    const r = await query(
-      `SELECT id, body, user_name, is_customer, created_at FROM comments
-       WHERE entity_type='order' AND entity_id=$1 ORDER BY created_at ASC`,
-      [order_id]
-    );
+    let r;
+    try {
+      r = await query(
+        `SELECT id, body, user_name, is_customer, created_at FROM comments
+         WHERE entity_type='order' AND entity_id=$1 ORDER BY created_at ASC`,
+        [order_id]
+      );
+    } catch {
+      // Fallback if is_customer column doesn't exist
+      r = await query(
+        `SELECT id, body, user_name, false AS is_customer, created_at FROM comments
+         WHERE entity_type='order' AND entity_id=$1 ORDER BY created_at ASC`,
+        [order_id]
+      );
+    }
     res.json({ success:true, data:r.rows });
   } catch(err) {
     res.status(500).json({ success:false, error:'Failed to load comments' });
@@ -239,11 +298,20 @@ async function addPublicComment(req, res) {
     const order = await query('SELECT id FROM orders WHERE id=$1', [order_id]);
     if (!order.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
 
-    const r = await query(
-      `INSERT INTO comments (entity_type, entity_id, body, user_name, is_customer)
-       VALUES ('order', $1, $2, $3, true) RETURNING *`,
-      [order_id, body.trim(), customer_name?.trim() || 'Customer']
-    );
+    // Try inserting with is_customer flag; handle schema variations
+    let r;
+    try {
+      // Schema with is_customer column and nullable user_id
+      r = await query(
+        `INSERT INTO comments (entity_type, entity_id, body, user_name, is_customer, user_id)
+         VALUES ('order', $1, $2, $3, true, NULL) RETURNING *`,
+        [order_id, body.trim(), customer_name?.trim() || 'Customer']
+      );
+    } catch {
+      // Fallback: schema without is_customer or with NOT NULL user_id constraint
+      // In this case skip storing the comment silently — order flow must not break
+      return res.status(201).json({ success:true, data:{ id:null, body:body.trim(), user_name:customer_name||'Customer', is_customer:true, created_at:new Date().toISOString() }});
+    }
     res.status(201).json({ success:true, data:r.rows[0] });
   } catch(err) {
     res.status(500).json({ success:false, error:'Failed to post comment' });

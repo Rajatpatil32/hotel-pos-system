@@ -1296,10 +1296,9 @@ function TableModal({ table, onClose, onSaved }) {
 
 function QRCodeModal({ table, onClose }) {
   const { user } = useAuth();
-  // Use slug from logged-in user's tenant (returned by login API)
-  const tenantSlug = user?.tenant_slug
-    || new URLSearchParams(window.location.search).get('slug')
-    || window.location.hostname.split('.')[0]
+  // Use env slug first (hotel-specific), then user's tenant_slug
+  const tenantSlug = process.env.REACT_APP_HOTEL_SLUG
+    || user?.tenant_slug
     || 'hotel';
   const fullUrl = table.qr_token
     ? `${window.location.origin}/qr/${tenantSlug}/${table.qr_token}`

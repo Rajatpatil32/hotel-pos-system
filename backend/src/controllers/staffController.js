@@ -8,7 +8,7 @@ async function listStaff(req, res) {
     let sql = `SELECT s.*, u.email AS user_email
                FROM staff s
                LEFT JOIN users u ON u.id = s.user_id
-               WHERE s.tenant_id = $1`;
+               WHERE (s.tenant_id = $1 OR s.tenant_id IS NULL)`;
     const p = [req.tenantId];
     if (role) { p.push(role); sql += ` AND s.role = $${p.length}`; }
     if (active !== undefined) {
@@ -126,7 +126,7 @@ async function deleteStaff(req, res) {
       });
     }
 
-    await query('DELETE FROM staff WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    await query('DELETE FROM staff WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
     res.json({ success: true });
   } catch(e) {
     logger.error('deleteStaff:', e);
@@ -142,7 +142,7 @@ async function assignOrderStaff(req, res) {
     // If assigning (not unassigning), verify staff belongs to this tenant
     if (assigned_staff_id) {
       const staffCheck = await query(
-        'SELECT id FROM staff WHERE id=$1 AND tenant_id=$2 AND is_active=true',
+        'SELECT id FROM staff WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND is_active=true',
         [assigned_staff_id, req.tenantId]
       );
       if (!staffCheck.rows.length) {
@@ -152,7 +152,7 @@ async function assignOrderStaff(req, res) {
 
     const r = await query(
       `UPDATE orders SET assigned_staff_id=$1, updated_at=NOW()
-       WHERE id=$2 AND tenant_id=$3
+       WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)
        RETURNING id, order_number, status, assigned_staff_id`,
       [assigned_staff_id || null, req.params.id, req.tenantId]
     );
@@ -177,12 +177,12 @@ async function assignOrderStaff(req, res) {
 
 // ── Assign Staff to Room ───────────────────────────────────
 async function assignRoomStaff(req, res) {
-  try {
+//   try {
     const { assigned_staff_id } = req.body;
 
     if (assigned_staff_id) {
       const staffCheck = await query(
-        'SELECT id FROM staff WHERE id=$1 AND tenant_id=$2 AND is_active=true',
+        'SELECT id FROM staff WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND is_active=true',
         [assigned_staff_id, req.tenantId]
       );
       if (!staffCheck.rows.length) {
@@ -192,7 +192,7 @@ async function assignRoomStaff(req, res) {
 
     const r = await query(
       `UPDATE rooms SET assigned_staff_id=$1, updated_at=NOW()
-       WHERE id=$2 AND tenant_id=$3
+       WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)
        RETURNING id, room_number, status, assigned_staff_id`,
       [assigned_staff_id || null, req.params.id, req.tenantId]
     );
@@ -209,10 +209,14 @@ async function assignRoomStaff(req, res) {
     );
 
     res.json({ success: true, data: updated.rows[0] });
-  } catch(e) {
-    logger.error('assignRoomStaff:', e);
-    res.status(500).json({ success: false, error: 'Failed to assign staff to room' });
-  }
+//   } catch(e) {
+//     logger.error('assignRoomStaff:', e);
+//     res.status(500).json({
+//       success: false,
+//       error: 'Failed to assign staff to room',
+//       detail: process.env.NODE_ENV !== 'production' ? e.message : undefined,
+//     });
+//   }
 }
 
 // ── Room Tasks ─────────────────────────────────────────────
@@ -247,7 +251,7 @@ async function createRoomTask(req, res) {
     if (!title?.trim()) return res.status(422).json({ success: false, error: 'title is required' });
 
     if (assigned_staff_id) {
-      const sc = await query('SELECT id FROM staff WHERE id=$1 AND tenant_id=$2', [assigned_staff_id, req.tenantId]);
+      const sc = await query('SELECT id FROM staff WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [assigned_staff_id, req.tenantId]);
       if (!sc.rows.length) return res.status(404).json({ success: false, error: 'Staff not found' });
     }
 
@@ -270,7 +274,7 @@ async function updateRoomTask(req, res) {
 
     // Fetch current state to compute timestamp transitions
     const cur = await query(
-      'SELECT * FROM room_tasks WHERE id=$1 AND tenant_id=$2',
+      'SELECT * FROM room_tasks WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)',
       [req.params.id, req.tenantId]
     );
     if (!cur.rows.length) return res.status(404).json({ success: false, error: 'Task not found' });
@@ -309,7 +313,7 @@ async function updateRoomTask(req, res) {
 
 async function deleteRoomTask(req, res) {
   try {
-    await query('DELETE FROM room_tasks WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    await query('DELETE FROM room_tasks WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
     res.json({ success: true });
   } catch(e) {
     logger.error('deleteRoomTask:', e);

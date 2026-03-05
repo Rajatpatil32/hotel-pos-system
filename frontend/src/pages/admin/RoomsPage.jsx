@@ -75,6 +75,7 @@ export default function RoomsPage() {
   const [confirmDel,   setConfirmDel]   = useState(null);
   const [assignRoom,   setAssignRoom]   = useState(null);
   const [editGuestRoom, setEditGuestRoom] = useState(null);
+  const [commentsRoom, setCommentsRoom] = useState(null); // modal — open by clicking 💬
 
   const { t, lang } = useLang();
   const isAdmin = ['admin','manager'].includes(user?.role);
@@ -190,6 +191,7 @@ export default function RoomsPage() {
       <div className="rooms-grid content-ready">
         {list.map(room => (
           <RoomCard key={room.id} room={room} currentUser={user} isAdmin={isAdmin} staffList={staff}
+            onOpenComments={()=>setCommentsRoom(room)}
             onCheckin={()=>setCheckinRoom(room)}
             onCheckout={()=>handleCheckout(room)}
             onLedger={()=>setLedgerRoom(room)}
@@ -304,6 +306,13 @@ export default function RoomsPage() {
       {settleRoom   && <SettleModal room={settleRoom} onClose={()=>setSettleRoom(null)} onDone={()=>{setSettleRoom(null);load();toast('Ledger settled & room checked out!','success');}} />}
       {reqRoom      && <RequestsModal room={reqRoom} currentUser={user} onClose={()=>setReqRoom(null)} />}
       {assignRoom   && <AssignStaffModal room={assignRoom} staffList={staff} onClose={()=>setAssignRoom(null)} onAssign={(sid)=>handleAssignStaff(assignRoom,sid)} />}
+      {commentsRoom && (
+        <Modal title={`Notes — Room ${commentsRoom.room_number}`}
+          subtitle={commentsRoom.guest_name || undefined}
+          onClose={()=>setCommentsRoom(null)} maxWidth={560}>
+          <CommentsPanel entityType="room" entityId={commentsRoom.id} currentUser={user}/>
+        </Modal>
+      )}
       {editGuestRoom && <EditGuestModal room={editGuestRoom} onClose={()=>setEditGuestRoom(null)}
         onSaved={(updated) => {
           setRooms(prev => prev.map(r => r.id === updated.id ? { ...r, ...updated } : r));
@@ -669,12 +678,11 @@ function AssignStaffModal({ room, staffList, onClose, onAssign }) {
    4. color-coded status badge + top accent stripe
    5. assigned staff display with assign button
 ────────────────────────────────────────────────────────── */
-function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenance, onMarkVacant, onSetCleaning, onRequests, onEdit, onEditGuest, onDelete, onAssign, currentUser, isAdmin, staffList }) {
+function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenance, onMarkVacant, onSetCleaning, onRequests, onEdit, onEditGuest, onDelete, onAssign, onOpenComments, currentUser, isAdmin, staffList }) {
   const isOccupied    = room.status === 'occupied';
   const isVacant      = room.status === 'vacant';
   const isMaintenance = room.status === 'maintenance';
   const isCleaning    = room.status === 'cleaning';
-  const [showComments, setShowComments] = useState(false);
   const statusCfg = STATUS_CONFIG[room.status] || STATUS_CONFIG.vacant;
 
   const nights = isOccupied && room.check_in_date && room.check_out_date
@@ -858,12 +866,12 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
             }}>🔔 Requests</button>
 
             {isAdmin && (
-              <button onClick={()=>setShowComments(v=>!v)} style={{
+              <button onClick={onOpenComments} style={{
                 flex:1, padding:'6px 0', borderRadius:'var(--r-md)', cursor:'pointer', minWidth:0,
                 background:'var(--card3)', border:'var(--border2)',
                 color:'var(--cream4)', fontSize:10, fontWeight:700, fontFamily:'inherit',
                 display:'flex', alignItems:'center', justifyContent:'center', gap:4, whiteSpace:'nowrap',
-              }}>💬 {showComments?'▲':'▼'}</button>
+              }}>💬 Notes</button>
             )}
 
             {isAdmin && roomQrUrl && isOccupied && (
@@ -880,12 +888,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
         </div>
       </div>
 
-      {/* Comments panel */}
-      {showComments && (
-        <div style={{ borderTop:'1px solid rgba(255,248,230,.07)', padding:'10px 14px' }}>
-          <CommentsPanel entityType="room" entityId={room.id} currentUser={currentUser}/>
-        </div>
-      )}
+      {/* Notes open as modal — see commentsRoom state in parent */}
     </div>
   );
 }

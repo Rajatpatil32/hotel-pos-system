@@ -24,21 +24,35 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ success:false, error: err.name==='TokenExpiredError' ? 'Session expired. Please log in again.' : 'Invalid token' });
   }
   try {
-    const r = await query(
-      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
-              t.is_active AS tenant_active, t.plan, t.plan_expires_at,
-              t.feature_rooms, t.feature_orders, t.feature_reports
-       FROM users u JOIN tenants t ON t.id = u.tenant_id
-       WHERE u.id = $1`, [decoded.id]
-    );
-    const user = r.rows[0];
+    // Try with tenants JOIN first (multi-tenant); fall back to users-only (Supabase single-tenant)
+    let user;
+    try {
+      const r = await query(
+        `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
+                t.is_active AS tenant_active, t.plan, t.plan_expires_at,
+                t.feature_rooms, t.feature_orders, t.feature_reports
+         FROM users u JOIN tenants t ON t.id = u.tenant_id
+         WHERE u.id = $1`, [decoded.id]
+      );
+      user = r.rows[0];
+    } catch {
+      // tenants table doesn't exist (Supabase single-tenant) — query users directly
+      const r = await query(
+        `SELECT id, name, email, role, is_active, tenant_id,
+                true AS tenant_active, 'basic' AS plan, NULL AS plan_expires_at,
+                true AS feature_rooms, true AS feature_orders, true AS feature_reports
+         FROM users WHERE id = $1`, [decoded.id]
+      );
+      user = r.rows[0];
+    }
     if (!user || !user.is_active)
       return res.status(401).json({ success:false, error:'Account not found or disabled' });
     if (!user.tenant_active)
       return res.status(403).json({ success:false, error:'Account suspended. Contact support.' });
     req.user     = user;
-    req.tenantId = user.tenant_id;
-    // Expose feature flags directly on user for controller checks
+    // For Supabase single-tenant: if tenant_id is null, use a fixed sentinel so
+    // WHERE tenant_id=$1 still works (all rows share the same null-safe value)
+    req.tenantId = user.tenant_id || '00000000-0000-0000-0000-000000000001';
     req.user.feature_rooms   = user.feature_rooms;
     req.user.feature_orders  = user.feature_orders;
     req.user.feature_reports = user.feature_reports;

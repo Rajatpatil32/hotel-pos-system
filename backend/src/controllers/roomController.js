@@ -13,7 +13,7 @@ async function getRooms(req, res) {
         s.id    AS assigned_staff_id
       FROM rooms r
       LEFT JOIN staff s ON s.id = r.assigned_staff_id
-      WHERE r.tenant_id=$1`;
+      WHERE (r.tenant_id=$1 OR r.tenant_id IS NULL)`;
     const p = [req.tenantId];
     if (status) { p.push(status); sql += ` AND r.status=$${p.length}`; }
     sql += ` ORDER BY r.room_number`;
@@ -59,12 +59,12 @@ async function updateRoom(req, res) {
          floor         = COALESCE($3, floor),
          rate_per_night= COALESCE($4, rate_per_night),
          updated_at    = NOW()
-       WHERE id=$5 AND tenant_id=$6 AND status='vacant' RETURNING *`,
+       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
       [room_number, room_type, floor, rate_per_night, req.params.id, req.tenantId]
     );
     if (!r.rows.length) {
       // Check if exists but occupied
-      const exists = await query('SELECT status FROM rooms WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+      const exists = await query('SELECT status FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
       if (exists.rows.length && exists.rows[0].status !== 'vacant')
         return res.status(409).json({ success:false, error:'Cannot edit an occupied or maintenance room. Check out the guest first.' });
       return res.status(404).json({ success:false, error:'Room not found' });
@@ -82,7 +82,7 @@ async function deleteRoom(req, res) {
   try {
     // Block if occupied or has pending orders
     const occupied = await query(
-      `SELECT id FROM rooms WHERE id=$1 AND tenant_id=$2 AND status='occupied'`,
+      `SELECT id FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status='occupied'`,
       [req.params.id, req.tenantId]
     );
     if (occupied.rows.length)
@@ -95,7 +95,7 @@ async function deleteRoom(req, res) {
     if (hasOrders.rows.length)
       return res.status(409).json({ success:false, error:'Room has active orders. Complete them before deleting.' });
 
-    await query('DELETE FROM rooms WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    await query('DELETE FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
     res.json({ success:true });
   } catch(e) {
     logger.error('deleteRoom:', e);
@@ -110,7 +110,7 @@ async function checkIn(req, res) {
     const r = await query(
       `UPDATE rooms SET status='occupied', guest_name=$1, guest_phone=$2,
          check_in_date=$3, check_out_date=$4, updated_at=NOW()
-       WHERE id=$5 AND tenant_id=$6 AND status='vacant' RETURNING *`,
+       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
       [guest_name, guest_phone||null, check_in_date, check_out_date, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(409).json({ success:false, error:'Room not available for check-in (may be occupied or in maintenance)' });
@@ -125,14 +125,14 @@ async function checkIn(req, res) {
 async function checkOut(req, res) {
   try {
     // Store room data before clearing guest info
-    const existing = await query('SELECT * FROM rooms WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
+    const existing = await query('SELECT * FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
     if (!existing.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
     const prevRoom = existing.rows[0];
 
     const r = await query(
       `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
          check_in_date=NULL, check_out_date=NULL, updated_at=NOW()
-       WHERE id=$1 AND tenant_id=$2 RETURNING *`,
+       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING *`,
       [req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
@@ -155,7 +155,7 @@ async function updateRoomStatus(req, res) {
       return res.status(422).json({ success:false, error:'Status must be vacant, occupied, maintenance, or cleaning' });
 
     const r = await query(
-      `UPDATE rooms SET status=$1, updated_at=NOW() WHERE id=$2 AND tenant_id=$3 RETURNING *`,
+      `UPDATE rooms SET status=$1, updated_at=NOW() WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL) RETURNING *`,
       [status, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Room not found' });

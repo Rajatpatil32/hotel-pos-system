@@ -6,27 +6,43 @@ const { logger } = require('../utils/logger');
 async function login(req, res) {
   try {
     const { email, password } = req.body;
-    const r = await query(
-      `SELECT u.id,u.name,u.email,u.password,u.role,u.is_active,u.tenant_id,u.assigned_floor,
-              t.name AS tenant_name, t.slug AS tenant_slug, t.is_active AS tenant_active, t.plan,
-              t.plan_expires_at, t.feature_rooms, t.feature_orders, t.feature_reports
-       FROM users u
-       JOIN tenants t ON t.id = u.tenant_id
-       WHERE LOWER(u.email) = LOWER($1)`, [email]
-    );
+    // Try multi-tenant join first; fall back to single-tenant (Supabase)
+    let user;
+    try {
+      const r = await query(
+        `SELECT u.id,u.name,u.email,u.password,u.role,u.is_active,u.tenant_id,u.assigned_floor,
+                t.name AS tenant_name, t.slug AS tenant_slug, t.is_active AS tenant_active, t.plan,
+                t.plan_expires_at, t.feature_rooms, t.feature_orders, t.feature_reports
+         FROM users u
+         JOIN tenants t ON t.id = u.tenant_id
+         WHERE LOWER(u.email) = LOWER($1)`, [email]
+      );
+      user = r.rows[0];
+    } catch {
+      // No tenants table (Supabase single-tenant)
+      const r = await query(
+        `SELECT id,name,email,password,role,is_active,tenant_id,assigned_floor,
+                'Hotel' AS tenant_name, 'hotel' AS tenant_slug,
+                true AS tenant_active, 'basic' AS plan, NULL AS plan_expires_at,
+                true AS feature_rooms, true AS feature_orders, true AS feature_reports
+         FROM users WHERE LOWER(email) = LOWER($1)`, [email]
+      );
+      user = r.rows[0];
+    }
     const dummy = '$2b$10$YKpZ3J3GQG4F6vY8MXmNROZ9.RfB6gQKG0l7sN1bZkJ1tOBbNhNcq';
-    const user  = r.rows[0];
     const match = await bcrypt.compare(password, user?.password || dummy);
     if (!user || !match || !user.is_active)
       return res.status(401).json({ success:false, error:'Invalid email or password' });
     if (!user.tenant_active)
       return res.status(403).json({ success:false, error:'Your account has been suspended. Contact your administrator.' });
 
-    const token = signToken({ id:user.id, email:user.email, role:user.role, tenant_id:user.tenant_id });
-    logger.info(`Login: ${user.email} (${user.role}) tenant=${user.tenant_id}`);
+    // Use sentinel UUID for single-tenant (null tenant_id) so WHERE tenant_id=$1 works
+    const effectiveTenantId = user.tenant_id || '00000000-0000-0000-0000-000000000001';
+    const token = signToken({ id:user.id, email:user.email, role:user.role, tenant_id:effectiveTenantId });
+    logger.info(`Login: ${user.email} (${user.role}) tenant=${effectiveTenantId}`);
     res.json({ success:true, token, user:{
       id:user.id, name:user.name, email:user.email, role:user.role,
-      tenant_id:user.tenant_id, tenant_name:user.tenant_name,
+      tenant_id:effectiveTenantId, tenant_name:user.tenant_name,
       tenant_slug:user.tenant_slug,
       assigned_floor: user.assigned_floor,
       plan:user.plan, plan_expires_at:user.plan_expires_at,
