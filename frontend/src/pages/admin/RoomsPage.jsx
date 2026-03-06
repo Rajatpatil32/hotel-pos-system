@@ -1053,33 +1053,108 @@ function CheckinModal({ room, onClose, onDone }) {
   const toast = useToast();
   const localDate = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
   const tomorrow = () => { const d=new Date(Date.now()+86400000); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-  const [form, setForm] = useState({ guest_name:'', guest_phone:'', check_in_date:localDate(), check_out_date:tomorrow() });
+  const [form, setForm] = useState({
+    guest_name:'', guest_phone:'', check_in_date:localDate(), check_out_date:tomorrow(),
+    advance_payment:'', advance_payment_mode:'cash', advance_payment_ref:'',
+  });
   const [loading, setLoading] = useState(false);
   const setF = (k,v) => setForm(f=>({...f,[k]:v}));
+
+  const nights = form.check_in_date && form.check_out_date
+    ? Math.max(1, Math.round((new Date(form.check_out_date)-new Date(form.check_in_date))/86400000))
+    : 1;
+  const estimatedTotal = room.rate_per_night > 0 ? room.rate_per_night * nights : 0;
+  const advance = parseFloat(form.advance_payment)||0;
+  const balanceAtCheckout = Math.max(0, estimatedTotal - advance);
 
   async function handleCheckin() {
     if (!form.guest_name.trim()) { toast('Guest name is required','error'); return; }
     if (new Date(form.check_out_date) <= new Date(form.check_in_date)) { toast('Check-out must be after check-in','error'); return; }
+    if (advance > estimatedTotal && estimatedTotal > 0) { toast('Advance cannot exceed estimated total','error'); return; }
     setLoading(true);
-    try { await api.checkIn(room.id,form); toast(`Room ${room.room_number} — ${form.guest_name} checked in`,'success'); onDone(); }
+    try {
+      await api.checkIn(room.id, {
+        guest_name: form.guest_name,
+        guest_phone: form.guest_phone,
+        check_in_date: form.check_in_date,
+        check_out_date: form.check_out_date,
+        advance_payment: advance || 0,
+        advance_payment_mode: advance > 0 ? form.advance_payment_mode : null,
+        advance_payment_ref: form.advance_payment_ref || null,
+      });
+      toast(`Room ${room.room_number} — ${form.guest_name} checked in${advance > 0 ? ` · Advance ${INR(advance)} collected` : ''}`, 'success');
+      onDone();
+    }
     catch(e) { toast(e.message||'Check-in failed','error'); }
     finally { setLoading(false); }
   }
 
   return (
-    <Modal title={`Check In — Room ${room.room_number}`} onClose={onClose} maxWidth={420}>
+    <Modal title={`Check In — Room ${room.room_number}`} onClose={onClose} maxWidth={460}>
       <div className="form-section" style={{ textTransform:'capitalize' }}>
         {room.room_type} · Floor {room.floor}{room.rate_per_night>0&&` · ${INR(room.rate_per_night)}/night`}
       </div>
+
       <Field label="Guest Name *"><input className="field-inp" value={form.guest_name} onChange={e=>setF('guest_name',e.target.value)} placeholder="Full name" autoFocus maxLength={100}/></Field>
       <Field label="Guest Phone"><input className="field-inp" value={form.guest_phone} onChange={e=>setF('guest_phone',e.target.value)} placeholder="+91 98765 43210" type="tel" maxLength={20}/></Field>
       <div className="field-grid">
         <Field label="Check-in Date *"><input className="field-inp" type="date" value={form.check_in_date} onChange={e=>setF('check_in_date',e.target.value)}/></Field>
         <Field label="Check-out Date *"><input className="field-inp" type="date" value={form.check_out_date} onChange={e=>setF('check_out_date',e.target.value)} min={form.check_in_date}/></Field>
       </div>
+
+      {/* Estimated bill preview */}
+      {estimatedTotal > 0 && (
+        <div style={{ background:'rgba(91,156,246,.08)', border:'1px solid rgba(91,156,246,.2)',
+          borderRadius:9, padding:'10px 13px', marginBottom:12 }}>
+          <div style={{ fontSize:11, color:'#5b9cf6', fontWeight:700, marginBottom:4 }}>📅 Estimated Stay</div>
+          <div style={{ fontSize:12, color:'var(--cream3)' }}>
+            {nights} night{nights!==1?'s':''} × {INR(room.rate_per_night)} = <strong style={{ color:'var(--cream)' }}>{INR(estimatedTotal)}</strong>
+          </div>
+        </div>
+      )}
+
+      {/* Advance Payment section */}
+      <div style={{ background:'rgba(76,175,130,.06)', border:'1px solid rgba(76,175,130,.2)',
+        borderRadius:10, padding:'12px 14px', marginBottom:16 }}>
+        <div style={{ fontSize:12, fontWeight:800, color:'var(--green)', marginBottom:10 }}>
+          💵 Advance Payment (Optional)
+        </div>
+        <Field label="Advance Amount">
+          <input className="field-inp" type="number" min={0} step={100}
+            value={form.advance_payment} onChange={e=>setF('advance_payment',e.target.value)}
+            placeholder="0 — leave blank if no advance" />
+        </Field>
+        {advance > 0 && (<>
+          <div style={{ display:'flex', gap:6, marginBottom:10 }}>
+            {[['cash','💵 Cash'],['card','💳 Card'],['upi','📱 UPI']].map(([k,lb]) => (
+              <button key={k} onClick={()=>setF('advance_payment_mode',k)} style={{
+                flex:1, padding:'7px 4px', borderRadius:8, fontSize:11, fontWeight:700,
+                cursor:'pointer', fontFamily:'inherit', textAlign:'center',
+                background: form.advance_payment_mode===k?'var(--gold-glow)':'var(--card3)',
+                border: form.advance_payment_mode===k?'1px solid var(--gold-rim)':'var(--border2)',
+                color: form.advance_payment_mode===k?'var(--gold-lt)':'var(--cream4)',
+              }}>{lb}</button>
+            ))}
+          </div>
+          <Field label="Reference / Txn ID">
+            <input className="field-inp" value={form.advance_payment_ref}
+              onChange={e=>setF('advance_payment_ref',e.target.value)} placeholder="Optional" />
+          </Field>
+        </>)}
+        {advance > 0 && estimatedTotal > 0 && (
+          <div style={{ fontSize:11, color:'var(--cream3)', marginTop:8,
+            padding:'7px 10px', background:'var(--card3)', borderRadius:7 }}>
+            Advance: <strong style={{ color:'var(--green)' }}>{INR(advance)}</strong>
+            {' '}· Balance at checkout: <strong style={{ color: balanceAtCheckout>0?'var(--amber)':'var(--green)' }}>{INR(balanceAtCheckout)}</strong>
+          </div>
+        )}
+      </div>
+
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        <button className={`btn btn-primary${loading?' btn-loading':''}`} onClick={handleCheckin} disabled={loading}>{loading?'':'Confirm Check-In'}</button>
+        <button className={`btn btn-primary${loading?' btn-loading':''}`} onClick={handleCheckin} disabled={loading}>
+          {loading ? '' : (advance > 0 ? `Collect ${INR(advance)} & Check In` : 'Confirm Check-In')}
+        </button>
       </div>
     </Modal>
   );
@@ -1095,26 +1170,41 @@ function LedgerModal({ room, onClose }) {
       {err&&<div className="alert alert-warn">{err}</div>}
       {!loading&&!err&&data&&(
         <>
-          {!data.orders?.length ? <div style={{padding:20,textAlign:'center',color:'var(--cream4)'}}>✅ No unpaid orders</div> : (
-            <div style={{overflowX:'auto'}}>
-              <table className="data-table">
-                <thead><tr><th>#</th><th>Items</th><th>Status</th><th>Time</th><th>Amount</th></tr></thead>
-                <tbody>{(data.orders||[]).map(o=>(
-                  <tr key={o.id}>
-                    <td style={{fontFamily:'monospace',fontSize:10}}>{o.order_number}</td>
-                    <td style={{fontSize:11}}>{(o.items||[]).map(i=>`${i.item_name}×${i.quantity}`).join(', ')||'—'}</td>
-                    <td><Badge status={o.status}/></td>
-                    <td style={{fontSize:10,color:'var(--cream4)'}}>{new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td>
-                    <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(o.total_amount)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
+          {/* Stay summary */}
+          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
+            <div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
+              <span style={{color:'var(--cream4)'}}>Guest</span>
+              <span style={{fontWeight:700}}>{data.room?.guest_name||'—'}</span>
             </div>
-          )}
-          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginTop:14,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-            <span style={{color:'var(--cream4)',fontSize:13}}>Total Pending</span>
-            <span style={{fontSize:22,fontWeight:900,color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
+            {data.room?.check_in_date&&<div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
+              <span style={{color:'var(--cream4)'}}>Check-in</span>
+              <span>{new Date(data.room.check_in_date).toLocaleDateString('en-IN')}</span>
+            </div>}
+            {data.room?.check_out_date&&<div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
+              <span style={{color:'var(--cream4)'}}>Expected checkout</span>
+              <span>{new Date(data.room.check_out_date).toLocaleDateString('en-IN')}</span>
+            </div>}
           </div>
+
+          {/* Bill breakdown */}
+          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
+            <div style={{fontSize:11,fontWeight:700,color:'var(--cream4)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>Bill Breakdown</div>
+            {data.nights>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
+              <span style={{color:'var(--cream3)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
+              <span style={{fontWeight:700}}>{INR(data.gross_due||data.room_rent||0)}</span>
+            </div>}
+            {data.advance_payment>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
+              <span style={{color:'var(--green)'}}>Advance paid{data.advance_payment_mode?` (${data.advance_payment_mode})`:''}</span>
+              <span style={{fontWeight:700,color:'var(--green)'}}>− {INR(data.advance_payment)}</span>
+            </div>}
+            <div style={{display:'flex',justifyContent:'space-between',fontSize:16,fontWeight:900,
+              borderTop:'var(--border)',paddingTop:10,marginTop:4}}>
+              <span>Balance Due</span>
+              <span style={{color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
+            </div>
+          </div>
+
+          {data.total_due===0&&<div className="alert alert-info" style={{marginBottom:12}}>✅ No dues — advance covers full stay</div>}
           <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
         </>
       )}
@@ -1138,14 +1228,26 @@ function SettleModal({ room, onClose, onDone }) {
     <Modal title={`Settle Room ${room.room_number}`} subtitle={room.guest_name} onClose={onClose} maxWidth={420}>
       {dataLoading ? <div style={{display:'flex',justifyContent:'center',padding:24}}><Spinner/></div> : (
         <>
-          {data&&<div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:13,marginBottom:16,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-            <div>
-              <div style={{fontSize:11,color:'var(--cream4)'}}>Total Pending</div>
-              <div style={{fontSize:24,fontWeight:900,color:'var(--red)'}}>{INR(data.total_due)}</div>
-              <div style={{fontSize:11,color:'var(--cream4)'}}>{data.orders?.length||0} orders</div>
+          {data&&(
+            <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:16}}>
+              <div style={{fontSize:11,fontWeight:700,color:'var(--gold)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>
+                💳 Full &amp; Final Payment — Room {room.room_number}
+              </div>
+              {data.nights>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}>
+                <span style={{color:'var(--cream4)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
+                <span>{INR(data.gross_due||data.room_rent||0)}</span>
+              </div>}
+              {data.advance_payment>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}>
+                <span style={{color:'var(--green)'}}>Advance paid{data.advance_payment_mode?` (${data.advance_payment_mode})`:''}</span>
+                <span style={{color:'var(--green)'}}>− {INR(data.advance_payment)}</span>
+              </div>}
+              <div style={{display:'flex',justifyContent:'space-between',fontSize:20,fontWeight:900,
+                borderTop:'var(--border)',paddingTop:9,marginTop:4}}>
+                <span>Balance Due</span>
+                <span style={{color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
+              </div>
             </div>
-            <div style={{textAlign:'right',fontSize:11,color:'var(--cream4)'}}><div>Room {room.room_number}</div>{room.guest_name&&<div>{room.guest_name}</div>}</div>
-          </div>}
+          )}
           {data?.total_due===0&&<div className="alert alert-info" style={{marginBottom:14}}>✅ No pending dues. You can still check out.</div>}
           <Field label="Payment Mode">
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>

@@ -189,6 +189,250 @@ async function updateOrderStatus(req, res) {
   }
 }
 
+
+// ── Update Order Items (edit after placing) ──────────────────
+async function updateOrderItems(req, res) {
+  try {
+    const { items, notes } = req.body;
+    const orderId = req.params.id;
+    const tid = req.tenantId;
+
+    if (!items?.length)
+      return res.status(422).json({ success:false, error:'At least one item required' });
+
+    let updatedOrder;
+    await withTransaction(async (client) => {
+      // Lock the order
+      const r = await client.query(
+        'SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+        [orderId, tid]
+      );
+      if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
+      const order = r.rows[0];
+
+      if (['completed','cancelled'].includes(order.status))
+        throw Object.assign(new Error(`Cannot edit a ${order.status} order`), { status:422 });
+      if (order.payment_status === 'paid')
+        throw Object.assign(new Error('Cannot edit a paid order'), { status:422 });
+
+      // Get current items to figure out stock delta
+      const existing = await client.query(
+        'SELECT * FROM order_items WHERE order_id=$1', [orderId]
+      );
+      const existingMap = {};
+      existing.rows.forEach(i => { existingMap[i.menu_item_id] = i; });
+
+      // Build new resolved items
+      const resolvedItems = [];
+      for (const item of items) {
+        if (!item.menu_item_id || item.quantity < 1) continue;
+        const mr = await client.query(
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          [item.menu_item_id, tid]
+        );
+        if (!mr.rows.length || !mr.rows[0].is_available)
+          throw Object.assign(new Error(`Item "${item.menu_item_id}" not available`), { status:422 });
+        const mi = mr.rows[0];
+
+        const prevQty = existingMap[item.menu_item_id]?.quantity || 0;
+        const delta   = item.quantity - prevQty; // positive = need more stock
+
+        if (delta > 0 && mi.stock_quantity < delta)
+          throw Object.assign(new Error(`Insufficient stock for "${mi.name}" (only ${mi.stock_quantity} more available)`), { status:422 });
+
+        resolvedItems.push({
+          menu_item_id: mi.id,
+          item_name:    mi.name,
+          unit_price:   parseFloat(mi.price),
+          gst_percentage: parseFloat(mi.gst_percentage),
+          quantity:     item.quantity,
+          delta,
+        });
+      }
+
+      // Return stock for items removed entirely
+      for (const [mid, existingItem] of Object.entries(existingMap)) {
+        const stillInOrder = resolvedItems.find(i => i.menu_item_id === mid);
+        if (!stillInOrder) {
+          // Item removed — restore stock
+          await client.query(
+            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            [existingItem.quantity, mid, tid]
+          );
+        }
+      }
+
+      // Apply stock deltas for items that changed qty
+      for (const item of resolvedItems) {
+        if (item.delta > 0) {
+          await client.query(
+            'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            [item.delta, item.menu_item_id, tid]
+          );
+        } else if (item.delta < 0) {
+          await client.query(
+            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            [Math.abs(item.delta), item.menu_item_id, tid]
+          );
+        }
+      }
+
+      // Delete all existing order_items and re-insert
+      await client.query('DELETE FROM order_items WHERE order_id=$1', [orderId]);
+      const totals = calculateTotals(resolvedItems);
+
+      for (const item of resolvedItems) {
+        const lineTotal = item.unit_price * item.quantity;
+        const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
+        await client.query(
+          `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [orderId, item.menu_item_id, item.quantity, item.unit_price,
+           item.gst_percentage, lineTotal, lineTax, item.item_name]
+        );
+      }
+
+      // Update order totals + notes
+      const sets = ['subtotal=$2','tax_amount=$3','total_amount=$4','updated_at=NOW()'];
+      const p = [orderId, totals.subtotal, totals.tax_amount, totals.total_amount];
+      if (notes !== undefined) { p.push(notes); sets.push(`notes=$${p.length}`); }
+      await client.query(
+        `UPDATE orders SET ${sets.join(',')} WHERE id=$1`,
+        p
+      );
+    });
+
+    const full = await getOrderById(orderId, tid);
+    res.json({ success:true, data:full });
+  } catch (err) {
+    logger.error('updateOrderItems:', err);
+    res.status(err.status||500).json({ success:false, error:err.message||'Failed to update order' });
+  }
+}
+
+// ── Add Items to Existing Order (same-table merge) ────────────
+async function addItemsToOrder(req, res) {
+  try {
+    const { items, notes } = req.body;
+    const orderId = req.params.id;
+    const tid = req.tenantId;
+
+    if (!items?.length)
+      return res.status(422).json({ success:false, error:'At least one item required' });
+
+    let updatedOrder;
+    await withTransaction(async (client) => {
+      const r = await client.query(
+        'SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+        [orderId, tid]
+      );
+      if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
+      const order = r.rows[0];
+
+      if (['completed','cancelled'].includes(order.status))
+        throw Object.assign(new Error(`Cannot add items to a ${order.status} order`), { status:422 });
+      if (order.payment_status === 'paid')
+        throw Object.assign(new Error('Cannot add items to a paid order'), { status:422 });
+
+      // Get existing items to merge quantities
+      const existing = await client.query(
+        'SELECT * FROM order_items WHERE order_id=$1', [orderId]
+      );
+      const existingMap = {};
+      existing.rows.forEach(i => { existingMap[i.menu_item_id] = i; });
+
+      for (const item of items) {
+        if (!item.menu_item_id || item.quantity < 1) continue;
+        const mr = await client.query(
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          [item.menu_item_id, tid]
+        );
+        if (!mr.rows.length || !mr.rows[0].is_available)
+          throw Object.assign(new Error(`Item not available`), { status:422 });
+        const mi = mr.rows[0];
+        if (mi.stock_quantity < item.quantity)
+          throw Object.assign(new Error(`Insufficient stock for "${mi.name}"`), { status:422 });
+
+        const lineTotal = parseFloat(mi.price) * item.quantity;
+        const lineTax   = parseFloat(((lineTotal * parseFloat(mi.gst_percentage)) / 100).toFixed(2));
+
+        if (existingMap[item.menu_item_id]) {
+          // Merge: increase quantity
+          const ex = existingMap[item.menu_item_id];
+          const newQty   = ex.quantity + item.quantity;
+          const newTotal = parseFloat(mi.price) * newQty;
+          const newTax   = parseFloat(((newTotal * parseFloat(mi.gst_percentage)) / 100).toFixed(2));
+          await client.query(
+            `UPDATE order_items SET quantity=$1, subtotal=$2, tax_amount=$3 WHERE id=$4`,
+            [newQty, newTotal, newTax, ex.id]
+          );
+        } else {
+          // New item — insert
+          await client.query(
+            `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            [orderId, item.menu_item_id, item.quantity, mi.price,
+             mi.gst_percentage, lineTotal, lineTax, mi.name]
+          );
+        }
+
+        // Deduct stock
+        await client.query(
+          'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+          [item.quantity, item.menu_item_id, tid]
+        );
+      }
+
+      // Recalculate order totals from all order_items
+      const allItems = await client.query(
+        'SELECT unit_price, quantity, gst_percent AS gst_percentage FROM order_items WHERE order_id=$1',
+        [orderId]
+      );
+      const totals = calculateTotals(allItems.rows);
+
+      const notesSql = notes !== undefined ? ', notes=$2' : '';
+      const p = notes !== undefined
+        ? [orderId, notes, totals.subtotal, totals.tax_amount, totals.total_amount]
+        : [orderId, totals.subtotal, totals.tax_amount, totals.total_amount];
+      await client.query(
+        `UPDATE orders SET subtotal=$${notes!==undefined?3:2}, tax_amount=$${notes!==undefined?4:3}, total_amount=$${notes!==undefined?5:4}${notesSql}, updated_at=NOW() WHERE id=$1`,
+        p
+      );
+    });
+
+    const full = await getOrderById(orderId, tid);
+    res.json({ success:true, data:full });
+  } catch (err) {
+    logger.error('addItemsToOrder:', err);
+    res.status(err.status||500).json({ success:false, error:err.message||'Failed to add items' });
+  }
+}
+
+// ── Get Active Order for Table ────────────────────────────────
+async function getActiveOrderForTable(req, res) {
+  try {
+    const { table_id } = req.params;
+    const tid = req.tenantId;
+    const r = await query(
+      `SELECT o.*, rt.table_number FROM orders o
+       LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
+       WHERE o.table_id=$1 AND o.status NOT IN ('completed','cancelled')
+         AND o.payment_status='pending'
+         AND (o.tenant_id=$2 OR o.tenant_id IS NULL)
+       ORDER BY o.created_at DESC LIMIT 1`,
+      [table_id, tid]
+    );
+    if (!r.rows.length) return res.json({ success:true, data:null });
+    const order = r.rows[0];
+    const items = await query('SELECT * FROM order_items WHERE order_id=$1 ORDER BY created_at', [order.id]);
+    order.items = items.rows;
+    res.json({ success:true, data:order });
+  } catch (err) {
+    res.status(500).json({ success:false, error:'Failed to check active order' });
+  }
+}
+
+
 async function getOrderById(id, tenantId) {
   const r = await query(`
     SELECT o.*,
@@ -198,7 +442,7 @@ async function getOrderById(id, tenantId) {
     LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
     LEFT JOIN rooms r ON r.id=o.room_id
     LEFT JOIN users u ON u.id=o.created_by
-    WHERE o.id=$1 ${tenantId ? 'AND o.tenant_id=$2' : ''}`,
+    WHERE o.id=$1 ${tenantId ? 'AND (o.tenant_id=$2 OR o.tenant_id IS NULL)' : ''}`,
     tenantId ? [id, tenantId] : [id]
   );
   if (!r.rows.length) return null;
@@ -359,6 +603,6 @@ async function getPublicOrderStatus(req, res) {
 
 module.exports = {
   createOrder, createPublicOrder, getPublicOrderStatus,
-  getOrders, getOrder, updateOrderStatus,
+  getOrders, getOrder, updateOrderStatus, updateOrderItems, addItemsToOrder, getActiveOrderForTable,
   getTables, createTable, updateTable, deleteTable, updateTableStatus,
 };

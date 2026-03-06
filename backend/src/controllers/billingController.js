@@ -60,16 +60,20 @@ async function getInvoice(req, res) {
   try {
     const tid = req.tenantId;
     const r = await query(`
-      SELECT o.*, t.name AS hotel_name, t.address AS hotel_address,
-             t.phone AS hotel_phone, t.gst_no AS hotel_gst,
+      SELECT o.*,
+             $3::text AS hotel_name, $4::text AS hotel_address,
+             $5::text AS hotel_phone, $6::text AS hotel_gst,
              rt.table_number, rm.room_number, rm.guest_name, rm.guest_phone,
              u.name AS served_by
       FROM orders o
-      JOIN tenants t ON t.id=o.tenant_id
       LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
       LEFT JOIN rooms rm ON rm.id=o.room_id
       LEFT JOIN users u ON u.id=o.created_by
-      WHERE o.id=$1 AND o.tenant_id=$2`, [req.params.id, tid]);
+      WHERE o.id=$1 AND (o.tenant_id=$2 OR o.tenant_id IS NULL)`, [req.params.id, tid,
+        process.env.HOTEL_NAME    || 'Hotel',
+        process.env.HOTEL_ADDRESS || '',
+        process.env.HOTEL_PHONE   || '',
+        process.env.HOTEL_GST     || '']);
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
     const items    = await query('SELECT * FROM order_items WHERE order_id=$1 ORDER BY created_at', [req.params.id]);
@@ -96,40 +100,42 @@ async function getRoomLedger(req, res) {
     const tid = req.tenantId;
 
     const rm = await query(
-      `SELECT *
-       FROM rooms
-       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
+      `SELECT * FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
       [room_id, tid]
     );
-
     if (!rm.rows.length)
       return res.status(404).json({ success:false, error:'Room not found' });
 
     const room = rm.rows[0];
 
     if (!room.check_in_date)
-      return res.json({ success:true, data:{ room, total_due:0 } });
+      return res.json({ success:true, data:{ room, nights:0, rate_per_night:room.rate_per_night, advance_payment:parseFloat(room.advance_payment||0), total_due:0, net_due:0 } });
 
     const nights = Math.max(
       1,
-      Math.floor(
-        (new Date() - new Date(room.check_in_date)) / (1000*60*60*24)
-      )
+      Math.floor((new Date() - new Date(room.check_in_date)) / (1000*60*60*24))
     );
 
-    const totalDue = parseFloat(room.rate_per_night) * nights;
+    const roomRent    = parseFloat(room.rate_per_night||0) * nights;
+    const advancePaid = parseFloat(room.advance_payment||0);
+    const netDue      = Math.max(0, roomRent - advancePaid);
 
     res.json({
       success:true,
       data:{
         room,
         nights,
-        rate_per_night: room.rate_per_night,
-        total_due: +totalDue.toFixed(2)
+        rate_per_night:    parseFloat(room.rate_per_night||0),
+        advance_payment:   advancePaid,
+        advance_payment_mode: room.advance_payment_mode,
+        room_rent:         +roomRent.toFixed(2),
+        total_due:         +netDue.toFixed(2),   // net after advance (backward compat)
+        net_due:           +netDue.toFixed(2),
+        gross_due:         +roomRent.toFixed(2),
       }
     });
-
   } catch (err) {
+    logger.error('getRoomLedger:', err);
     res.status(500).json({ success:false, error:'Failed to fetch room ledger' });
   }
 }
@@ -157,31 +163,32 @@ async function settleRoomLedger(req, res) {
 
     const nights = Math.max(
       1,
-      Math.floor(
-        (new Date() - new Date(room.check_in_date)) / (1000*60*60*24)
-      )
+      Math.floor((new Date() - new Date(room.check_in_date)) / (1000*60*60*24))
     );
 
-    const totalAmount = parseFloat(room.rate_per_night) * nights;
+    const roomRent    = parseFloat(room.rate_per_night||0) * nights;
+    const advancePaid = parseFloat(room.advance_payment||0);
+    const balanceDue  = Math.max(0, roomRent - advancePaid);
 
     await withTransaction(async (client) => {
+      // Insert final payment for balance due only (advance already collected at check-in)
+      if (balanceDue > 0) {
+        await client.query(
+          `INSERT INTO payments (payment_mode, amount, transaction_reference, processed_by)
+           VALUES ($1,$2,$3,$4)`,
+          [payment_mode, balanceDue, transaction_reference, req.user.id]
+        );
+      }
 
-      // Insert payment (no order_id since it's room rent)
-      await client.query(
-        `INSERT INTO payments
-         (payment_mode, amount, transaction_reference, processed_by)
-         VALUES ($1,$2,$3,$4)`,
-        [payment_mode, totalAmount, transaction_reference, req.user.id]
-      );
-
-      // Vacate room
+      // Vacate room and clear all guest/advance data
       await client.query(
         `UPDATE rooms
          SET status='vacant',
-             guest_name=NULL,
-             guest_phone=NULL,
-             check_in_date=NULL,
-             check_out_date=NULL
+             guest_name=NULL, guest_phone=NULL,
+             check_in_date=NULL, check_out_date=NULL,
+             advance_payment=0, advance_payment_mode=NULL,
+             advance_payment_ref=NULL, advance_paid_at=NULL,
+             updated_at=NOW()
          WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
         [room_id, tid]
       );
@@ -189,8 +196,11 @@ async function settleRoomLedger(req, res) {
 
     res.json({
       success:true,
-      message:'Room ledger settled',
-      total_collected:+totalAmount.toFixed(2)
+      message:'Room settled and checked out',
+      total_room_rent:    +roomRent.toFixed(2),
+      advance_collected:  +advancePaid.toFixed(2),
+      balance_collected:  +balanceDue.toFixed(2),
+      total_collected:    +roomRent.toFixed(2),
     });
 
   } catch (err) {
@@ -213,7 +223,7 @@ async function settleRoomLedger(req, res) {
 //   FROM orders o
 //   WHERE o.room_id=$1
 //     AND o.payment_status='pending'
-//     AND o.tenant_id=$2
+//     AND (o.tenant_id=$2 OR o.tenant_id IS NULL)
 //   ORDER BY o.created_at ASC
 // `, [room_id, tid]);
 

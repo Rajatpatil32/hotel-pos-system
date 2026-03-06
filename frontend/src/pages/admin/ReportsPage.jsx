@@ -467,20 +467,22 @@ function RoomDuesReport() {
             <div style={{ padding:20 }}><EmptyState icon="✅" message="No pending dues — all rooms clear" /></div>
           ) : (
             <table className="data-table">
-              <thead><tr><th>Room</th><th>Guest</th><th>Phone</th><th>Check-out</th><th>Orders</th><th>Pending</th></tr></thead>
+              <thead><tr><th>Room</th><th>Guest</th><th>Phone</th><th>Check-out</th><th>Nights</th><th>Room Rent</th><th>Advance Paid</th><th>Balance Due</th></tr></thead>
               <tbody>
                 {data.map(r => (
                   <tr key={r.room_number}>
-                    <td style={{ fontWeight:700, fontFamily:'Playfair Display,serif', fontSize:15 }}>
-                      {r.room_number}
-                    </td>
+                    <td style={{ fontWeight:700, fontFamily:'Playfair Display,serif', fontSize:15 }}>{r.room_number}</td>
                     <td>{r.guest_name}</td>
                     <td style={{ color:'var(--cream4)', fontSize:11 }}>{r.guest_phone}</td>
                     <td style={{ color:'var(--cream4)', fontSize:11 }}>
                       {r.check_out_date ? new Date(r.check_out_date).toLocaleDateString() : '—'}
                     </td>
-                    <td>{r.order_count}</td>
-                    <td style={{ fontWeight:900, color:'var(--red)', fontSize:14 }}>{INR(r.total_due)}</td>
+                    <td style={{ textAlign:'center' }}>{r.nights_stayed || 1}</td>
+                    <td style={{ color:'var(--cream3)' }}>{INR(r.room_rent || r.total_due)}</td>
+                    <td style={{ color: parseFloat(r.advance_payment||0)>0 ? 'var(--green)' : 'var(--cream4)', fontWeight: parseFloat(r.advance_payment||0)>0 ? 700 : 400 }}>
+                      {parseFloat(r.advance_payment||0) > 0 ? `${INR(r.advance_payment)} (${r.advance_payment_mode||'cash'})` : '—'}
+                    </td>
+                    <td style={{ fontWeight:900, color: parseFloat(r.total_due)>0 ? 'var(--red)' : 'var(--green)', fontSize:14 }}>{INR(r.total_due)}</td>
                   </tr>
                 ))}
               </tbody>

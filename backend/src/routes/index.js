@@ -27,6 +27,8 @@ router.post('/super/login', v.loginValidator, authCtrl.superLogin);
 router.get ('/public/:slug/menu',                qrCtrl.getPublicMenu);
 router.post('/public/:slug/orders',              qrCtrl.placePublicOrder);
 router.get ('/public/orders/:id/status',         qrCtrl.getPublicOrderStatus);
+router.patch('/public/orders/:id/cancel',          qrCtrl.cancelPublicOrder);
+router.get  ('/public/qr/:token/session',           qrCtrl.getQRSession);
 
 // Customer comments on their order (no auth — by order ID)
 router.get ('/public/comments',                  qrCtrl.getPublicComments);
@@ -100,6 +102,9 @@ router.get   ('/orders/stale',           A, auth.requireRole('admin','manager'),
 router.post  ('/orders/bulk-complete',   A, auth.requireRole('admin','manager'), qrCtrl.bulkCompleteStaleOrders);
 router.get   ('/orders/:id',             A, ...v.uuidParam('id'), orderCtrl.getOrder);
 router.patch ('/orders/:id/status',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), v.updateOrderStatusValidator, orderCtrl.updateOrderStatus);
+router.patch ('/orders/:id/items',       A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), orderCtrl.updateOrderItems);
+router.post  ('/orders/:id/add-items',   A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), orderCtrl.addItemsToOrder);
+router.get   ('/tables/:table_id/active-order', A, ...v.uuidParam('table_id'), orderCtrl.getActiveOrderForTable);
 // Billing
 router.post('/billing/orders/:id/payment',    A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('id'), v.paymentValidator, billingCtrl.recordPayment);
 router.get ('/billing/orders/:id/invoice',    A, ...v.uuidParam('id'), billingCtrl.getInvoice);

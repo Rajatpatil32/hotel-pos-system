@@ -90,7 +90,7 @@ async function createUser(req, res) {
     const validRoles = ['admin','manager','cashier','staff'];
     if (role && !validRoles.includes(role))
       return res.status(400).json({ success:false, error:`Role must be one of: ${validRoles.join(', ')}` });
-    const exists = await query('SELECT id FROM users WHERE LOWER(email)=$1 AND tenant_id=$2', [email.toLowerCase(), req.tenantId]);
+    const exists = await query('SELECT id FROM users WHERE LOWER(email)=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [email.toLowerCase(), req.tenantId]);
     if (exists.rows.length) return res.status(409).json({ success:false, error:'Email already registered' });
     const hash = await bcrypt.hash(password, 10);
     const r = await query(
@@ -124,7 +124,7 @@ async function updateUser(req, res) {
     }
     if (sets.length === 1) return res.status(400).json({ success:false, error:'Nothing to update' });
     const r = await query(
-      `UPDATE users SET ${sets.join(',')} WHERE id=$1 AND tenant_id=$2 RETURNING id,name,email,role,is_active,assigned_floor`,
+      `UPDATE users SET ${sets.join(',')} WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING id,name,email,role,is_active,assigned_floor`,
       p
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'User not found' });
@@ -139,7 +139,7 @@ async function updateUser(req, res) {
 async function listUsers(req, res) {
   try {
     const r = await query(
-      'SELECT id,name,email,role,is_active,assigned_floor,created_at FROM users WHERE tenant_id=$1 ORDER BY role,name',
+      'SELECT id,name,email,role,is_active,assigned_floor,created_at FROM users WHERE (tenant_id=$1 OR tenant_id IS NULL) ORDER BY role,name',
       [req.tenantId]
     );
     res.json({ success:true, data:r.rows });
@@ -149,7 +149,7 @@ async function listUsers(req, res) {
 async function toggleUser(req, res) {
   try {
     const r = await query(
-      'UPDATE users SET is_active=NOT is_active,updated_at=NOW() WHERE id=$1 AND tenant_id=$2 RETURNING id,name,is_active',
+      'UPDATE users SET is_active=NOT is_active,updated_at=NOW() WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING id,name,is_active',
       [req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'User not found' });

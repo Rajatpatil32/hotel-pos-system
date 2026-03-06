@@ -18,17 +18,34 @@ async function publicReq(method, path, body) {
   return data;
 }
 
-// Parse QR params: ?table=T2 or ?room=101&token=xxx
+// ── Parse QR URL params ─────────────────────────────────────
+// Supports: /qr/:slug/:token  OR  ?table=T2&room=101 (legacy)
 function useQRParams() {
-  const params = new URLSearchParams(window.location.search);
+  const params    = new URLSearchParams(window.location.search);
+  const pathParts = window.location.pathname.split('/').filter(Boolean);
+
+  // /qr/:slug/:token  →  token is the table's qr_token
+  const qrToken    = (pathParts[0] === 'qr' && pathParts[2]) ? pathParts[2] : null;
+  const tableNumber = params.get('table');
+  const roomNumber  = params.get('room');
+
+  const orderType = roomNumber   ? 'room-service'
+                  : (tableNumber || qrToken) ? 'dine-in'
+                  : 'takeaway';
+
+  return { tableNumber, roomNumber, qrToken, orderType };
+}
+
+// ── Normalise a menu item so all numeric fields are floats ──
+function normaliseItem(item) {
   return {
-    tableNumber: params.get('table'),
-    roomNumber:  params.get('room'),
-    orderType:   params.get('table') ? 'dine-in' : params.get('room') ? 'room-service' : 'takeaway',
+    ...item,
+    price:          parseFloat(item.price)          || 0,
+    gst_percentage: parseFloat(item.gst_percentage) || 0,
+    stock_quantity: parseInt(item.stock_quantity,10) || 0,
   };
 }
 
-// Status colors/labels
 const STATUS_META = {
   new:       { label: 'Order Received',  color: '#e0a030', icon: '📥', pct: 20  },
   preparing: { label: 'Being Prepared',  color: '#5b9cf6', icon: '👨‍🍳', pct: 55  },
@@ -38,45 +55,104 @@ const STATUS_META = {
   cancelled: { label: 'Cancelled',       color: '#e05555', icon: '❌', pct: 0   },
 };
 
+// ── Helper: resolve hotel slug from URL / env ───────────────
+function getSlug() {
+  const pathParts = window.location.pathname.split('/').filter(Boolean);
+  return process.env.REACT_APP_HOTEL_SLUG
+    || (pathParts[0] === 'qr' ? pathParts[1] : null)
+    || new URLSearchParams(window.location.search).get('hotel')
+    || 'hotel';
+}
+
 export default function CustomerMenuPage() {
   const qr = useQRParams();
 
-  const [menu,      setMenu]      = useState([]);
-  const [cart,      setCart]      = useState([]);
-  const [catFilter, setCatFilter] = useState('');
-  const [search,    setSearch]    = useState('');
-  const [view,      setView]      = useState('menu'); // 'menu' | 'cart' | 'status'
-  const [order,     setOrder]     = useState(null);   // placed order
-  const [error,     setError]     = useState('');
-  const [placing,   setPlacing]   = useState(false);
-  const [notes,     setNotes]     = useState('');
+  // ── Core state ──────────────────────────────────────────────
+  const [menu,        setMenu]        = useState([]);
+  const [menuLoaded,  setMenuLoaded]  = useState(false);
+  const [sessionLoaded, setSessionLoaded] = useState(false); // server session loaded?
+  const [cart,        setCart]        = useState([]);
+  const [catFilter,   setCatFilter]   = useState('');
+  const [search,      setSearch]      = useState('');
+  const [error,       setError]       = useState('');
+  const [placing,     setPlacing]     = useState(false);
+  const [notes,       setNotes]       = useState('');
+  const [cancelling,  setCancelling]  = useState(false);
   const pollRef = useRef(null);
 
-  // Load public menu via public slug endpoint
+  // ── Customer details ─────────────────────────────────────────
+  const [customer,   setCustomer]  = useState({ name: '', phone: '' });
+  const [detailsOk,  setDetailsOk] = useState(false);
+
+  // ── Active order ─────────────────────────────────────────────
+  const [order, setOrder] = useState(null);
+
+  // View — set after session loads
+  const [view, setView] = useState('loading');
+
+  // ── Load server session on mount ───────────────────────────
+  // Fetches active order + customer info from server using the QR token.
+  // Works across ANY browser or device scanning the same QR code.
   useEffect(() => {
-    // Use env slug (hotel-specific), or extract from URL path /qr/:slug/:token
-    const pathParts = window.location.pathname.split('/').filter(Boolean);
-    const slug = process.env.REACT_APP_HOTEL_SLUG
-      || (pathParts[0] === 'qr' ? pathParts[1] : null)
-      || new URLSearchParams(window.location.search).get('hotel')
-      || 'hotel';
+    if (!qr.qrToken) {
+      // No QR token (legacy / takeaway) — go straight to details form
+      setSessionLoaded(true);
+      setView('details');
+      return;
+    }
+    publicReq('GET', `/public/qr/${qr.qrToken}/session`)
+      .then(r => {
+        const { order: activeOrder, customer: savedCustomer } = r.data || {};
+        if (savedCustomer?.name) {
+          setCustomer(savedCustomer);
+          setDetailsOk(true);
+        }
+        if (activeOrder?.id) {
+          setOrder(activeOrder);
+          setView('status');
+        } else if (savedCustomer?.name) {
+          setView('menu');
+        } else {
+          setView('details');
+        }
+      })
+      .catch(() => { setView('details'); })
+      .finally(() => { setSessionLoaded(true); });
+  }, []);
+
+  // ── Load public menu ────────────────────────────────────────
+  useEffect(() => {
+    const slug = getSlug();
     publicReq('GET', `/public/${slug}/menu`)
-      .then(r => { setMenu(r.data || []); })
+      .then(r => {
+        // Normalise all numeric fields to avoid NaN
+        const groups = (r.data || []).map(g => ({
+          ...g,
+          items: (g.items || []).map(normaliseItem),
+        }));
+        setMenu(groups);
+        setMenuLoaded(true);
+      })
       .catch(() => {
-        // fallback to authenticated menu endpoint  
         publicReq('GET', '/menu/public')
-          .then(r => setMenu(r.data || []))
-          .catch(e => setError(e.message));
+          .then(r => {
+            const groups = (r.data || []).map(g => ({
+              ...g,
+              items: (g.items || []).map(normaliseItem),
+            }));
+            setMenu(groups);
+            setMenuLoaded(true);
+          })
+          .catch(e => { setError(e.message); setMenuLoaded(true); });
       });
   }, []);
 
-  // Live order status polling
+  // ── Live order status polling ───────────────────────────────
   const pollStatus = useCallback(async () => {
     if (!order?.id) return;
     try {
       const r = await publicReq('GET', `/public/orders/${order.id}/status`);
       setOrder(r.data);
-      // Stop polling when terminal state
       if (['completed', 'cancelled'].includes(r.data.status)) {
         clearInterval(pollRef.current);
       }
@@ -90,8 +166,9 @@ export default function CustomerMenuPage() {
     }
   }, [order?.id, view, pollStatus]);
 
-  // Cart helpers
+  // ── Cart helpers ────────────────────────────────────────────
   function addToCart(item) {
+    // item is already normalised (floats)
     if (item.stock_quantity <= 0) return;
     setCart(prev => {
       const ex = prev.find(c => c.id === item.id);
@@ -106,63 +183,80 @@ export default function CustomerMenuPage() {
   }
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+  // All these are guaranteed floats after normaliseItem
   const subtotal  = cart.reduce((s, i) => s + i.price * i.qty, 0);
   const tax       = cart.reduce((s, i) => s + (i.price * i.qty * i.gst_percentage / 100), 0);
   const total     = subtotal + tax;
 
+  // ── Place order ─────────────────────────────────────────────
+  // Key logic: if a table already has an active unpaid order → merge items into it
+  // Only create a NEW order when no active order exists on this table
   async function placeOrder() {
     if (!cart.length) return;
     setPlacing(true);
     setError('');
 
-    // We need the actual UUIDs — fetch rooms/tables to resolve
     try {
-      let tableId = undefined;
-      let roomId  = undefined;
+      const slug = getSlug();
 
-      if (qr.orderType === 'dine-in' && qr.tableNumber) {
-        // We'll pass table_number via notes since public API doesn't expose UUIDs
-        // The backend needs a public endpoint — use notes workaround for MVP
-      }
+      // Build customer notes string
+      const customerInfo = [
+        customer.name  ? `Customer: ${customer.name}`  : '',
+        customer.phone ? `Phone: ${customer.phone}`    : '',
+        notes.trim()   ? notes.trim()                  : '',
+      ].filter(Boolean).join(' | ');
 
       const payload = {
-        order_type: qr.orderType,
-        notes: [
-          qr.tableNumber ? `Table: ${qr.tableNumber}` : '',
-          qr.roomNumber  ? `Room: ${qr.roomNumber}`   : '',
-          notes          ? `Note: ${notes}`            : '',
-        ].filter(Boolean).join(' | '),
-        items: cart.map(i => ({ menu_item_id: i.id, quantity: i.qty })),
+        order_type:   qr.orderType,
+        qr_token:     qr.qrToken    || undefined,
+        table_number: qr.tableNumber|| undefined,
+        room_number:  qr.roomNumber || undefined,
+        customer_name: customer.name || undefined,
+        customer_phone: customer.phone || undefined,
+        notes:        customerInfo || undefined,
+        items:        cart.map(i => ({ menu_item_id: i.id, quantity: i.qty })),
       };
 
-      // For customer QR orders, use slug-based public endpoint
-      const pathParts2 = window.location.pathname.split('/').filter(Boolean);
-      const slug = process.env.REACT_APP_HOTEL_SLUG
-        || (pathParts2[0] === 'qr' ? pathParts2[1] : null)
-        || new URLSearchParams(window.location.search).get('hotel')
-        || 'hotel';
       const r = await publicReq('POST', `/public/${slug}/orders`, payload);
       setOrder(r.data);
       setCart([]);
       setView('status');
     } catch (e) {
-      setError(e.message || 'Failed to place order');
+      setError(e.message || 'Failed to place order. Please try again.');
     } finally {
       setPlacing(false);
     }
   }
 
-  const allItems = menu.flatMap(g => g.items || []);
+  // ── Cancel order ────────────────────────────────────────────
+  async function cancelOrder() {
+    if (!order?.id || cancelling) return;
+    if (!window.confirm('Cancel this order?')) return;
+    setCancelling(true);
+    try {
+      await publicReq('PATCH', `/public/orders/${order.id}/cancel`, {});
+      // Refresh status
+      const r = await publicReq('GET', `/public/orders/${order.id}/status`);
+      setOrder(r.data);
+    } catch (e) {
+      setError(e.message || 'Could not cancel. Please ask staff.');
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  // ── Computed menu lists ─────────────────────────────────────
+  const allItems     = menu.flatMap(g => g.items || []);
   const filteredItems = allItems.filter(i => {
-    const matchCat = !catFilter || i.category_id === catFilter;
-    const matchSearch = !search || i.name.toLowerCase().includes(search.toLowerCase());
+    const matchCat    = !catFilter || i.category_id === catFilter;
+    const matchSearch = !search    || i.name.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch && i.stock_quantity > 0;
   });
 
-  // Customer comments on order
+  // ── Customer comments ───────────────────────────────────────
   const [custComments, setCustComments] = useState([]);
-  const [custNote, setCustNote] = useState('');
-  const [sendingNote, setSendingNote] = useState(false);
+  const [custNote,     setCustNote]     = useState('');
+  const [sendingNote,  setSendingNote]  = useState(false);
 
   const loadOrderComments = useCallback(async () => {
     if (!order?.id) return;
@@ -181,33 +275,55 @@ export default function CustomerMenuPage() {
     setSendingNote(true);
     try {
       await publicReq('POST', '/public/comments', {
-        order_id: order.id, body: custNote.trim(), customer_name: 'Customer',
+        order_id: order.id, body: custNote.trim(),
+        customer_name: customer.name || 'Customer',
       });
       setCustNote('');
       loadOrderComments();
-    } catch {}
-    finally { setSendingNote(false); }
+    } catch {} finally { setSendingNote(false); }
   }
 
   const hotelName = process.env.REACT_APP_HOTEL_NAME || 'Hotel';
 
+  // ── Quantity button style ───────────────────────────────────
+  const qtyBtn = (accent) => ({
+    width: 30, height: 30, borderRadius: '50%', border: 'none',
+    background: accent ? 'var(--gold-glow)' : 'var(--card3)',
+    color: accent ? 'var(--gold-lt)' : 'var(--cream)',
+    fontSize: 18, cursor: 'pointer', display: 'flex',
+    alignItems: 'center', justifyContent: 'center',
+    outline: accent ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.08)',
+    fontFamily: 'inherit',
+  });
+
   return (
     <div className="cust-page">
+
       {/* ── Hero ── */}
       <div className="cust-hero">
         <div className="cust-hero-name">{hotelName}</div>
         <div className="cust-hero-sub">
           {qr.tableNumber  && `Table ${qr.tableNumber}`}
           {qr.roomNumber   && `Room ${qr.roomNumber}`}
-          {!qr.tableNumber && !qr.roomNumber && 'Self-order Menu'}
+          {!qr.tableNumber && !qr.roomNumber && !qr.qrToken && 'Self-order Menu'}
+          {qr.qrToken && !qr.tableNumber && !qr.roomNumber && 'Dine-in Order'}
         </div>
       </div>
 
+      {/* ── Loading (while fetching server session) ── */}
+      {view === 'loading' && (
+        <div style={{ textAlign:'center', padding:'60px 20px', color:'var(--cream4)' }}>
+          <div style={{ fontSize:32, marginBottom:16, animation:'spin 1s linear infinite', display:'inline-block' }}>⏳</div>
+          <div style={{ fontSize:14 }}>Loading…</div>
+        </div>
+      )}
+
       {/* ── Tab Nav ── */}
+      {view !== 'loading' && (
       <div className="cust-cat-nav" style={{ justifyContent:'center', gap:12 }}>
         {[
-          { key:'menu',   label:'🍴 Menu'   },
-          { key:'cart',   label:`🛒 Cart${cartCount > 0 ? ` (${cartCount})` : ''}` },
+          detailsOk && { key:'menu',   label:'🍴 Menu'   },
+          detailsOk && { key:'cart',   label:`🛒 Cart${cartCount > 0 ? ` (${cartCount})` : ''}` },
           order && { key:'status', label:'📍 Order Status' },
         ].filter(Boolean).map(t => (
           <button key={t.key} onClick={() => setView(t.key)}
@@ -216,8 +332,88 @@ export default function CustomerMenuPage() {
           </button>
         ))}
       </div>
+      )}
 
-      {/* ── Menu View ── */}
+      {/* ════════════════════════════════════════
+          STEP 0: Customer Details
+      ════════════════════════════════════════ */}
+      {view === 'details' && (
+        <div style={{ padding:'24px 20px', maxWidth:420, margin:'0 auto' }}>
+          <div style={{
+            background:'linear-gradient(135deg,rgba(201,147,58,.1),rgba(201,147,58,.04))',
+            border:'1px solid rgba(201,147,58,.2)', borderRadius:16, padding:'20px 18px',
+            marginBottom:20,
+          }}>
+            <div style={{ fontSize:22, fontFamily:'Playfair Display,serif', fontWeight:700,
+              color:'var(--gold-lt)', marginBottom:6 }}>
+              Welcome! 👋
+            </div>
+            <div style={{ fontSize:13, color:'var(--cream3)', lineHeight:1.6 }}>
+              Please share your name and phone number so we can update you on WhatsApp when your order is ready.
+            </div>
+          </div>
+
+          <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+            <div>
+              <label style={{ fontSize:11, color:'var(--cream4)', display:'block',
+                marginBottom:4, textTransform:'uppercase', letterSpacing:'1px' }}>
+                Your Name *
+              </label>
+              <input
+                className="field-inp"
+                value={customer.name}
+                onChange={e => setCustomer(c => ({...c, name:e.target.value}))}
+                placeholder="e.g. Rahul Sharma"
+                autoFocus
+                maxLength={60}
+                style={{ fontSize:15 }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize:11, color:'var(--cream4)', display:'block',
+                marginBottom:4, textTransform:'uppercase', letterSpacing:'1px' }}>
+                WhatsApp Number *
+              </label>
+              <input
+                className="field-inp"
+                type="tel"
+                value={customer.phone}
+                onChange={e => setCustomer(c => ({...c, phone:e.target.value.replace(/\D/g,'')}))}
+                placeholder="10-digit mobile number"
+                maxLength={15}
+                style={{ fontSize:15 }}
+              />
+              <div style={{ fontSize:10, color:'var(--cream4)', marginTop:4 }}>
+                📲 We'll send your order updates on WhatsApp
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              if (!customer.name.trim()) { setError('Please enter your name'); return; }
+              if (!customer.phone.trim() || customer.phone.replace(/\D/g,'').length < 10) {
+                setError('Please enter a valid 10-digit phone number'); return;
+              }
+              setError('');
+              setDetailsOk(true);
+              setView('menu');
+            }}
+            style={{
+              width:'100%', marginTop:20, padding:'15px', borderRadius:14,
+              background:'linear-gradient(135deg,var(--gold),var(--gold-dk))',
+              border:'none', color:'#0c0a07', fontWeight:900, fontSize:16,
+              cursor:'pointer', fontFamily:'inherit',
+            }}>
+            Continue to Menu →
+          </button>
+          {error && <div className="alert alert-warn" style={{ marginTop:10 }}>{error}</div>}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          STEP 1: Menu View
+      ════════════════════════════════════════ */}
       {view === 'menu' && (
         <>
           {/* Search */}
@@ -241,57 +437,63 @@ export default function CustomerMenuPage() {
             </div>
           )}
 
-          {/* Items */}
           <div className="cust-items">
-            {error && (
-              <div className="alert alert-warn">{error}</div>
+            {error && <div className="alert alert-warn">{error}</div>}
+            {!menuLoaded && (
+              <div style={{ textAlign:'center', padding:40, color:'var(--cream4)' }}>Loading menu…</div>
             )}
 
-            {/* Group by category if no filter/search */}
-            {!catFilter && !search ? (
-              menu.map(group => (
-                <div key={group.id}>
-                  <div className="form-section" style={{ margin:'16px 0 8px', paddingLeft:0 }}>{group.name}</div>
-                  {group.items.filter(i => i.stock_quantity > 0).map(item => (
-                    <MenuItem key={item.id} item={item}
-                      qty={cart.find(c => c.id === item.id)?.qty || 0}
-                      onAdd={() => addToCart(item)}
-                      onSetQty={q => setQty(item.id, q)} />
-                  ))}
-                  {group.items.filter(i => i.stock_quantity <= 0).map(item => (
-                    <div key={item.id} className="cust-item-card" style={{ opacity:.4, cursor:'not-allowed' }}>
-                      <div className="cust-item-info">
-                        <div className="cust-item-name">{item.name}</div>
-                        <div className="cust-item-desc">{item.description}</div>
-                      </div>
-                      <div style={{ textAlign:'right', flexShrink:0 }}>
-                        <div className="cust-item-price">{INR(item.price)}</div>
-                        <div style={{ fontSize:10, color:'var(--red)', marginTop:2 }}>Out of stock</div>
-                      </div>
+            {menuLoaded && (
+              !catFilter && !search ? (
+                menu.map(group => (
+                  <div key={group.id}>
+                    <div className="form-section" style={{ margin:'16px 0 8px', paddingLeft:0 }}>
+                      {group.name}
                     </div>
-                  ))}
-                </div>
-              ))
-            ) : (
-              filteredItems.map(item => (
-                <MenuItem key={item.id} item={item}
-                  qty={cart.find(c => c.id === item.id)?.qty || 0}
-                  onAdd={() => addToCart(item)}
-                  onSetQty={q => setQty(item.id, q)} />
-              ))
-            )}
-
-            {filteredItems.length === 0 && !(!catFilter && !search) && (
-              <div style={{ textAlign:'center', color:'var(--cream4)', padding:32 }}>
-                <div style={{ fontSize:40, marginBottom:12 }}>🔍</div>
-                No items found
-              </div>
+                    {/* In-stock items */}
+                    {group.items.filter(i => i.stock_quantity > 0).map(item => (
+                      <MenuItem key={item.id} item={item}
+                        qty={cart.find(c => c.id === item.id)?.qty || 0}
+                        onAdd={() => addToCart(item)}
+                        onSetQty={q => setQty(item.id, q)} />
+                    ))}
+                    {/* Out-of-stock — shown greyed at bottom of category */}
+                    {group.items.filter(i => i.stock_quantity <= 0).map(item => (
+                      <div key={item.id} className="cust-item-card" style={{ opacity:.38, cursor:'not-allowed' }}>
+                        <div className="cust-item-info">
+                          <div className="cust-item-name">{item.name}</div>
+                          {item.description && <div className="cust-item-desc">{item.description}</div>}
+                        </div>
+                        <div style={{ textAlign:'right', flexShrink:0 }}>
+                          <div className="cust-item-price">{INR(item.price)}</div>
+                          <div style={{ fontSize:10, color:'var(--red)', marginTop:2, fontWeight:700 }}>
+                            Out of stock
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))
+              ) : (
+                filteredItems.length === 0 ? (
+                  <div style={{ textAlign:'center', color:'var(--cream4)', padding:32 }}>
+                    <div style={{ fontSize:40, marginBottom:12 }}>🔍</div>No items found
+                  </div>
+                ) : filteredItems.map(item => (
+                  <MenuItem key={item.id} item={item}
+                    qty={cart.find(c => c.id === item.id)?.qty || 0}
+                    onAdd={() => addToCart(item)}
+                    onSetQty={q => setQty(item.id, q)} />
+                ))
+              )
             )}
           </div>
         </>
       )}
 
-      {/* ── Cart View ── */}
+      {/* ════════════════════════════════════════
+          STEP 2: Cart View
+      ════════════════════════════════════════ */}
       {view === 'cart' && (
         <div style={{ padding:16, maxWidth:520, margin:'0 auto' }}>
           {cart.length === 0 ? (
@@ -303,6 +505,22 @@ export default function CustomerMenuPage() {
             </div>
           ) : (
             <>
+              {/* Customer info pill */}
+              <div style={{ display:'flex', alignItems:'center', gap:8,
+                background:'rgba(76,175,130,.08)', border:'1px solid rgba(76,175,130,.2)',
+                borderRadius:10, padding:'8px 12px', marginBottom:14, fontSize:12 }}>
+                <span>👤</span>
+                <span style={{ color:'var(--cream3)' }}>
+                  <strong>{customer.name}</strong>
+                  {customer.phone && <span style={{ color:'var(--cream4)' }}> · 📱 {customer.phone}</span>}
+                </span>
+                <button onClick={() => setView('details')}
+                  style={{ marginLeft:'auto', fontSize:11, color:'var(--amber)',
+                    background:'none', border:'none', cursor:'pointer', fontFamily:'inherit' }}>
+                  Edit
+                </button>
+              </div>
+
               <div style={{ marginBottom:16 }}>
                 {cart.map(item => (
                   <div key={item.id} style={{
@@ -311,21 +529,17 @@ export default function CustomerMenuPage() {
                     borderRadius:'var(--r-lg)', padding:13, marginBottom:9,
                   }}>
                     <div style={{ flex:1, minWidth:0 }}>
-                      <div style={{ fontWeight:700, fontSize:14, fontFamily:'Playfair Display,serif' }}>{item.name}</div>
+                      <div style={{ fontWeight:700, fontSize:14, fontFamily:'Playfair Display,serif' }}>
+                        {item.name}
+                      </div>
                       <div style={{ fontSize:12, color:'var(--cream4)', marginTop:2 }}>
                         {INR(item.price)} × {item.qty} = <span style={{ color:'var(--gold-lt)', fontWeight:700 }}>{INR(item.price * item.qty)}</span>
                       </div>
                     </div>
                     <div style={{ display:'flex', gap:8, alignItems:'center', flexShrink:0 }}>
-                      <button onClick={() => setQty(item.id, item.qty - 1)}
-                        style={{ width:32, height:32, borderRadius:'50%', background:'var(--card3)', border:'var(--border)', color:'var(--cream)', fontSize:18, cursor:'pointer' }}>
-                        −
-                      </button>
+                      <button onClick={() => setQty(item.id, item.qty - 1)} style={qtyBtn(false)}>−</button>
                       <span style={{ fontWeight:700, fontSize:15, minWidth:20, textAlign:'center' }}>{item.qty}</span>
-                      <button onClick={() => setQty(item.id, item.qty + 1)}
-                        style={{ width:32, height:32, borderRadius:'50%', background:'var(--gold-glow)', border:'1px solid var(--gold-rim)', color:'var(--gold-lt)', fontSize:18, cursor:'pointer' }}>
-                        +
-                      </button>
+                      <button onClick={() => setQty(item.id, item.qty + 1)} style={qtyBtn(true)}>+</button>
                     </div>
                   </div>
                 ))}
@@ -333,7 +547,8 @@ export default function CustomerMenuPage() {
 
               {/* Order Notes */}
               <div style={{ marginBottom:14 }}>
-                <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:'1.5px' }}>
+                <label style={{ fontSize:11, color:'var(--cream4)', display:'block',
+                  marginBottom:5, textTransform:'uppercase', letterSpacing:'1.5px' }}>
                   Special Instructions
                 </label>
                 <textarea className="field-ta" value={notes} onChange={e => setNotes(e.target.value)}
@@ -341,14 +556,16 @@ export default function CustomerMenuPage() {
               </div>
 
               {/* Bill Summary */}
-              <div style={{ background:'var(--card)', border:'var(--border)', borderRadius:'var(--r-lg)', padding:16, marginBottom:16 }}>
+              <div style={{ background:'var(--card)', border:'var(--border)',
+                borderRadius:'var(--r-lg)', padding:16, marginBottom:16 }}>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:6 }}>
                   <span style={{ color:'var(--cream4)' }}>Subtotal</span><span>{INR(subtotal)}</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:10 }}>
                   <span style={{ color:'var(--cream4)' }}>GST</span><span>{INR(tax)}</span>
                 </div>
-                <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:18, borderTop:'var(--border)', paddingTop:10 }}>
+                <div style={{ display:'flex', justifyContent:'space-between',
+                  fontWeight:900, fontSize:18, borderTop:'var(--border)', paddingTop:10 }}>
                   <span>Total</span>
                   <span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
                 </div>
@@ -368,15 +585,16 @@ export default function CustomerMenuPage() {
                   cursor: placing ? 'wait' : 'pointer',
                   opacity: placing ? .7 : 1,
                   display:'flex', alignItems:'center', justifyContent:'center', gap:10,
+                  fontFamily:'inherit',
                 }}>
                 {placing ? (
                   <>
-                    <div style={{ width:18, height:18, border:'2px solid rgba(0,0,0,.3)', borderTop:'2px solid #0c0a07', borderRadius:'50%', animation:'spin .6s linear infinite' }} />
+                    <div style={{ width:18, height:18, border:'2px solid rgba(0,0,0,.3)',
+                      borderTop:'2px solid #0c0a07', borderRadius:'50%',
+                      animation:'spin .6s linear infinite' }} />
                     Placing Order…
                   </>
-                ) : (
-                  `Place Order — ${INR(total)}`
-                )}
+                ) : `Place Order — ${INR(total)}`}
               </button>
 
               <div style={{ textAlign:'center', fontSize:11, color:'var(--cream4)', marginTop:10 }}>
@@ -387,10 +605,33 @@ export default function CustomerMenuPage() {
         </div>
       )}
 
-      {/* ── Status View ── */}
+      {/* ════════════════════════════════════════
+          STEP 3: Order Status View
+      ════════════════════════════════════════ */}
       {view === 'status' && order && (
         <div style={{ padding:20, maxWidth:480, margin:'0 auto' }}>
           <OrderStatusCard order={order} />
+
+          {/* Cancel button — only for new/preparing orders */}
+          {['new', 'preparing'].includes(order.status) && (
+            <div style={{ marginTop:14, textAlign:'center' }}>
+              <button
+                onClick={cancelOrder}
+                disabled={cancelling}
+                style={{
+                  padding:'9px 20px', borderRadius:10, fontSize:13, fontWeight:700,
+                  background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.3)',
+                  color:'var(--red)', cursor: cancelling ? 'wait' : 'pointer',
+                  fontFamily:'inherit',
+                }}>
+                {cancelling ? 'Cancelling…' : '✕ Cancel Order'}
+              </button>
+              <div style={{ fontSize:10, color:'var(--cream4)', marginTop:5 }}>
+                Can only cancel before order is ready
+              </div>
+            </div>
+          )}
+
           {/* Customer ↔ Staff notes */}
           <div style={{ marginTop:20, background:'var(--card2)', borderRadius:14,
             border:'1px solid rgba(255,248,230,.07)', padding:16 }}>
@@ -403,7 +644,6 @@ export default function CustomerMenuPage() {
                   padding:'1px 7px', fontSize:10 }}>{custComments.length}</span>
               )}
             </div>
-            {/* Comments feed */}
             <div style={{ maxHeight:200, overflowY:'auto', display:'flex',
               flexDirection:'column', gap:8, marginBottom:12 }}>
               {custComments.length === 0 ? (
@@ -419,13 +659,12 @@ export default function CustomerMenuPage() {
                   maxWidth:'85%',
                 }}>
                   <div style={{ fontSize:9, color:'var(--cream4)', marginBottom:3 }}>
-                    {cc.is_customer ? '👤 You' : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+                    {cc.is_customer ? `👤 ${customer.name||'You'}` : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
                   </div>
                   <div style={{ color:'var(--cream)', lineHeight:1.5 }}>{cc.body}</div>
                 </div>
               ))}
             </div>
-            {/* Input */}
             <div style={{ display:'flex', gap:8, alignItems:'center' }}>
               <input
                 value={custNote}
@@ -471,9 +710,7 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
       onClick={() => qty === 0 && onAdd()}>
       <div className="cust-item-info">
         <div className="cust-item-name">{item.name}</div>
-        {item.description && (
-          <div className="cust-item-desc">{item.description}</div>
-        )}
+        {item.description && <div className="cust-item-desc">{item.description}</div>}
         <div style={{ fontSize:10, color:'var(--cream4)', marginTop:3 }}>GST {item.gst_percentage}%</div>
       </div>
       <div style={{ textAlign:'right', flexShrink:0, marginLeft:12 }}>
@@ -481,14 +718,14 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
         {qty > 0 ? (
           <div style={{ display:'flex', gap:7, alignItems:'center', marginTop:8, justifyContent:'flex-end' }}>
             <button onClick={e => { e.stopPropagation(); onSetQty(qty - 1); }}
-              style={{ width:28, height:28, borderRadius:'50%', background:'var(--card3)', border:'var(--border)', color:'var(--cream)', cursor:'pointer', fontSize:16 }}>
-              −
-            </button>
+              style={{ width:28, height:28, borderRadius:'50%', background:'var(--card3)',
+                border:'var(--border)', color:'var(--cream)', cursor:'pointer', fontSize:16,
+                display:'flex', alignItems:'center', justifyContent:'center' }}>−</button>
             <span style={{ fontWeight:700, fontSize:14, minWidth:16, textAlign:'center' }}>{qty}</span>
             <button onClick={e => { e.stopPropagation(); onSetQty(qty + 1); }}
-              style={{ width:28, height:28, borderRadius:'50%', background:'var(--gold-glow)', border:'1px solid var(--gold-rim)', color:'var(--gold-lt)', cursor:'pointer', fontSize:16 }}>
-              +
-            </button>
+              style={{ width:28, height:28, borderRadius:'50%', background:'var(--gold-glow)',
+                border:'1px solid var(--gold-rim)', color:'var(--gold-lt)', cursor:'pointer', fontSize:16,
+                display:'flex', alignItems:'center', justifyContent:'center' }}>+</button>
           </div>
         ) : (
           <div style={{
@@ -496,9 +733,7 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
             color:'var(--gold-lt)', background:'var(--gold-glow)',
             border:'1px solid var(--gold-rim)', borderRadius:'var(--r-full)',
             padding:'3px 10px', display:'inline-block',
-          }}>
-            + Add
-          </div>
+          }}>+ Add</div>
         )}
       </div>
     </div>
@@ -512,14 +747,12 @@ function OrderStatusCard({ order }) {
 
   return (
     <div style={{ textAlign:'center' }}>
-      {/* Status icon + animation */}
       <div style={{
         fontSize:64, marginBottom:16,
         animation: order.status === 'preparing' ? 'pulse 2s ease infinite' : 'none',
       }}>
         {meta.icon}
       </div>
-
       <div style={{
         fontSize:22, fontWeight:700,
         fontFamily:'Playfair Display,serif',
@@ -527,12 +760,10 @@ function OrderStatusCard({ order }) {
       }}>
         {meta.label}
       </div>
-
       <div style={{ fontSize:13, color:'var(--cream4)', marginBottom:24 }}>
         Order {order.order_number} · {elapsed}m ago
       </div>
 
-      {/* Progress bar */}
       <div style={{ background:'var(--card3)', borderRadius:'var(--r-full)', height:8, marginBottom:28, overflow:'hidden' }}>
         <div style={{
           height:'100%', borderRadius:'var(--r-full)',
@@ -542,13 +773,14 @@ function OrderStatusCard({ order }) {
         }} />
       </div>
 
-      {/* Order summary */}
       <div style={{ background:'var(--card)', border:'var(--border)', borderRadius:'var(--r-lg)', padding:16, textAlign:'left' }}>
         <div style={{ fontSize:10, textTransform:'uppercase', letterSpacing:'2px', color:'var(--cream4)', marginBottom:10 }}>Your Order</div>
         {(order.items || []).map((i, idx) => (
           <div key={idx} style={{ display:'flex', justifyContent:'space-between', padding:'5px 0', borderBottom:'var(--border2)', fontSize:13 }}>
             <span>{i.item_name} <span style={{ color:'var(--cream4)' }}>×{i.quantity}</span></span>
-            <span style={{ color:'var(--gold-lt)', fontWeight:700 }}>{INR(i.subtotal + i.tax_amount)}</span>
+            <span style={{ color:'var(--gold-lt)', fontWeight:700 }}>
+              {INR((parseFloat(i.subtotal)||0) + (parseFloat(i.tax_amount)||0))}
+            </span>
           </div>
         ))}
         <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:15, marginTop:10 }}>
@@ -558,17 +790,16 @@ function OrderStatusCard({ order }) {
       </div>
 
       {order.status === 'completed' && (
-        <div className="alert" style={{ marginTop:16, background:'var(--green-s)', border:'1px solid rgba(76,175,130,.2)', color:'var(--green)', justifyContent:'center' }}>
+        <div className="alert" style={{ marginTop:16, background:'var(--green-s)',
+          border:'1px solid rgba(76,175,130,.2)', color:'var(--green)', justifyContent:'center' }}>
           ✅ Thank you! Enjoy your meal.
         </div>
       )}
-
       {order.status === 'cancelled' && (
         <div className="alert alert-warn" style={{ marginTop:16, justifyContent:'center' }}>
           This order was cancelled. Please contact staff.
         </div>
       )}
-
       <div style={{ fontSize:11, color:'var(--cream4)', marginTop:20, lineHeight:1.8 }}>
         {order.status !== 'completed' && order.status !== 'cancelled' && (
           <>Auto-refreshing every 5s<br /></>

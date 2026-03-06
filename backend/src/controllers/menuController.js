@@ -9,8 +9,8 @@ async function getCategories(req, res) {
       SELECT c.id, c.name, c.description, c.sort_order,
              COUNT(m.id)::int AS item_count
       FROM categories c
-      LEFT JOIN menu_items m ON m.category_id=c.id AND m.is_available=true AND m.tenant_id=$1
-      WHERE c.is_active=true AND c.tenant_id=$1
+      LEFT JOIN menu_items m ON m.category_id=c.id AND m.is_available=true AND (m.tenant_id=$1 OR m.tenant_id IS NULL)
+      WHERE c.is_active=true AND (c.tenant_id=$1 OR c.tenant_id IS NULL)
       GROUP BY c.id ORDER BY c.sort_order, c.name`, [tid]);
     res.json({ success:true, data:r.rows });
   } catch (err) { res.status(500).json({ success:false, error:'Failed to fetch categories' }); }
@@ -50,7 +50,7 @@ async function getMenuItems(req, res) {
     const { category_id, available_only, low_stock } = req.query;
     const tid = req.tenantId;
     let sql = `SELECT m.*,c.name AS category_name FROM menu_items m
-               JOIN categories c ON c.id=m.category_id WHERE m.tenant_id=$1`;
+               JOIN categories c ON c.id=m.category_id WHERE (m.tenant_id=$1 OR m.tenant_id IS NULL)`;
     const p = [tid];
     if (category_id)            { p.push(category_id); sql += ` AND m.category_id=$${p.length}`; }
     if (available_only==='true') sql += ` AND m.is_available=true`;
@@ -64,9 +64,9 @@ async function getMenuItems(req, res) {
 async function getMenuPublic(req, res) {
   try {
     const tid = req.tenantId;
-    const cats  = await query(`SELECT id,name,description,sort_order FROM categories WHERE is_active=true AND tenant_id=$1 ORDER BY sort_order,name`, [tid]);
+    const cats  = await query(`SELECT id,name,description,sort_order FROM categories WHERE is_active=true AND (tenant_id=$1 OR tenant_id IS NULL) ORDER BY sort_order,name`, [tid]);
     const items = await query(`SELECT id,category_id,name,description,price,gst_percentage,stock_quantity,is_available
-      FROM menu_items WHERE is_available=true AND stock_quantity>0 AND tenant_id=$1 ORDER BY name`, [tid]);
+      FROM menu_items WHERE is_available=true AND stock_quantity>0 AND (tenant_id=$1 OR tenant_id IS NULL) ORDER BY name`, [tid]);
     const grouped = cats.rows.map(c => ({
       ...c, items: items.rows.filter(i => i.category_id===c.id)
     })).filter(c => c.items.length);

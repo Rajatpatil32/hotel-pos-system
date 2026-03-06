@@ -142,14 +142,15 @@ export const api = {
   updateTable:     (id,b) => req('PATCH', `/tables/${id}`, b),
   deleteTable:     (id)   => req('DELETE',`/tables/${id}`),
   tableStatus:     (id,b) => req('PATCH', `/tables/${id}/status`, b),
-  tableSessions:   ()     => req('GET',   '/tables/sessions'),
-  closeSession:    (id)   => req('DELETE',`/tables/sessions/${id}`),
 
   // Orders
-  createOrder:  (b)    => req('POST', '/orders', b),
-  orders:       (p={}) => req('GET',  `/orders${qs(p)}`),
-  order:        (id)   => req('GET',  `/orders/${id}`),
-  orderStatus:  (id,b) => req('PATCH',`/orders/${id}/status`, b),
+  createOrder:       (b)    => req('POST', '/orders', b),
+  orders:            (p={}) => req('GET',  `/orders${qs(p)}`),
+  order:             (id)   => req('GET',  `/orders/${id}`),
+  orderStatus:       (id,b) => req('PATCH',`/orders/${id}/status`, b),
+  updateOrderItems:  (id,b) => req('PATCH',`/orders/${id}/items`, b),
+  addItemsToOrder:   (id,b) => req('POST', `/orders/${id}/add-items`, b),
+  activeTableOrder:  (tableId) => req('GET', `/tables/${tableId}/active-order`),
 
   // Billing
   payment:      (id,b) => req('POST', `/billing/orders/${id}/payment`, b),

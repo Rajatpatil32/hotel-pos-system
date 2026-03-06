@@ -6,7 +6,7 @@ async function getComments(req, res) {
   try {
     const r = await query(
       `SELECT id,user_id,user_name,body,created_at FROM comments
-       WHERE entity_type=$1 AND entity_id=$2 AND tenant_id=$3 ORDER BY created_at ASC`,
+       WHERE entity_type=$1 AND entity_id=$2 AND (tenant_id=$3 OR tenant_id IS NULL) ORDER BY created_at ASC`,
       [entity_type, entity_id, req.tenantId]
     );
     res.json({ success:true, data:r.rows });
@@ -20,7 +20,7 @@ async function addComment(req, res) {
     const r = await query(
       `INSERT INTO comments (entity_type,entity_id,user_id,user_name,body,tenant_id)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [entity_type,entity_id,req.user.id,req.user.name,body.trim(),req.tenantId]
+      [entity_type, entity_id, req.user.id, req.user.name, body.trim(), req.tenantId]
     );
     res.status(201).json({ success:true, data:r.rows[0] });
   } catch(e) { res.status(500).json({ success:false, error:'Failed to add comment' }); }
@@ -28,7 +28,7 @@ async function addComment(req, res) {
 
 async function deleteComment(req, res) {
   try {
-    const r = await query('SELECT * FROM comments WHERE id=$1 AND tenant_id=$2', [req.params.id,req.tenantId]);
+    const r = await query('SELECT * FROM comments WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id,req.tenantId]);
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Not found' });
     const c = r.rows[0];
     if (c.user_id!==req.user.id && !['admin','manager'].includes(req.user.role))

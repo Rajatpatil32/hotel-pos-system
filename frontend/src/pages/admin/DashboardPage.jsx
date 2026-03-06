@@ -164,16 +164,25 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                     <div style={{fontSize:12,color:'var(--cream4)',padding:'8px 0'}}>No pending dues</div>
                   ) : roomDues.map(r => (
                     <div key={r.id || r.room_number}
-                      style={{ display:'flex', justifyContent:'space-between', alignItems:'center',
-                        padding:'8px 0', fontSize:12, borderBottom:'var(--border2)' }}>
-                      <div>
-                        <span style={{ fontWeight:700 }}>Room {r.room_number}</span>
-                        {r.guest_name && <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.guest_name}</div>}
+                      style={{ padding:'8px 0', fontSize:12, borderBottom:'var(--border2)' }}>
+                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+                        <div>
+                          <span style={{ fontWeight:700 }}>Room {r.room_number}</span>
+                          {r.guest_name && <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.guest_name}</div>}
+                          {r.nights_stayed > 0 && (
+                            <div style={{ fontSize:10, color:'var(--cream4)' }}>
+                              {r.nights_stayed} night{r.nights_stayed!==1?'s':''}
+                              {parseFloat(r.advance_payment||0)>0 && <span style={{ color:'var(--green)', marginLeft:4 }}>· Adv. {INR(r.advance_payment)}</span>}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ textAlign:'right', flexShrink:0, marginLeft:8 }}>
+                          <div style={{ color: parseFloat(r.total_due)>0 ? 'var(--red)' : 'var(--green)', fontWeight:700 }}>
+                            {INR(r.total_due)}
+                          </div>
+                          <div style={{ fontSize:10, color:'var(--cream4)' }}>balance due</div>
+                        </div>
                       </div>
-                      <span style={{ color: parseFloat(r.total_due) > 0 ? 'var(--red)' : 'var(--cream4)',
-                        fontWeight:700, flexShrink:0, marginLeft:8 }}>
-                        {INR(r.total_due)}
-                      </span>
                     </div>
                   ))}
                 </div>

@@ -38,6 +38,7 @@ export default function OrdersPage({ createMode = false }) {
   const [mainTab,    setMainTab]  = useState('orders'); // 'orders' | 'tables'
   const [staffList,  setStaffList] = useState([]);
   const [assignOrder, setAssignOrder] = useState(null); // order to assign staff to
+  const [editOrder,   setEditOrder]   = useState(null); // order being edited
 
   const load = useCallback(async () => {
     try {
@@ -129,32 +130,6 @@ export default function OrdersPage({ createMode = false }) {
           onClick={() => setCreate(true)}>+ New Order</button>
       </div>
 
-      {/* Status Summary Bar */}
-      {!loading && shown.length > 0 && (
-        <div style={{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap' }}>
-          {[
-            { s:'new',       label:'New',        color:'var(--amber)' },
-            { s:'preparing', label:'Prep',        color:'var(--blue)' },
-            { s:'ready',     label:'Ready',       color:'var(--green)' },
-            { s:'delivered', label:'Delivered',   color:'#7fffd4' },
-          ].map(({ s, label, color }) => {
-            const n = shown.filter(o => o.status === s).length;
-            if (!n) return null;
-            return (
-              <div key={s} onClick={() => setFilter(f => ({...f, status: filter.status===s ? '' : s}))}
-                style={{
-                  padding:'4px 12px', borderRadius:99, fontSize:11, fontWeight:700,
-                  background:`${color}18`, border:`1px solid ${color}44`,
-                  color, cursor:'pointer', display:'flex', alignItems:'center', gap:5,
-                  outline: filter.status===s ? `2px solid ${color}` : 'none',
-                }}>
-                <span style={{ fontWeight:900 }}>{n}</span> {label}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {/* ── Status Summary Pill Bar ── */}
       {!loading && shown.length > 0 && (
         <div style={{ display:'flex', gap:6, marginBottom:12, flexWrap:'wrap' }}>
@@ -194,7 +169,7 @@ export default function OrdersPage({ createMode = false }) {
               {active.map(o => <OrderCard key={o.id} order={o} currentUser={user}
                 staffList={staffList}
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)}
-                onAssign={() => setAssignOrder(o)} />)}
+                onAssign={() => setAssignOrder(o)} onEdit={() => setEditOrder(o)} />)}
             </div>
           </>}
           {history.length > 0 && <>
@@ -203,7 +178,7 @@ export default function OrdersPage({ createMode = false }) {
               {history.map(o => <OrderCard key={o.id} order={o} currentUser={user}
                 staffList={staffList}
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)}
-                onAssign={() => setAssignOrder(o)} />)}
+                onAssign={() => setAssignOrder(o)} onEdit={() => setEditOrder(o)} />)}
             </div>
           </>}
           {shown.length === 0 && <EmptyState icon={search ? '🔍' : '📋'}
@@ -218,6 +193,9 @@ export default function OrdersPage({ createMode = false }) {
           onClose={() => setAssignOrder(null)}
           onAssign={(staffId) => handleAssignOrderStaff(assignOrder.id, staffId)} />
       )}
+      {editOrder && <EditOrderModal order={editOrder}
+        onClose={() => setEditOrder(null)}
+        onSaved={handleEditOrder} />}
       {showCreate && <CreateOrderModal onClose={() => setCreate(false)}
         features={user?.features || {}}
         onCreated={() => { setCreate(false); load(); toast('Order created!','success'); }} />}
@@ -231,6 +209,14 @@ export default function OrdersPage({ createMode = false }) {
   async function handleStatusChange(id, status) {
     try { await api.orderStatus(id, {status}); toast(`Order → ${status}`,'info'); load(); }
     catch (e) { toast(e.message,'error'); }
+  }
+  async function handleEditOrder(orderId, items, notes) {
+    try {
+      await api.updateOrderItems(orderId, { items, notes });
+      toast('Order updated!', 'success');
+      setEditOrder(null);
+      load();
+    } catch(e) { toast(e.message, 'error'); }
   }
   async function handleInvoice(id) {
     try { const r = await api.invoice(id); setInvoice(r.data); }
@@ -252,7 +238,7 @@ export default function OrdersPage({ createMode = false }) {
 /* ─────────────────────────────────────────
    ORDER CARD
 ───────────────────────────────────────── */
-function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, currentUser, staffList }) {
+function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, onEdit, currentUser, staffList }) {
   const { lang, t } = useLang();
   const [open,         setOpen]        = useState(true);
   const [showComments, setShowComments] = useState(false);
@@ -371,6 +357,10 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, currentUser
 
           {/* Actions */}
           <div style={{ display:'flex', gap:6 }}>
+            {!['completed','cancelled'].includes(o.status) && o.payment_status !== 'paid' && (
+              <button className="btn btn-ghost btn-sm" onClick={onEdit}
+                style={{ flexShrink:0, justifyContent:'center', color:'var(--amber)' }}>✎ Edit</button>
+            )}
             <button className="btn btn-ghost btn-sm" onClick={onInvoice}
               style={{ flex:1, justifyContent:'center' }}>🧾 Invoice</button>
             <button className="btn btn-ghost btn-sm" onClick={() => setShowComments(v => !v)}
@@ -401,6 +391,8 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const { t, lang } = useLang();
   const [staleWarn, setStaleWarn] = useState(null); // {orders:[...]} — show warning modal
   const [completingStale, setCompletingStale] = useState(false);
+  const [activeTableOrder, setActiveTableOrder] = useState(null);  // existing order on selected table
+  const [mergeTargetOrder, setMergeTargetOrder] = useState(null);  // order to merge items into
   const [menuGroups, setMenuGroups] = useState([]);
   const [rooms,      setRooms]      = useState([]);
   const [tables,     setTables]     = useState([]);
@@ -478,13 +470,21 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   async function doPlace() {
     setSaving(true);
     try {
-      await api.createOrder({
-        order_type: form.order_type,
-        table_id:  form.order_type==='dine-in'      ? form.table_id : undefined,
-        room_id:   form.order_type==='room-service'  ? form.room_id  : undefined,
-        notes:     form.notes,
-        items:     cart.map(i => ({menu_item_id:i.id, quantity:i.qty})),
-      });
+      if (mergeTargetOrder) {
+        // Add items to existing order on same table
+        await api.addItemsToOrder(mergeTargetOrder.id, {
+          items: cart.map(i => ({menu_item_id:i.id, quantity:i.qty})),
+          notes: form.notes || undefined,
+        });
+      } else {
+        await api.createOrder({
+          order_type: form.order_type,
+          table_id:  form.order_type==='dine-in'      ? form.table_id : undefined,
+          room_id:   form.order_type==='room-service'  ? form.room_id  : undefined,
+          notes:     form.notes,
+          items:     cart.map(i => ({menu_item_id:i.id, quantity:i.qty})),
+        });
+      }
       onCreated();
     } catch(e) { toast(e.message,'error'); }
     finally    { setSaving(false); }
@@ -770,12 +770,46 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           {/* Table selector */}
           {form.order_type==='dine-in' && (
             <select className="field-sel" style={{ flexShrink:0 }}
-              value={form.table_id} onChange={e => setForm(f => ({...f, table_id:e.target.value}))}>
+              value={form.table_id}
+              onChange={async e => {
+                const tid2 = e.target.value;
+                setForm(f => ({...f, table_id:tid2}));
+                setActiveTableOrder(null);
+                if (tid2) {
+                  try { const r = await api.activeTableOrder(tid2); if (r.data) setActiveTableOrder(r.data); } catch {}
+                }
+              }}>
               <option value="">Select table…</option>
               {tables.length===0
                 ? <option disabled>No available tables</option>
                 : tables.map(t => <option key={t.id} value={t.id}>Table {t.table_number} (cap. {t.capacity}{t.location?` — ${t.location}`:''})</option>)}
             </select>
+          )}
+          {/* Same-table active order banner */}
+          {activeTableOrder && form.order_type==='dine-in' && (
+            <div style={{ background:'rgba(201,147,58,.12)', border:'1px solid rgba(201,147,58,.3)',
+              borderRadius:10, padding:'10px 12px', fontSize:12, flexShrink:0 }}>
+              <div style={{ fontWeight:800, color:'var(--amber)', marginBottom:4 }}>
+                ⚠️ Active order #{activeTableOrder.order_number} on this table
+              </div>
+              <div style={{ color:'var(--cream3)', fontSize:11, marginBottom:8 }}>
+                {(activeTableOrder.items||[]).map(i=>`${i.item_name}×${i.quantity}`).join(', ')} — {INR(activeTableOrder.total_amount)}
+              </div>
+              <div style={{ display:'flex', gap:6 }}>
+                <button onClick={() => { setMergeTargetOrder(activeTableOrder); setActiveTableOrder(null); }}
+                  style={{ flex:1, padding:'6px', borderRadius:8, background:'var(--gold-glow)',
+                    border:'1px solid var(--gold-rim)', color:'var(--gold-lt)', fontSize:11,
+                    fontWeight:700, cursor:'pointer', fontFamily:'inherit' }}>
+                  ➕ Add to existing bill
+                </button>
+                <button onClick={() => setActiveTableOrder(null)}
+                  style={{ flex:1, padding:'6px', borderRadius:8, background:'var(--card3)',
+                    border:'var(--border2)', color:'var(--cream4)', fontSize:11,
+                    fontWeight:700, cursor:'pointer', fontFamily:'inherit' }}>
+                  🆕 New customer bill
+                </button>
+              </div>
+            </div>
           )}
 
           {/* Room selector */}
@@ -884,7 +918,9 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   {form.order_type.replace('-',' ')}
                 </div>
                 <div style={{ fontSize:11, color:'var(--gold-lt)' }}>
-                  {form.order_type==='dine-in'
+                  {mergeTargetOrder
+                    ? `Adding to Order #${mergeTargetOrder.order_number}`
+                    : form.order_type==='dine-in'
                     ? (tables.find(t => t.id===form.table_id) ? `Table ${tables.find(t => t.id===form.table_id).table_number}` : '—')
                     : form.order_type==='room-service'
                       ? (rooms.find(r => r.id===form.room_id) ? `Room ${rooms.find(r => r.id===form.room_id).room_number} — ${rooms.find(r => r.id===form.room_id).guest_name}` : '—')
@@ -1386,6 +1422,217 @@ function QRCodeModal({ table, onClose }) {
    Admin/manager picks a staff member to
    assign to a specific order for tracking.
 ───────────────────────────────────────── */
+/* ─────────────────────────────────────────
+   EDIT ORDER MODAL
+   Lets staff change items on any non-paid,
+   non-completed order. Stock is adjusted.
+───────────────────────────────────────── */
+function EditOrderModal({ order, onClose, onSaved }) {
+  const toast = useToast();
+  const { lang } = useLang();
+  const [menuGroups, setMenuGroups] = useState([]);
+  const [cart, setCart] = useState(
+    (order.items || []).map(i => ({
+      id: i.menu_item_id,
+      name: i.item_name,
+      price: parseFloat(i.unit_price),
+      gst_percentage: parseFloat(i.gst_percent || 0),
+      stock_quantity: 999, // will be updated from menu
+      qty: i.quantity,
+    }))
+  );
+  const [notes, setNotes] = useState(order.notes || '');
+  const [catFilter, setCatFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('menu');
+
+  useEffect(() => {
+    api.menuPublic().then(r => {
+      setMenuGroups(r.data || []);
+      // Update cart stock_quantity from live menu
+      const allItems = (r.data || []).flatMap(g => g.items || []);
+      setCart(prev => prev.map(ci => {
+        const mi = allItems.find(m => m.id === ci.id);
+        if (mi) return { ...ci, stock_quantity: mi.stock_quantity + ci.qty }; // add back qty already in cart
+        return ci;
+      }));
+    }).catch(() => {});
+  }, []);
+
+  function addToCart(item) {
+    setCart(prev => {
+      const ex = prev.find(c => c.id === item.id);
+      if (ex) return prev.map(c => c.id === item.id ? { ...c, qty: c.qty + 1 } : c);
+      return [...prev, { id: item.id, name: item.name, price: parseFloat(item.price),
+        gst_percentage: parseFloat(item.gst_percentage), stock_quantity: item.stock_quantity, qty: 1 }];
+    });
+  }
+  function changeQty(id, delta) {
+    setCart(prev => prev.map(c => c.id !== id ? c : { ...c, qty: c.qty + delta }).filter(c => c.qty > 0));
+  }
+
+  const allItems = menuGroups.flatMap(g => g.items || []);
+  const sq = search.toLowerCase().trim();
+  const filtered = allItems.filter(item =>
+    (!catFilter || item.category_id === catFilter) &&
+    (!sq || item.name.toLowerCase().includes(sq))
+  );
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const tax      = cart.reduce((s, i) => s + i.price * i.qty * i.gst_percentage / 100, 0);
+  const total    = subtotal + tax;
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+
+  const qtyBtn = {
+    width:30, height:30, borderRadius:6, flexShrink:0,
+    background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)',
+    color:'var(--cream)', fontSize:15, fontWeight:700, cursor:'pointer',
+    display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'inherit',
+  };
+
+  async function handleSave() {
+    if (!cart.length) { toast('Add at least one item', 'error'); return; }
+    setSaving(true);
+    await onSaved(order.id, cart.map(i => ({ menu_item_id: i.id, quantity: i.qty })), notes);
+    setSaving(false);
+  }
+
+  return (
+    <Modal title={`Edit Order #${order.order_number}`}
+      subtitle={`${order.order_type} · ${order.table_number ? `Table ${order.table_number}` : order.room_number ? `Room ${order.room_number}` : 'Takeaway'}`}
+      maxWidth={860} onClose={onClose}>
+      
+      {/* Mobile tabs */}
+      <div style={{ display:'flex', gap:4, marginBottom:12,
+        background:'var(--card3)', borderRadius:'var(--r-md)', padding:3 }} className="co-mob-tabs">
+        {[{id:'menu',label:'🍴 Menu'},{id:'cart',label:`🛒 Cart${cartCount?` (${cartCount})`:''}`}].map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{
+            flex:1, padding:'8px 6px', borderRadius:'calc(var(--r-md) - 2px)',
+            border: tab===t.id ? '1px solid var(--gold-rim)' : 'none',
+            background: tab===t.id ? 'var(--gold-glow)' : 'transparent',
+            color: tab===t.id ? 'var(--gold-lt)' : 'var(--cream4)',
+            fontWeight:700, fontSize:12, cursor:'pointer', fontFamily:'inherit',
+          }}>{t.label}</button>
+        ))}
+      </div>
+
+      <div className="co-layout">
+        {/* LEFT: Menu */}
+        <div className="co-menu-col" style={{ display: window.innerWidth <= 768 && tab !== 'menu' ? 'none' : 'flex', flexDirection:'column' }}>
+          <div style={{ position:'relative', marginBottom:8, flexShrink:0 }}>
+            <span style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', fontSize:13, pointerEvents:'none' }}>🔍</span>
+            <input type="search" className="search-bar" style={{ paddingLeft:30, height:36, fontSize:12 }}
+              placeholder="Search items…" value={search} onChange={e => { setSearch(e.target.value); setCatFilter(''); }} />
+          </div>
+          {!search && (
+            <div style={{ display:'flex', gap:5, overflowX:'auto', paddingBottom:6, marginBottom:4, flexShrink:0, scrollbarWidth:'none' }}>
+              <button className={`cat-chip${!catFilter?' active':''}`} onClick={() => setCatFilter('')}>All</button>
+              {menuGroups.map(g => (
+                <button key={g.id} className={`cat-chip${catFilter===g.id?' active':''}`}
+                  onClick={() => setCatFilter(g.id)}>{g.name}</button>
+              ))}
+            </div>
+          )}
+          <div style={{ flex:1, overflowY:'auto' }}>
+            {filtered.map(item => {
+              const inCart = cart.find(c => c.id === item.id);
+              const oos = item.stock_quantity <= 0;
+              return (
+                <div key={item.id} onClick={() => !oos && addToCart(item)}
+                  style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 4px',
+                    borderBottom:'var(--border2)', cursor: oos ? 'not-allowed' : 'pointer',
+                    opacity: oos ? .4 : 1 }}
+                  onMouseEnter={e => { if (!oos) e.currentTarget.style.background='var(--card2)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.background=''; }}>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontSize:12, fontWeight:700 }}>{item.name}</div>
+                    <div style={{ display:'flex', gap:6, marginTop:2 }}>
+                      <span style={{ fontSize:12, color:'var(--gold-lt)', fontWeight:700 }}>{INR(item.price)}</span>
+                      {oos && <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'1px 5px', borderRadius:99 }}>Out of stock</span>}
+                    </div>
+                  </div>
+                  {inCart ? (
+                    <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }} onClick={e => e.stopPropagation()}>
+                      <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
+                      <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{inCart.qty}</span>
+                      <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
+                    </div>
+                  ) : (
+                    <button disabled={oos} onClick={e => { e.stopPropagation(); if (!oos) addToCart(item); }}
+                      style={{ width:28, height:28, borderRadius:'50%', flexShrink:0, display:'flex',
+                        alignItems:'center', justifyContent:'center',
+                        background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
+                        color:'var(--gold-lt)', fontSize:18, cursor: oos?'not-allowed':'pointer', opacity:oos?.3:1 }}>+</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="co-divider" />
+
+        {/* RIGHT: Cart */}
+        <div className="co-cart-col" style={{ display: window.innerWidth <= 768 && tab !== 'cart' ? 'none' : 'flex', flexDirection:'column', gap:10 }}>
+          <div style={{ background:'rgba(201,147,58,.08)', border:'1px solid rgba(201,147,58,.2)',
+            borderRadius:8, padding:'7px 12px', fontSize:11, color:'var(--gold-lt)', flexShrink:0 }}>
+            ✎ Editing order — changes apply immediately to stock
+          </div>
+
+          {/* Cart items */}
+          <div style={{ flex:1, overflowY:'auto', minHeight:80 }}>
+            {cart.length === 0 ? (
+              <div style={{ textAlign:'center', color:'var(--cream4)', fontSize:12, padding:24 }}>Cart is empty</div>
+            ) : cart.map(item => (
+              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--border2)' }}>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ fontWeight:700, fontSize:12 }}>{item.name}</div>
+                  <div style={{ fontSize:11, color:'var(--gold-lt)', marginTop:2 }}>
+                    {INR(item.price)} × {item.qty} = <strong>{INR(item.price * item.qty)}</strong>
+                  </div>
+                </div>
+                <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }}>
+                  <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
+                  <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{item.qty}</span>
+                  <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {cart.length > 0 && (
+            <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:3 }}>
+                <span>Subtotal</span><span>{INR(subtotal)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)' }}>
+                <span>GST</span><span>{INR(tax)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:15, fontWeight:700,
+                borderTop:'var(--border)', paddingTop:7, marginTop:6 }}>
+                <span>Total</span><span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+              </div>
+            </div>
+          )}
+
+          <input className="field-inp" placeholder="Notes (optional)" value={notes}
+            onChange={e => setNotes(e.target.value)} maxLength={200} style={{ flexShrink:0 }} />
+
+          <div style={{ display:'flex', gap:8, flexShrink:0 }}>
+            <button className="btn btn-ghost" onClick={onClose} style={{ flex:1, justifyContent:'center' }}>Cancel</button>
+            <button className={`btn btn-primary${saving?' btn-loading':''}`}
+              onClick={handleSave} disabled={saving || !cart.length}
+              style={{ flex:2, justifyContent:'center', padding:13, fontSize:14 }}>
+              {saving ? '' : `✓ Save Changes — ${INR(total)}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function AssignOrderStaffModal({ order, staffList, onClose, onAssign }) {
   const [selected, setSelected] = useState(order.assigned_staff_id || '');
   const [saving,   setSaving]   = useState(false);

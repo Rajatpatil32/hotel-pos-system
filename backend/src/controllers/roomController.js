@@ -106,12 +106,21 @@ async function deleteRoom(req, res) {
 // ── Check In ───────────────────────────────────────────────
 async function checkIn(req, res) {
   try {
-    const { guest_name, guest_phone, check_in_date, check_out_date } = req.body;
+    const {
+      guest_name, guest_phone, check_in_date, check_out_date,
+      advance_payment=0, advance_payment_mode=null, advance_payment_ref=null
+    } = req.body;
     const r = await query(
-      `UPDATE rooms SET status='occupied', guest_name=$1, guest_phone=$2,
-         check_in_date=$3, check_out_date=$4, updated_at=NOW()
-       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
-      [guest_name, guest_phone||null, check_in_date, check_out_date, req.params.id, req.tenantId]
+      `UPDATE rooms SET
+         status='occupied', guest_name=$1, guest_phone=$2,
+         check_in_date=$3, check_out_date=$4,
+         advance_payment=$5, advance_payment_mode=$6, advance_payment_ref=$7,
+         advance_paid_at=CASE WHEN $5 > 0 THEN NOW() ELSE NULL END,
+         updated_at=NOW()
+       WHERE id=$8 AND (tenant_id=$9 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
+      [guest_name, guest_phone||null, check_in_date, check_out_date,
+       parseFloat(advance_payment)||0, advance_payment_mode||null, advance_payment_ref||null,
+       req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(409).json({ success:false, error:'Room not available for check-in (may be occupied or in maintenance)' });
     res.json({ success:true, data:r.rows[0] });
@@ -131,7 +140,9 @@ async function checkOut(req, res) {
 
     const r = await query(
       `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
-         check_in_date=NULL, check_out_date=NULL, updated_at=NOW()
+         check_in_date=NULL, check_out_date=NULL,
+         advance_payment=0, advance_payment_mode=NULL, advance_payment_ref=NULL, advance_paid_at=NULL,
+         updated_at=NOW()
        WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING *`,
       [req.params.id, req.tenantId]
     );
@@ -170,16 +181,30 @@ async function updateRoomStatus(req, res) {
 async function getAllRoomDues(req, res) {
   try {
     const r = await query(
-      `SELECT rm.id, rm.room_number, rm.guest_name,
-              COALESCE(SUM(o.total_amount),0)::float AS total_due,
-              COUNT(o.id)::int AS order_count
+      `SELECT
+         rm.id, rm.room_number, rm.guest_name, rm.guest_phone,
+         rm.check_in_date, rm.check_out_date,
+         rm.rate_per_night,
+         COALESCE(rm.advance_payment, 0) AS advance_payment,
+         rm.advance_payment_mode,
+         GREATEST((CURRENT_DATE - rm.check_in_date)::int, 1) AS nights_stayed,
+         (rm.rate_per_night * GREATEST((CURRENT_DATE - rm.check_in_date)::int, 1)) AS room_rent,
+         GREATEST(
+           (rm.rate_per_night * GREATEST((CURRENT_DATE - rm.check_in_date)::int, 1))
+           - COALESCE(rm.advance_payment, 0),
+           0
+         ) AS balance_due
        FROM rooms rm
-       LEFT JOIN orders o ON o.room_id=rm.id AND o.payment_status='pending' AND o.tenant_id=$1
-       WHERE rm.status='occupied' AND rm.tenant_id=$1
-       GROUP BY rm.id ORDER BY rm.room_number`,
+       WHERE rm.status='occupied' AND (rm.tenant_id=$1 OR rm.tenant_id IS NULL)
+       ORDER BY rm.room_number`,
       [req.tenantId]
     );
-    res.json({ success:true, data:r.rows });
+    // Rename balance_due to total_due for backward compat with dashboard
+    const rows = r.rows.map(row => ({
+      ...row,
+      total_due: parseFloat(row.balance_due),
+    }));
+    res.json({ success:true, data:rows });
   } catch(e) {
     logger.error('getAllRoomDues:', e);
     res.status(500).json({ success:false, error:'Failed to fetch room dues' });
@@ -192,18 +217,16 @@ async function getRoomByQR(req, res) {
   try {
     const { qrToken } = req.params;
     const r = await query(
-      `SELECT rm.id, rm.room_number, rm.room_type, rm.floor, rm.status, rm.guest_name,
-              t.name AS hotel_name, t.id AS tenant_id, t.slug
+      `SELECT rm.id, rm.room_number, rm.room_type, rm.floor, rm.status, rm.guest_name, rm.tenant_id
        FROM rooms rm
-       JOIN tenants t ON t.id = rm.tenant_id
-       WHERE rm.qr_token = $1 AND t.is_active = true`,
+       WHERE rm.qr_token = $1`,
       [qrToken]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code or room not found' });
     const room = r.rows[0];
     if (room.status !== 'occupied')
       return res.status(422).json({ success:false, error:'This room is not currently occupied' });
-    res.json({ success:true, data:room });
+    res.json({ success:true, data:{ ...room, hotel_name: process.env.HOTEL_NAME || 'Hotel' } });
   } catch(e) {
     logger.error('getRoomByQR:', e);
     res.status(500).json({ success:false, error:'Failed to load room information' });
@@ -222,8 +245,7 @@ async function createPublicRoomRequest(req, res) {
     const r = await query(
       `SELECT rm.id, rm.room_number, rm.status, rm.tenant_id
        FROM rooms rm
-       JOIN tenants t ON t.id = rm.tenant_id
-       WHERE rm.qr_token = $1 AND t.is_active = true`,
+       WHERE rm.qr_token = $1`,
       [qrToken]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
@@ -299,7 +321,7 @@ async function updateGuestInfo(req, res) {
 
     const r = await query(
       `UPDATE rooms SET ${sets.join(',')}
-       WHERE id=$${p.length-1} AND tenant_id=$${p.length}
+       WHERE id=$${p.length-1} AND (tenant_id=$${p.length} OR tenant_id IS NULL)
        RETURNING *`,
       p
     );

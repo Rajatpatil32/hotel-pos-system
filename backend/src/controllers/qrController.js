@@ -101,7 +101,7 @@ async function getPublicOrderStatus(req, res) {
 async function placePublicOrder(req, res) {
   try {
     const { slug } = req.params;
-    const { items, notes='', order_type='takeaway', table_number, room_number, customer_name } = req.body;
+    const { items, notes='', order_type='takeaway', table_number, room_number, customer_name, customer_phone, qr_token } = req.body;
 
     if (!items?.length)
       return res.status(422).json({ success:false, error:'At least one item required' });
@@ -123,17 +123,40 @@ async function placePublicOrder(req, res) {
 
     let tableId = null, roomId = null;
 
-    if (order_type === 'dine-in' && table_number) {
+    // Try qr_token first (direct UUID lookup, most reliable)
+    if (order_type === 'dine-in' && qr_token) {
+      const t = await query('SELECT id FROM restaurant_tables WHERE qr_token=$1', [qr_token]);
+      if (t.rows.length) tableId = t.rows[0].id;
+    }
+    // Fallback to table_number string lookup
+    if (order_type === 'dine-in' && !tableId && table_number) {
       const t = tid
-        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id=$2', [table_number, tid])
+        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [table_number, tid])
         : await query('SELECT id FROM restaurant_tables WHERE table_number=$1', [table_number]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
     if (order_type === 'room-service' && room_number) {
       const r = tid
-        ? await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id=$2 AND status='occupied'", [room_number, tid])
+        ? await query("SELECT id FROM rooms WHERE room_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status='occupied'", [room_number, tid])
         : await query("SELECT id FROM rooms WHERE room_number=$1 AND status='occupied'", [room_number]);
       if (r.rows.length) roomId = r.rows[0].id;
+    }
+
+    // ── Same-table order merging ──────────────────────────────────────────
+    // If this table already has an active unpaid order, add items to that order
+    // instead of creating a new one. New order only created after payment.
+    let existingTableOrder = null;
+    if (order_type === 'dine-in' && tableId) {
+      const activeR = await query(
+        `SELECT id, order_number FROM orders
+         WHERE table_id=$1
+           AND status NOT IN ('completed','cancelled')
+           AND payment_status='pending'
+           AND (tenant_id=$2 OR tenant_id IS NULL)
+         ORDER BY created_at DESC LIMIT 1`,
+        [tableId, tid]
+      );
+      if (activeR.rows.length) existingTableOrder = activeR.rows[0];
     }
 
     let createdOrder;
@@ -142,7 +165,7 @@ async function placePublicOrder(req, res) {
       for (const item of items) {
         const r = await client.query(
           tid
-            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id=$2 FOR UPDATE'
+            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE'
             : 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
           tid ? [item.menu_item_id, tid] : [item.menu_item_id]
         );
@@ -158,52 +181,107 @@ async function placePublicOrder(req, res) {
         });
       }
 
-      const totals = calculateTotals(resolvedItems);
-      const orderNumber = await generateOrderNumber(tid);
-
-      const allNotes = [
-        customer_name ? `Customer: ${customer_name}` : '',
-        notes,
-      ].filter(Boolean).join(' | ');
-
-      // If table/room UUID not resolved, fall back to takeaway to avoid constraint violation
-      // Location info is already in notes (e.g. "Table: T2" or "Room: 101")
-      const safeOrderType = (order_type === 'dine-in' && !tableId)   ? 'takeaway'
-                          : (order_type === 'room-service' && !roomId) ? 'takeaway'
-                          : order_type;
-
-      const orderR = await client.query(
-        `INSERT INTO orders (order_number, order_type, table_id, room_id, status, payment_status,
-           subtotal, tax_amount, total_amount, notes, tenant_id)
-         VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9) RETURNING *`,
-        [orderNumber, safeOrderType, tableId, roomId, totals.subtotal, totals.tax_amount, totals.total_amount, allNotes, tid]
-      );
-      const order = orderR.rows[0];
-
+      // Deduct stock for all items
       for (const item of resolvedItems) {
-        const lineTotal = item.unit_price * item.quantity;
-        const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
-        await client.query(
-          `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [order.id, item.menu_item_id, item.quantity, item.unit_price, item.gst_percentage, lineTotal, lineTax, item.item_name]
-        );
-        // Deduct stock immediately
         await client.query(
           tid
-            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id=$3'
+            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)'
             : 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2',
           tid ? [item.quantity, item.menu_item_id, tid] : [item.quantity, item.menu_item_id]
         );
       }
 
-      if (order_type === 'dine-in' && tableId) {
-        await client.query('UPDATE restaurant_tables SET status=\'occupied\' WHERE id=$1', [tableId]);
+      const allNotes = [
+        customer_name  ? `Customer: ${customer_name}`  : '',
+        customer_phone ? `Phone: ${customer_phone}`    : '',
+        notes,
+      ].filter(Boolean).join(' | ');
+
+      if (existingTableOrder) {
+        // ── MERGE: add items to existing order ──────────────────
+        const orderId = existingTableOrder.id;
+        const existingItems = await client.query('SELECT * FROM order_items WHERE order_id=$1', [orderId]);
+        const existingMap = {};
+        existingItems.rows.forEach(i => { existingMap[i.menu_item_id] = i; });
+
+        for (const item of resolvedItems) {
+          const lineTotal = item.unit_price * item.quantity;
+          const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
+          if (existingMap[item.menu_item_id]) {
+            const ex     = existingMap[item.menu_item_id];
+            const newQty = ex.quantity + item.quantity;
+            const newTot = item.unit_price * newQty;
+            const newTax = parseFloat(((newTot * item.gst_percentage) / 100).toFixed(2));
+            await client.query(
+              'UPDATE order_items SET quantity=$1,subtotal=$2,tax_amount=$3 WHERE id=$4',
+              [newQty, newTot, newTax, ex.id]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+              [orderId, item.menu_item_id, item.quantity, item.unit_price,
+               item.gst_percentage, lineTotal, lineTax, item.item_name]
+            );
+          }
+        }
+
+        // Recalculate totals from all items
+        const allItems2 = await client.query(
+          'SELECT unit_price,quantity,gst_percent AS gst_percentage FROM order_items WHERE order_id=$1', [orderId]
+        );
+        const totals = calculateTotals(allItems2.rows);
+        await client.query(
+          'UPDATE orders SET subtotal=$2,tax_amount=$3,total_amount=$4,updated_at=NOW() WHERE id=$1',
+          [orderId, totals.subtotal, totals.tax_amount, totals.total_amount]
+        );
+
+        const mergedOrder = await client.query('SELECT * FROM orders WHERE id=$1', [orderId]);
+        createdOrder = { ...mergedOrder.rows[0], merged: true };
+
+      } else {
+        // ── CREATE NEW ORDER ────────────────────────────────────
+        const totals = calculateTotals(resolvedItems);
+        const orderNumber = await generateOrderNumber(tid);
+
+        const safeOrderType = (order_type === 'dine-in' && !tableId)    ? 'takeaway'
+                            : (order_type === 'room-service' && !roomId) ? 'takeaway'
+                            : order_type;
+
+        const orderR = await client.query(
+          `INSERT INTO orders (order_number, order_type, table_id, room_id, status, payment_status,
+             subtotal, tax_amount, total_amount, notes, tenant_id)
+           VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9) RETURNING *`,
+          [orderNumber, safeOrderType, tableId, roomId,
+           totals.subtotal, totals.tax_amount, totals.total_amount, allNotes, tid]
+        );
+        const order = orderR.rows[0];
+
+        for (const item of resolvedItems) {
+          const lineTotal = item.unit_price * item.quantity;
+          const lineTax   = parseFloat(((lineTotal * item.gst_percentage) / 100).toFixed(2));
+          await client.query(
+            `INSERT INTO order_items (order_id,menu_item_id,quantity,unit_price,gst_percent,subtotal,tax_amount,item_name)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            [order.id, item.menu_item_id, item.quantity, item.unit_price,
+             item.gst_percentage, lineTotal, lineTax, item.item_name]
+          );
+        }
+
+        if (order_type === 'dine-in' && tableId) {
+          await client.query('UPDATE restaurant_tables SET status=\'occupied\' WHERE id=$1', [tableId]);
+        }
+        createdOrder = order;
       }
-      createdOrder = order;
     });
 
-    res.status(201).json({ success:true, data:{ id:createdOrder.id, order_number:createdOrder.order_number, status:createdOrder.status, total_amount:createdOrder.total_amount } });
+    res.status(201).json({ success:true, data:{
+      id: createdOrder.id,
+      order_number: createdOrder.order_number,
+      status: createdOrder.status,
+      total_amount: createdOrder.total_amount,
+      merged: !!createdOrder.merged,
+    }});
   } catch(err) {
     logger.error('placePublicOrder:', err);
     res.status(err.status||500).json({ success:false, error:err.message||'Failed to place order' });
@@ -221,7 +299,7 @@ async function getStaleOrders(req, res) {
        FROM orders o
        LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
        LEFT JOIN rooms rm ON rm.id=o.room_id
-       WHERE o.tenant_id=$1
+       WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)
          AND o.status NOT IN ('completed','cancelled')
          AND o.created_at::date < CURRENT_DATE
        ORDER BY o.created_at ASC`,
@@ -243,7 +321,7 @@ async function bulkCompleteStaleOrders(req, res) {
 
     await query(
       `UPDATE orders SET status='completed', payment_status=CASE WHEN payment_status='pending' THEN 'pending' ELSE payment_status END
-       WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND status NOT IN ('completed','cancelled')`,
+       WHERE id = ANY($1::uuid[]) AND (tenant_id=$2 OR tenant_id IS NULL) AND status NOT IN ('completed','cancelled')`,
       [order_ids, tid]
     );
 
@@ -318,8 +396,120 @@ async function addPublicComment(req, res) {
   }
 }
 
+
+// ── Cancel Public Order (no auth — only when 'new' or 'preparing') ──
+async function cancelPublicOrder(req, res) {
+  try {
+    const { id } = req.params;
+    const r = await query(
+      `SELECT id, status, payment_status, table_id, order_type,
+              (SELECT json_agg(json_build_object('menu_item_id',menu_item_id,'quantity',quantity))
+               FROM order_items WHERE order_id=orders.id) AS items
+       FROM orders WHERE id=$1`,
+      [id]
+    );
+    if (!r.rows.length)
+      return res.status(404).json({ success:false, error:'Order not found' });
+    const order = r.rows[0];
+    if (['completed','cancelled'].includes(order.status))
+      return res.status(409).json({ success:false, error:`Order is already ${order.status}` });
+    if (order.payment_status === 'paid')
+      return res.status(409).json({ success:false, error:'Paid order cannot be cancelled' });
+    if (!['new','preparing'].includes(order.status))
+      return res.status(422).json({ success:false, error:'Order cannot be cancelled at this stage' });
+
+    await withTransaction(async (client) => {
+      // Restore stock
+      const items = await client.query('SELECT menu_item_id, quantity FROM order_items WHERE order_id=$1', [id]);
+      for (const item of items.rows) {
+        await client.query(
+          'UPDATE menu_items SET stock_quantity = stock_quantity + $1 WHERE id=$2',
+          [item.quantity, item.menu_item_id]
+        );
+      }
+      await client.query("UPDATE orders SET status='cancelled' WHERE id=$1", [id]);
+      // If no more active orders on table, mark table available
+      if (order.order_type === 'dine-in' && order.table_id) {
+        const active = await client.query(
+          `SELECT id FROM orders WHERE table_id=$1 AND status NOT IN ('completed','cancelled') AND id!=$2 LIMIT 1`,
+          [order.table_id, id]
+        );
+        if (!active.rows.length) {
+          await client.query("UPDATE restaurant_tables SET status='available' WHERE id=$1", [order.table_id]);
+        }
+      }
+    });
+
+    res.json({ success:true, message:'Order cancelled and stock restored' });
+  } catch(err) {
+    logger.error('cancelPublicOrder:', err);
+    res.status(err.status||500).json({ success:false, error:err.message||'Failed to cancel order' });
+  }
+}
+
+// ── Get QR Session (no auth) ──────────────────────────────────
+// Called on page load to restore customer + active order across browsers/devices
+// Returns: { order, customer: { name, phone } } or { order: null, customer: null }
+async function getQRSession(req, res) {
+  try {
+    const { token } = req.params;
+
+    // Resolve table by qr_token
+    const tableR = await query(
+      'SELECT id, table_number FROM restaurant_tables WHERE qr_token=$1',
+      [token]
+    );
+    if (!tableR.rows.length)
+      return res.status(404).json({ success:false, error:'Invalid QR code' });
+    const table = tableR.rows[0];
+
+    // Find active unpaid order on this table
+    const orderR = await query(
+      `SELECT o.id, o.order_number, o.status, o.payment_status,
+              o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
+       FROM orders o
+       WHERE o.table_id=$1
+         AND o.status NOT IN ('completed','cancelled')
+         AND o.payment_status='pending'
+       ORDER BY o.created_at DESC LIMIT 1`,
+      [table.id]
+    );
+
+    if (!orderR.rows.length)
+      return res.json({ success:true, data:{ order:null, customer:null, table_number:table.table_number } });
+
+    const order = orderR.rows[0];
+
+    // Fetch order items
+    const itemsR = await query(
+      'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
+      [order.id]
+    );
+    order.items = itemsR.rows;
+
+    // Parse customer name + phone from notes field
+    // Format: "Customer: Rahul | Phone: 9876543210 | their note"
+    let customer = null;
+    if (order.notes) {
+      const nameMatch  = order.notes.match(/Customer:\s*([^|]+)/);
+      const phoneMatch = order.notes.match(/Phone:\s*([^|]+)/);
+      if (nameMatch || phoneMatch) {
+        customer = {
+          name:  nameMatch  ? nameMatch[1].trim()  : '',
+          phone: phoneMatch ? phoneMatch[1].trim() : '',
+        };
+      }
+    }
+
+    res.json({ success:true, data:{ order, customer, table_number:table.table_number } });
+  } catch(err) {
+    logger.error('getQRSession:', err);
+    res.status(500).json({ success:false, error:'Failed to load session' });
+  }
+}
+
 module.exports = {
-  getPublicMenu, getPublicOrderStatus, placePublicOrder,
+  getPublicMenu, getPublicOrderStatus, placePublicOrder, cancelPublicOrder, getQRSession,
   getStaleOrders, bulkCompleteStaleOrders,
   getPublicComments, addPublicComment,
 };
