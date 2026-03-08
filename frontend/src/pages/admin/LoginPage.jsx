@@ -14,8 +14,8 @@ export default function LoginPage() {
   const toast = useToast();
   const { lang, switchLang, setLanguage } = useLang();
 
-  const [email, setEmail] = useState('admin@hotel.com');
-  const [pass, setPass] = useState('Admin@123');
+  const [email, setEmail] = useState();
+  const [pass, setPass] = useState();
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

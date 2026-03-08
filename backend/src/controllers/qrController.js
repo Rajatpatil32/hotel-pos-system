@@ -135,11 +135,21 @@ async function placePublicOrder(req, res) {
         : await query('SELECT id FROM restaurant_tables WHERE table_number=$1', [table_number]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
-    if (order_type === 'room-service' && room_number) {
-      const r = tid
-        ? await query("SELECT id FROM rooms WHERE room_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status='occupied'", [room_number, tid])
-        : await query("SELECT id FROM rooms WHERE room_number=$1 AND status='occupied'", [room_number]);
-      if (r.rows.length) roomId = r.rows[0].id;
+    // Resolve roomId: try qr_token first (room QR scan), then room_number string
+    if (order_type === 'room-service') {
+      if (qr_token) {
+        const r = await query(
+          "SELECT id FROM rooms WHERE qr_token=$1 AND status IN ('occupied','cleaning')",
+          [qr_token]
+        );
+        if (r.rows.length) roomId = r.rows[0].id;
+      }
+      if (!roomId && room_number) {
+        const r = tid
+          ? await query("SELECT id FROM rooms WHERE room_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status IN ('occupied','cleaning')", [room_number, tid])
+          : await query("SELECT id FROM rooms WHERE room_number=$1 AND status IN ('occupied','cleaning')", [room_number]);
+        if (r.rows.length) roomId = r.rows[0].id;
+      }
     }
 
     // ── Same-table order merging ──────────────────────────────────────────
@@ -454,16 +464,60 @@ async function getQRSession(req, res) {
   try {
     const { token } = req.params;
 
-    // Resolve table by qr_token
+    // ── Try table QR first ──────────────────────────────────
     const tableR = await query(
       'SELECT id, table_number FROM restaurant_tables WHERE qr_token=$1',
       [token]
     );
-    if (!tableR.rows.length)
-      return res.status(404).json({ success:false, error:'Invalid QR code' });
-    const table = tableR.rows[0];
 
-    // Find active unpaid order on this table
+    let entityId = null, entityType = null, entityLabel = null;
+
+    if (tableR.rows.length) {
+      entityId    = tableR.rows[0].id;
+      entityType  = 'table';
+      entityLabel = tableR.rows[0].table_number;
+    } else {
+      // ── Try room QR ─────────────────────────────────────────
+      const roomR = await query(
+        'SELECT id, room_number, guest_name, guest_phone FROM rooms WHERE qr_token=$1',
+        [token]
+      );
+      if (!roomR.rows.length)
+        return res.status(404).json({ success:false, error:'Invalid QR code' });
+      entityId    = roomR.rows[0].id;
+      entityType  = 'room';
+      entityLabel = roomR.rows[0].room_number;
+
+      // For rooms: customer is the checked-in guest
+      const room = roomR.rows[0];
+      if (room.guest_name) {
+        // Look for active room-service order
+        const orderR = await query(
+          `SELECT o.id, o.order_number, o.status, o.payment_status,
+                  o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
+           FROM orders o
+           WHERE o.room_id=$1
+             AND o.status NOT IN ('completed','cancelled')
+             AND o.payment_status='pending'
+           ORDER BY o.created_at DESC LIMIT 1`,
+          [entityId]
+        );
+        let order = null;
+        if (orderR.rows.length) {
+          order = orderR.rows[0];
+          const itemsR = await query(
+            'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
+            [order.id]
+          );
+          order.items = itemsR.rows;
+        }
+        const customer = { name: room.guest_name, phone: room.guest_phone || '' };
+        return res.json({ success:true, data:{ order, customer, room_number:entityLabel, entity_type:'room' } });
+      }
+      return res.json({ success:true, data:{ order:null, customer:null, room_number:entityLabel, entity_type:'room' } });
+    }
+
+    // ── Table: find active unpaid order ──────────────────────
     const orderR = await query(
       `SELECT o.id, o.order_number, o.status, o.payment_status,
               o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
@@ -472,23 +526,20 @@ async function getQRSession(req, res) {
          AND o.status NOT IN ('completed','cancelled')
          AND o.payment_status='pending'
        ORDER BY o.created_at DESC LIMIT 1`,
-      [table.id]
+      [entityId]
     );
 
     if (!orderR.rows.length)
-      return res.json({ success:true, data:{ order:null, customer:null, table_number:table.table_number } });
+      return res.json({ success:true, data:{ order:null, customer:null, table_number:entityLabel, entity_type:'table' } });
 
     const order = orderR.rows[0];
-
-    // Fetch order items
     const itemsR = await query(
       'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
       [order.id]
     );
     order.items = itemsR.rows;
 
-    // Parse customer name + phone from notes field
-    // Format: "Customer: Rahul | Phone: 9876543210 | their note"
+    // Parse customer name + phone from notes
     let customer = null;
     if (order.notes) {
       const nameMatch  = order.notes.match(/Customer:\s*([^|]+)/);
@@ -501,7 +552,7 @@ async function getQRSession(req, res) {
       }
     }
 
-    res.json({ success:true, data:{ order, customer, table_number:table.table_number } });
+    res.json({ success:true, data:{ order, customer, table_number:entityLabel, entity_type:'table' } });
   } catch(err) {
     logger.error('getQRSession:', err);
     res.status(500).json({ success:false, error:'Failed to load session' });

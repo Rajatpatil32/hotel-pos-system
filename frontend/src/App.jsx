@@ -432,6 +432,34 @@ function Shell({ user }) {
     if (!navItems.find(n => n.key === page)) setPage(navItems[0]?.key || 'dashboard');
   }, []); // eslint-disable-line
 
+  /* ── Notification bell state ─────────────────────────── */
+  const [notifOpen,    setNotifOpen]    = useState(false);
+  const [notifItems,   setNotifItems]   = useState([]);
+  const [notifCount,   setNotifCount]   = useState(0);
+  const [notifLoading, setNotifLoading] = useState(false);
+
+  const pollNotifications = useCallback(async () => {
+    try {
+      const r = await api.allRoomRequests({ limit: 30 });
+      const items = r.data || [];
+      setNotifItems(items);
+      setNotifCount(items.filter(x => x.status === 'open').length);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    pollNotifications();
+    const id = setInterval(pollNotifications, 15000);
+    return () => clearInterval(id);
+  }, [pollNotifications]);
+
+  async function handleResolveRequest(reqId) {
+    try {
+      await api.updateRoomRequest(reqId, { status: 'resolved' });
+      pollNotifications();
+    } catch {}
+  }
+
   /* Poll new orders for badge + tab flash */
   const pollBadge = useCallback(async () => {
     if (!hasOrders) return;
@@ -475,6 +503,149 @@ function Shell({ user }) {
         <Clock />
 
         <div className="topbar-right">
+          {/* ── Notification Bell ── */}
+          <div style={{ position:'relative' }}>
+            <button
+              onClick={() => { setNotifOpen(o => !o); if (!notifOpen) pollNotifications(); }}
+              title="Room Requests & Activity"
+              style={{
+                position:'relative', background:'var(--card3)', border:'var(--border2)',
+                borderRadius:'var(--r-md)', padding:'6px 10px', cursor:'pointer',
+                color:'var(--cream3)', fontSize:16, display:'flex', alignItems:'center',
+                transition:'background .15s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background='var(--card4)'}
+              onMouseLeave={e => e.currentTarget.style.background='var(--card3)'}
+            >
+              🔔
+              {notifCount > 0 && (
+                <span style={{
+                  position:'absolute', top:-5, right:-5,
+                  background:'#e05555', color:'#fff',
+                  borderRadius:'50%', width:18, height:18,
+                  display:'flex', alignItems:'center', justifyContent:'center',
+                  fontSize:10, fontWeight:900, lineHeight:1,
+                }}>
+                  {notifCount > 9 ? '9+' : notifCount}
+                </span>
+              )}
+            </button>
+
+            {/* Dropdown panel */}
+            {notifOpen && (
+              <>
+                {/* Backdrop */}
+                <div onClick={() => setNotifOpen(false)}
+                  style={{ position:'fixed', inset:0, zIndex:199 }} />
+                <div style={{
+                  position:'absolute', top:'calc(100% + 8px)', right:0,
+                  width:340, maxHeight:480, overflowY:'auto',
+                  background:'var(--card)', border:'1px solid var(--border)',
+                  borderRadius:14, boxShadow:'0 8px 32px rgba(0,0,0,.5)',
+                  zIndex:200,
+                }}>
+                  <div style={{
+                    padding:'12px 16px', borderBottom:'var(--border2)',
+                    display:'flex', justifyContent:'space-between', alignItems:'center',
+                  }}>
+                    <span style={{ fontWeight:800, fontSize:13, color:'var(--cream)' }}>
+                      🔔 Room Requests
+                    </span>
+                    <div style={{ display:'flex', gap:6, alignItems:'center' }}>
+                      {notifCount > 0 && (
+                        <span style={{
+                          background:'rgba(224,85,85,.15)', color:'#e05555',
+                          fontSize:10, fontWeight:800, padding:'2px 8px',
+                          borderRadius:99,
+                        }}>
+                          {notifCount} open
+                        </span>
+                      )}
+                      <button onClick={() => { pollNotifications(); }}
+                        style={{ background:'none', border:'none', cursor:'pointer',
+                          color:'var(--cream4)', fontSize:13 }}>↻</button>
+                      <button onClick={() => setNotifOpen(false)}
+                        style={{ background:'none', border:'none', cursor:'pointer',
+                          color:'var(--cream4)', fontSize:16 }}>×</button>
+                    </div>
+                  </div>
+
+                  {notifItems.length === 0 ? (
+                    <div style={{ padding:24, textAlign:'center', color:'var(--cream4)', fontSize:12 }}>
+                      ✅ No open requests
+                    </div>
+                  ) : (
+                    <div>
+                      {notifItems.map(req => {
+                        const priColor = req.priority==='urgent'?'#e05555':req.priority==='high'?'#e0a030':req.priority==='normal'?'#5b9cf6':'var(--cream4)';
+                        const stColor  = req.status==='open'?'#e0a030':req.status==='in_progress'?'#5b9cf6':'#4caf82';
+                        const stIcon   = req.status==='open'?'⏳':req.status==='in_progress'?'🔄':'✅';
+                        return (
+                          <div key={req.id} style={{
+                            padding:'10px 16px', borderBottom:'var(--border2)',
+                            borderLeft:`3px solid ${stColor}`,
+                          }}>
+                            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:4 }}>
+                              <div style={{ flex:1, minWidth:0 }}>
+                                <div style={{ fontWeight:700, fontSize:12, color:'var(--cream)', marginBottom:1 }}>
+                                  🏨 Room {req.room_number}
+                                  {req.guest_name && <span style={{ color:'var(--cream4)', fontWeight:400 }}> · {req.guest_name}</span>}
+                                </div>
+                                <div style={{ fontSize:11, color:'var(--cream3)', marginBottom:2 }}>{req.title}</div>
+                                <div style={{ display:'flex', gap:6, alignItems:'center' }}>
+                                  <span style={{ fontSize:10, color:priColor, fontWeight:700,
+                                    textTransform:'uppercase', letterSpacing:.5 }}>
+                                    {req.priority}
+                                  </span>
+                                  <span style={{ fontSize:10, color:'var(--cream4)' }}>
+                                    {new Date(req.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+                                    {' '}
+                                    {new Date(req.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
+                                  </span>
+                                </div>
+                              </div>
+                              <div style={{ display:'flex', flexDirection:'column', gap:4, marginLeft:8, flexShrink:0 }}>
+                                <span style={{
+                                  background:`${stColor}22`, color:stColor,
+                                  fontSize:9, fontWeight:800, padding:'2px 7px',
+                                  borderRadius:99, textAlign:'center',
+                                }}>
+                                  {stIcon} {req.status.replace('_',' ')}
+                                </span>
+                                {req.status !== 'resolved' && (
+                                  <button
+                                    onClick={() => handleResolveRequest(req.id)}
+                                    style={{
+                                      background:'rgba(76,175,130,.15)', color:'#4caf82',
+                                      border:'1px solid rgba(76,175,130,.3)',
+                                      borderRadius:6, padding:'2px 7px',
+                                      fontSize:9, fontWeight:800, cursor:'pointer',
+                                      fontFamily:'inherit',
+                                    }}>
+                                    ✓ Done
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {req.description && (
+                              <div style={{ fontSize:10, color:'var(--cream4)', lineHeight:1.4, marginTop:3 }}>
+                                {req.description}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div style={{ padding:'8px 16px', borderTop:'var(--border2)',
+                    fontSize:10, color:'var(--cream4)', textAlign:'center' }}>
+                    Showing all open & in-progress requests · refreshes every 15s
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
           {/* ── Multi-language dropdown ── */}
           <LangSwitcher lang={lang} setLanguage={setLanguage} />
 

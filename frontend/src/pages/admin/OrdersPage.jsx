@@ -207,8 +207,19 @@ export default function OrdersPage({ createMode = false }) {
   );
 
   async function handleStatusChange(id, status) {
-    try { await api.orderStatus(id, {status}); toast(`Order → ${status}`,'info'); load(); }
-    catch (e) { toast(e.message,'error'); }
+    try {
+      await api.orderStatus(id, {status});
+      const label = { new:'New', preparing:'Preparing', ready:'Ready', delivered:'Delivered', completed:'Completed ✓', cancelled:'Cancelled' }[status] || status;
+      toast(`Order → ${label}`, status === 'completed' ? 'success' : 'info');
+      load();
+    } catch (e) {
+      // Payment required guard — show clear message
+      if (e.message && e.message.includes('payment')) {
+        toast('💳 Collect payment first before completing this order', 'error');
+      } else {
+        toast(e.message,'error');
+      }
+    }
   }
   async function handleEditOrder(orderId, items, notes) {
     try {
@@ -320,7 +331,7 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, onEdit, cur
             const next = idx >= 0 && idx < flow.length - 1 ? flow[idx + 1] : null;
             const nextLabels = lang === 'hi'
               ? { new:'▶ तैयारी शुरू', preparing:'▶ तैयार', ready:'▶ डिलीवर किया', delivered:'▶ पूर्ण करें' }
-              : { new:'▶ Start Prep',  preparing:'▶ Mark Ready', ready:'▶ Mark Delivered', delivered:'▶ Complete' };
+              : { new:'▶ Start Prep',  preparing:'▶ Mark Ready', ready:'▶ Mark Delivered', delivered:'▶ Complete (Pay First)' };
             if (next) return (
               <button
                 disabled={advancing}

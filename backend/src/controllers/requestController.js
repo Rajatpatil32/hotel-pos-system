@@ -1,16 +1,43 @@
 const { query } = require('../config/database');
+const { logger } = require('../utils/logger');
 
+// Get requests for a specific room (admin use)
 async function getRequests(req, res) {
   const { room_id, status } = req.query;
   if (!room_id) return res.status(400).json({ success:false, error:'room_id required' });
   try {
-    let sql = `SELECT * FROM room_requests WHERE room_id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`;
+    let sql = `SELECT rr.*, rm.room_number FROM room_requests rr
+               JOIN rooms rm ON rm.id=rr.room_id
+               WHERE rr.room_id=$1 AND (rr.tenant_id=$2 OR rr.tenant_id IS NULL)`;
     const p = [room_id, req.tenantId];
-    if (status) { p.push(status); sql += ` AND status=$${p.length}`; }
-    sql += ` ORDER BY created_at DESC`;
+    if (status) { p.push(status); sql += ` AND rr.status=$${p.length}`; }
+    sql += ` ORDER BY rr.created_at DESC`;
     const r = await query(sql, p);
     res.json({ success:true, data:r.rows });
   } catch(e) { res.status(500).json({ success:false, error:'Failed to fetch requests' }); }
+}
+
+// Get ALL open/in-progress requests across all rooms — for notification bell
+async function getAllRequests(req, res) {
+  const { status, limit=50 } = req.query;
+  try {
+    let sql = `SELECT rr.*, rm.room_number, rm.guest_name
+               FROM room_requests rr
+               JOIN rooms rm ON rm.id=rr.room_id
+               WHERE (rr.tenant_id=$1 OR rr.tenant_id IS NULL)`;
+    const p = [req.tenantId];
+    if (status) { p.push(status); sql += ` AND rr.status=$${p.length}`; }
+    else { sql += ` AND rr.status IN ('open','in_progress')`; }
+    sql += ` ORDER BY
+      CASE rr.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END,
+      rr.created_at DESC LIMIT $${p.length+1}`;
+    p.push(limit);
+    const r = await query(sql, p);
+    res.json({ success:true, data:r.rows, total:r.rows.length });
+  } catch(e) {
+    logger.error('getAllRequests:', e);
+    res.status(500).json({ success:false, error:'Failed to fetch requests' });
+  }
 }
 
 async function createRequest(req, res) {
@@ -31,7 +58,10 @@ async function updateRequest(req, res) {
   try {
     const sets = ['updated_at=NOW()'];
     const p = [req.params.id, req.tenantId];
-    if (status) { p.push(status); sets.push(`status=$${p.length}`); if(status==='resolved') sets.push('resolved_at=NOW()'); }
+    if (status) {
+      p.push(status); sets.push(`status=$${p.length}`);
+      if(status==='resolved') sets.push('resolved_at=NOW()');
+    }
     if (assigned_to!==undefined) { p.push(assigned_to); sets.push(`assigned_to=$${p.length}`); }
     const r = await query(`UPDATE room_requests SET ${sets.join(',')} WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING *`, p);
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Not found' });
@@ -46,4 +76,4 @@ async function deleteRequest(req, res) {
   } catch(e) { res.status(500).json({ success:false, error:'Failed to delete' }); }
 }
 
-module.exports = { getRequests, createRequest, updateRequest, deleteRequest };
+module.exports = { getRequests, getAllRequests, createRequest, updateRequest, deleteRequest };

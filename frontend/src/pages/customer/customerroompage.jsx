@@ -1,15 +1,34 @@
 /**
- * CustomerRoomPage — Guest-facing room service request portal
+ * CustomerRoomPage — Guest-facing room portal
  * URL: /room/:qrToken
- * 
- * Customer scans QR code in their room → sees this page
- * → can submit service requests (housekeeping, maintenance, food, etc.)
- * → can track status of their requests
- * 
- * No authentication required — uses room's QR token
+ * Tabs: 🍽️ Food Order | 🛎️ Requests | 📋 Track
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { publicApi } from '../../utils/api';
+
+const BASE = '/api';
+async function pub(method, path, body) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers:{ 'Content-Type':'application/json' },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
+}
+
+function getQRToken() {
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  return (parts[0] === 'room' && parts[1]) ? parts[1]
+       : new URLSearchParams(window.location.search).get('token') || '';
+}
+
+function getSlug() {
+  return process.env.REACT_APP_HOTEL_SLUG || 'hotel';
+}
+
+const INR = (v) => '₹' + (parseFloat(v)||0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
 
 const REQ_CATEGORIES = [
   { k:'housekeeping', icon:'🧹', label:'Housekeeping', desc:'Cleaning, towels, linen' },
@@ -20,422 +39,520 @@ const REQ_CATEGORIES = [
   { k:'general',      icon:'📋', label:'General',       desc:'Other requests' },
 ];
 const REQ_PRIORITY = [
-  { k:'low',    label:'Low',    color:'#5b9cf6' },
   { k:'normal', label:'Normal', color:'#a89070' },
   { k:'high',   label:'High',   color:'#e0a030' },
   { k:'urgent', label:'Urgent', color:'#e05555' },
 ];
 const STATUS_META = {
-  open:        { label:'Pending',     color:'#e0a030', bg:'rgba(224,160,48,.12)',  icon:'⏳' },
-  in_progress: { label:'In Progress', color:'#5b9cf6', bg:'rgba(91,141,217,.12)', icon:'🔄' },
-  resolved:    { label:'Resolved',    color:'#4caf82', bg:'rgba(76,175,130,.12)', icon:'✅' },
+  open:        { label:'Pending',     color:'#e0a030', icon:'⏳' },
+  in_progress: { label:'In Progress', color:'#5b9cf6', icon:'🔄' },
+  resolved:    { label:'Resolved',    color:'#4caf82', icon:'✅' },
+};
+const ORDER_STATUS = {
+  new:       { label:'Order Received', color:'#e0a030', icon:'📥', pct:20  },
+  preparing: { label:'Being Prepared', color:'#5b9cf6', icon:'👨‍🍳', pct:55  },
+  ready:     { label:'Ready!',         color:'#4caf82', icon:'🔔', pct:80  },
+  delivered: { label:'On the Way!',    color:'#c9933a', icon:'🛎️', pct:95  },
+  completed: { label:'Delivered ✓',    color:'#4caf82', icon:'✅', pct:100 },
+  cancelled: { label:'Cancelled',      color:'#e05555', icon:'❌', pct:0   },
 };
 
-// Parse QR token from URL
-function getQRToken() {
-  const parts = window.location.pathname.split('/').filter(Boolean);
-  // /room/:qrToken
-  if (parts[0] === 'room' && parts[1]) return parts[1];
-  return new URLSearchParams(window.location.search).get('token') || '';
+function normalise(item) {
+  return { ...item, price: parseFloat(item.price)||0, gst_percentage: parseFloat(item.gst_percentage)||0, stock_quantity: parseInt(item.stock_quantity,10)||0 };
 }
 
 export default function CustomerRoomPage() {
   const qrToken = getQRToken();
-
   const [roomInfo, setRoomInfo] = useState(null);
   const [roomErr,  setRoomErr]  = useState('');
-  const [roomLoading, setRoomLoading] = useState(true);
+  const [loading,  setLoading]  = useState(true);
+  const [tab, setTab] = useState('food'); // 'food' | 'requests' | 'track'
 
-  const [view,    setView]    = useState('home'); // 'home' | 'new_request' | 'my_requests'
-  const [requests, setRequests] = useState([]);
-  const [reqLoading, setReqLoading] = useState(false);
-
-  // Form state
-  const [form, setForm] = useState({
-    category: 'general', priority: 'normal',
-    title: '', description: '', customer_name: '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [submitDone, setSubmitDone] = useState(false);
-  const [submitErr, setSubmitErr] = useState('');
-
-  // Load room info
   useEffect(() => {
-    if (!qrToken) {
-      setRoomErr('Invalid QR code. Please scan the QR code in your room again.');
-      setRoomLoading(false);
-      return;
-    }
+    if (!qrToken) { setRoomErr('Invalid QR code.'); setLoading(false); return; }
     publicApi.roomByQR(qrToken)
       .then(r => setRoomInfo(r.data))
-      .catch(e => setRoomErr(e.message || 'Unable to load room information. Please try scanning again.'))
-      .finally(() => setRoomLoading(false));
+      .catch(e => setRoomErr(e.message || 'Unable to load room.'))
+      .finally(() => setLoading(false));
   }, [qrToken]);
 
-  const loadRequests = useCallback(async () => {
-    if (!qrToken) return;
-    setReqLoading(true);
-    try {
-      const r = await publicApi.roomRequests(qrToken);
-      setRequests(r.data || []);
-    } catch {
-      // Silently fail — not critical
-    } finally {
-      setReqLoading(false);
-    }
-  }, [qrToken]);
-
-  useEffect(() => {
-    if (view === 'my_requests') loadRequests();
-  }, [view, loadRequests]);
-
-  async function handleSubmit() {
-    if (!form.title.trim()) { setSubmitErr('Please describe your request.'); return; }
-    if (!form.customer_name.trim()) { setSubmitErr('Please enter your name.'); return; }
-    setSubmitErr('');
-    setSubmitting(true);
-    try {
-      await publicApi.createRoomRequest(qrToken, {
-        ...form, title: form.title.trim(), customer_name: form.customer_name.trim(),
-      });
-      setSubmitDone(true);
-      setForm({ category:'general', priority:'normal', title:'', description:'', customer_name:'' });
-    } catch(e) {
-      setSubmitErr(e.message || 'Failed to submit request. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  // Loading state
-  if (roomLoading) return (
-    <div style={styles.page}>
-      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:16, paddingTop:80 }}>
-        <div style={styles.spinner} />
-        <div style={{ color:'#a89070', fontSize:13 }}>Loading your room…</div>
-      </div>
-    </div>
-  );
-
-  // Error state
-  if (roomErr) return (
-    <div style={styles.page}>
-      <div style={styles.card}>
-        <div style={{ fontSize:40, marginBottom:16, textAlign:'center' }}>❌</div>
-        <div style={{ fontSize:16, fontWeight:700, color:'#e05555', marginBottom:8, textAlign:'center' }}>
-          Unable to Load Room
-        </div>
-        <div style={{ fontSize:13, color:'#a89070', textAlign:'center', lineHeight:1.6 }}>{roomErr}</div>
-        <div style={{ marginTop:20, textAlign:'center', fontSize:12, color:'#6b5c44' }}>
-          Please scan the QR code in your room, or contact the front desk for assistance.
-        </div>
-      </div>
-    </div>
-  );
+  if (loading) return <Page><Center><Spinner /><div style={{ color:'#a89070', fontSize:13, marginTop:12 }}>Loading…</div></Center></Page>;
+  if (roomErr)  return <Page><ErrCard msg={roomErr} /></Page>;
 
   return (
-    <div style={styles.page}>
+    <Page>
       {/* Header */}
-      <div style={styles.header}>
-        <div style={{ fontSize:28, marginBottom:4 }}>🏨</div>
-        <div style={{ fontSize:20, fontWeight:800, color:'#c9933a' }}>
-          {roomInfo?.hotel_name || 'Grand Hotel'}
-        </div>
-        <div style={{ fontSize:13, color:'#a89070', marginTop:4 }}>
-          Room {roomInfo?.room_number} · {roomInfo?.room_type && (roomInfo.room_type.charAt(0).toUpperCase() + roomInfo.room_type.slice(1))} · Floor {roomInfo?.floor}
+      <div style={{ textAlign:'center', padding:'28px 20px 16px', borderBottom:'1px solid rgba(255,248,230,.06)', background:'rgba(201,147,58,.04)' }}>
+        <div style={{ fontSize:26, marginBottom:4 }}>🏨</div>
+        <div style={{ fontSize:18, fontWeight:800, color:'#c9933a' }}>{roomInfo?.hotel_name || 'Hotel'}</div>
+        <div style={{ fontSize:13, color:'#a89070', marginTop:3 }}>
+          Room {roomInfo?.room_number} · {roomInfo?.room_type} · Floor {roomInfo?.floor}
         </div>
         {roomInfo?.guest_name && (
-          <div style={{ fontSize:12, color:'#c9933a', marginTop:4 }}>
-            Welcome, {roomInfo.guest_name}!
-          </div>
+          <div style={{ fontSize:12, color:'#c9933a', marginTop:4 }}>Welcome, {roomInfo.guest_name}! 👋</div>
         )}
       </div>
 
-      {/* Main content */}
-      <div style={{ maxWidth:480, margin:'0 auto', padding:'0 16px 32px' }}>
+      {/* Tabs */}
+      <div style={{ display:'flex', borderBottom:'1px solid rgba(255,248,230,.07)', background:'rgba(20,17,12,.9)' }}>
+        {[
+          { k:'food',     icon:'🍽️', label:'Order Food' },
+          { k:'requests', icon:'🛎️', label:'Requests'   },
+          { k:'track',    icon:'📋', label:'My Track'   },
+        ].map(t => (
+          <button key={t.k} onClick={() => setTab(t.k)} style={{
+            flex:1, padding:'12px 4px', background:'none', border:'none', cursor:'pointer',
+            borderBottom: tab===t.k ? '2px solid #c9933a' : '2px solid transparent',
+            color: tab===t.k ? '#c9933a' : '#6b5c44',
+            fontSize:11, fontWeight:700, fontFamily:'inherit',
+            display:'flex', flexDirection:'column', alignItems:'center', gap:3,
+          }}>
+            <span style={{ fontSize:18 }}>{t.icon}</span>{t.label}
+          </button>
+        ))}
+      </div>
 
-        {/* HOME: Two big action buttons */}
-        {view === 'home' && (
-          <div style={{ display:'flex', flexDirection:'column', gap:14, marginTop:8 }}>
-            <p style={{ textAlign:'center', color:'#a89070', fontSize:13, lineHeight:1.6, margin:'0 0 8px' }}>
-              Need something? Submit a request and our team will attend to you shortly.
-            </p>
-            <button onClick={() => { setSubmitDone(false); setView('new_request'); }} style={styles.bigBtn}>
-              <span style={{ fontSize:32, marginBottom:8, display:'block' }}>🛎️</span>
-              <span style={{ fontSize:16, fontWeight:800, display:'block' }}>Request a Service</span>
-              <span style={{ fontSize:12, color:'#a89070', marginTop:4, display:'block' }}>
-                Housekeeping, maintenance, food, amenities & more
-              </span>
-            </button>
-            <button onClick={() => setView('my_requests')} style={{ ...styles.bigBtn, background:'rgba(36,30,22,.8)' }}>
-              <span style={{ fontSize:32, marginBottom:8, display:'block' }}>📋</span>
-              <span style={{ fontSize:16, fontWeight:800, display:'block', color:'#f5ede0' }}>Track My Requests</span>
-              <span style={{ fontSize:12, color:'#a89070', marginTop:4, display:'block' }}>
-                View status of previously submitted requests
-              </span>
-            </button>
-            <div style={{ textAlign:'center', marginTop:16, fontSize:11, color:'#6b5c44' }}>
-              For urgent assistance, please call the front desk.<br/>
-              We aim to respond to all requests within 15 minutes.
+      {/* Tab content */}
+      <div style={{ maxWidth:500, margin:'0 auto', padding:'0 0 80px' }}>
+        {tab === 'food'     && <FoodOrderTab     qrToken={qrToken} roomInfo={roomInfo} />}
+        {tab === 'requests' && <RequestsTab      qrToken={qrToken} roomInfo={roomInfo} />}
+        {tab === 'track'    && <TrackTab         qrToken={qrToken} roomInfo={roomInfo} />}
+      </div>
+    </Page>
+  );
+}
+
+// ── Food Order Tab ─────────────────────────────────────────
+function FoodOrderTab({ qrToken, roomInfo }) {
+  const slug = getSlug();
+  const [menu,      setMenu]      = useState([]);
+  const [menuLoaded,setMenuLoaded]= useState(false);
+  const [cart,      setCart]      = useState([]);
+  const [catFilter, setCatFilter] = useState('');
+  const [notes,     setNotes]     = useState('');
+  const [placing,   setPlacing]   = useState(false);
+  const [error,     setError]     = useState('');
+  const [order,     setOrder]     = useState(null);
+  const [view,      setView]      = useState('menu'); // 'menu'|'cart'|'status'
+  const pollRef = useRef(null);
+
+  // Load menu
+  useEffect(() => {
+    pub('GET', `/public/${slug}/menu`)
+      .then(r => {
+        setMenu((r.data||[]).map(g => ({ ...g, items:(g.items||[]).map(normalise) })));
+        setMenuLoaded(true);
+      })
+      .catch(() => setMenuLoaded(true));
+  }, [slug]);
+
+  // Poll order status
+  useEffect(() => {
+    if (!order?.id || view !== 'status') return;
+    pollRef.current = setInterval(async () => {
+      try {
+        const r = await pub('GET', `/public/orders/${order.id}/status`);
+        setOrder(r.data);
+        if (['completed','cancelled'].includes(r.data.status)) clearInterval(pollRef.current);
+      } catch {}
+    }, 5000);
+    return () => clearInterval(pollRef.current);
+  }, [order?.id, view]);
+
+  function addToCart(item) {
+    if (item.stock_quantity <= 0) return;
+    setCart(prev => {
+      const ex = prev.find(c => c.id === item.id);
+      return ex ? prev.map(c => c.id===item.id ? {...c,qty:c.qty+1} : c)
+                : [...prev, {...item, qty:1}];
+    });
+  }
+  function setQty(id, qty) {
+    if (qty <= 0) setCart(p => p.filter(c => c.id !== id));
+    else setCart(p => p.map(c => c.id===id ? {...c,qty} : c));
+  }
+
+  const cartCount = cart.reduce((s,i)=>s+i.qty,0);
+  const subtotal  = cart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax       = cart.reduce((s,i)=>s+(i.price*i.qty*i.gst_percentage/100),0);
+  const total     = subtotal+tax;
+
+  async function placeOrder() {
+    if (!cart.length) return;
+    setPlacing(true); setError('');
+    try {
+      const r = await pub('POST', `/public/${slug}/orders`, {
+        order_type:  'room-service',
+        qr_token:    qrToken,
+        customer_name: roomInfo?.guest_name || '',
+        notes:       notes.trim() || undefined,
+        items:       cart.map(i => ({ menu_item_id:i.id, quantity:i.qty })),
+      });
+      setOrder(r.data);
+      setCart([]);
+      setView('status');
+    } catch(e) { setError(e.message||'Failed to place order'); }
+    finally { setPlacing(false); }
+  }
+
+  // Show status view
+  if (view === 'status' && order) {
+    const meta = ORDER_STATUS[order.status] || ORDER_STATUS.new;
+    return (
+      <div style={{ padding:20 }}>
+        <div style={{ textAlign:'center', marginBottom:20 }}>
+          <div style={{ fontSize:56, marginBottom:12 }}>{meta.icon}</div>
+          <div style={{ fontSize:20, fontWeight:800, color:meta.color, fontFamily:'serif' }}>{meta.label}</div>
+          <div style={{ fontSize:12, color:'#a89070', marginTop:4 }}>Order {order.order_number}</div>
+        </div>
+        <div style={{ background:'rgba(36,30,22,.8)', borderRadius:10, height:8, overflow:'hidden', marginBottom:20 }}>
+          <div style={{ height:'100%', borderRadius:10, background:`linear-gradient(90deg,#c9933a,${meta.color})`,
+            width:`${meta.pct}%`, transition:'width 1s ease' }} />
+        </div>
+        <div style={{ background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)', borderRadius:14, padding:16, marginBottom:16 }}>
+          {(order.items||[]).map((i,idx) => (
+            <div key={idx} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0',
+              borderBottom:'1px solid rgba(255,248,230,.05)', fontSize:13, color:'#f5ede0' }}>
+              <span>{i.item_name} <span style={{ color:'#6b5c44' }}>×{i.quantity}</span></span>
+              <span style={{ color:'#c9933a', fontWeight:700 }}>{INR((parseFloat(i.subtotal)||0)+(parseFloat(i.tax_amount)||0))}</span>
             </div>
+          ))}
+          <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:15, marginTop:10, color:'#c9933a' }}>
+            <span>Total</span><span>{INR(order.total_amount)}</span>
           </div>
-        )}
+        </div>
+        <button onClick={() => { setView('menu'); setOrder(null); }}
+          style={{ width:'100%', padding:12, borderRadius:10, background:'rgba(201,147,58,.15)',
+            border:'1px solid rgba(201,147,58,.3)', color:'#c9933a', fontWeight:700,
+            fontSize:13, cursor:'pointer', fontFamily:'inherit' }}>
+          + Order More Items
+        </button>
+        <div style={{ textAlign:'center', fontSize:10, color:'#6b5c44', marginTop:12 }}>
+          Auto-refreshing every 5s · Bill will be added to your room charge
+        </div>
+      </div>
+    );
+  }
 
-        {/* NEW REQUEST: Form */}
-        {view === 'new_request' && (
-          <div>
-            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20, marginTop:8 }}>
-              <button onClick={() => { setView('home'); setSubmitDone(false); setSubmitErr(''); }} style={styles.backBtn}>← Back</button>
-              <div style={{ fontSize:16, fontWeight:800, color:'#f5ede0' }}>New Service Request</div>
-            </div>
-
-            {submitDone ? (
-              <div style={styles.successCard}>
-                <div style={{ fontSize:48, marginBottom:16 }}>✅</div>
-                <div style={{ fontSize:18, fontWeight:800, color:'#4caf82', marginBottom:8 }}>
-                  Request Submitted!
-                </div>
-                <div style={{ fontSize:13, color:'#a89070', lineHeight:1.7 }}>
-                  Your request has been sent to our team. We'll attend to you shortly.
-                  {'\n'}You can track the status in "My Requests".
-                </div>
-                <div style={{ display:'flex', gap:10, marginTop:20 }}>
-                  <button onClick={() => { setSubmitDone(false); }} style={{ ...styles.btnPrimary, flex:1 }}>
-                    + Another Request
-                  </button>
-                  <button onClick={() => { setSubmitDone(false); setView('my_requests'); }} style={{ ...styles.btnGhost, flex:1 }}>
-                    Track Requests
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-                {/* Your name */}
-                <div>
-                  <label style={styles.label}>Your Name *</label>
-                  <input style={styles.input} value={form.customer_name} placeholder="So we know who to attend"
-                    onChange={e => setForm(f=>({...f,customer_name:e.target.value}))} maxLength={100} />
-                </div>
-
-                {/* Category */}
-                <div>
-                  <label style={styles.label}>Category</label>
-                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-                    {REQ_CATEGORIES.map(c => (
-                      <button key={c.k} onClick={() => setForm(f=>({...f,category:c.k}))}
-                        style={{ ...styles.catBtn, ...(form.category===c.k ? styles.catBtnActive : {}) }}>
-                        <span style={{ fontSize:20, display:'block', marginBottom:4 }}>{c.icon}</span>
-                        <span style={{ fontSize:12, fontWeight:700 }}>{c.label}</span>
-                        <span style={{ fontSize:10, color:'#6b5c44', display:'block' }}>{c.desc}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Priority */}
-                <div>
-                  <label style={styles.label}>Priority</label>
-                  <div style={{ display:'flex', gap:8 }}>
-                    {REQ_PRIORITY.map(p => (
-                      <button key={p.k} onClick={() => setForm(f=>({...f,priority:p.k}))}
-                        style={{
-                          flex:1, padding:'8px 4px', borderRadius:8, fontSize:11, fontWeight:700,
-                          cursor:'pointer', fontFamily:'inherit', textAlign:'center', border:'1px solid',
-                          background: form.priority===p.k ? p.color+'22' : 'transparent',
-                          borderColor: form.priority===p.k ? p.color : 'rgba(255,248,230,.08)',
-                          color: form.priority===p.k ? p.color : '#6b5c44',
-                        }}>{p.label}</button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Title */}
-                <div>
-                  <label style={styles.label}>What do you need? *</label>
-                  <input style={styles.input} value={form.title}
-                    placeholder="e.g. Extra towels, AC not cooling, Room cleaning"
-                    onChange={e => setForm(f=>({...f,title:e.target.value}))} maxLength={200} />
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label style={styles.label}>Additional Details (optional)</label>
-                  <textarea style={{ ...styles.input, resize:'vertical', minHeight:80 }} value={form.description}
-                    placeholder="Any extra information that might help our team…"
-                    onChange={e => setForm(f=>({...f,description:e.target.value}))} maxLength={600} />
-                </div>
-
-                {/* Error */}
-                {submitErr && (
-                  <div style={{ background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.3)',
-                    borderRadius:10, padding:12, fontSize:12, color:'#e05555' }}>
-                    ❌ {submitErr}
-                  </div>
-                )}
-
-                <button onClick={handleSubmit} disabled={submitting || !form.title.trim() || !form.customer_name.trim()}
-                  style={{ ...styles.btnPrimary, opacity: (submitting || !form.title.trim() || !form.customer_name.trim()) ? .5 : 1 }}>
-                  {submitting ? '⏳ Submitting…' : '🛎️ Submit Request'}
-                </button>
-              </div>
-            )}
+  // Cart view
+  if (view === 'cart') {
+    return (
+      <div style={{ padding:16 }}>
+        <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:16 }}>
+          <button onClick={() => setView('menu')} style={styles.backBtn}>← Menu</button>
+          <span style={{ fontWeight:700, color:'#f5ede0' }}>Your Cart ({cartCount})</span>
+        </div>
+        {cart.length === 0 ? (
+          <div style={{ textAlign:'center', padding:40, color:'#6b5c44' }}>
+            Cart is empty
+            <button onClick={() => setView('menu')} style={{ ...styles.btnPrimary, marginTop:16 }}>Browse Menu</button>
           </div>
-        )}
+        ) : (
+          <>
+            {cart.map(item => (
+              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:12,
+                background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)',
+                borderRadius:12, padding:12, marginBottom:8 }}>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontWeight:700, fontSize:13, color:'#f5ede0' }}>{item.name}</div>
+                  <div style={{ fontSize:11, color:'#a89070' }}>{INR(item.price)} × {item.qty} = <strong style={{ color:'#c9933a' }}>{INR(item.price*item.qty)}</strong></div>
+                </div>
+                <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+                  <button onClick={() => setQty(item.id, item.qty-1)} style={styles.qtyBtn}>−</button>
+                  <span style={{ fontWeight:700, color:'#f5ede0', minWidth:18, textAlign:'center' }}>{item.qty}</span>
+                  <button onClick={() => setQty(item.id, item.qty+1)} style={{ ...styles.qtyBtn, color:'#c9933a', borderColor:'rgba(201,147,58,.4)' }}>+</button>
+                </div>
+              </div>
+            ))}
 
-        {/* MY REQUESTS: Track status */}
-        {view === 'my_requests' && (
-          <div>
-            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20, marginTop:8 }}>
-              <button onClick={() => setView('home')} style={styles.backBtn}>← Back</button>
-              <div style={{ fontSize:16, fontWeight:800, color:'#f5ede0' }}>My Requests</div>
-              <button onClick={loadRequests} style={{ marginLeft:'auto', ...styles.backBtn }}>↻</button>
+            <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}
+              placeholder="Special instructions (spice level, allergies…)"
+              style={{ ...styles.input, resize:'none', marginTop:8, marginBottom:12 }} />
+
+            <div style={{ background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)',
+              borderRadius:12, padding:16, marginBottom:14 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'#a89070', marginBottom:4 }}>
+                <span>Subtotal</span><span>{INR(subtotal)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'#a89070', marginBottom:10 }}>
+                <span>GST</span><span>{INR(tax)}</span>
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:17,
+                borderTop:'1px solid rgba(255,248,230,.07)', paddingTop:10, color:'#c9933a' }}>
+                <span>Total</span><span>{INR(total)}</span>
+              </div>
             </div>
 
-            {reqLoading ? (
-              <div style={{ display:'flex', justifyContent:'center', padding:40 }}>
-                <div style={styles.spinner} />
-              </div>
-            ) : requests.length === 0 ? (
-              <div style={{ textAlign:'center', padding:40 }}>
-                <div style={{ fontSize:40, marginBottom:12 }}>📋</div>
-                <div style={{ color:'#a89070', fontSize:13 }}>No requests found for this room.</div>
-                <button onClick={() => setView('new_request')} style={{ ...styles.btnPrimary, marginTop:20 }}>
-                  Submit a Request
-                </button>
-              </div>
-            ) : (
-              <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-                {requests.map(req => {
-                  const cat = REQ_CATEGORIES.find(c=>c.k===req.category) || REQ_CATEGORIES[5];
-                  const pri = REQ_PRIORITY.find(p=>p.k===req.priority) || REQ_PRIORITY[1];
-                  const st  = STATUS_META[req.status] || STATUS_META.open;
+            {error && <div style={{ ...styles.errBox, marginBottom:12 }}>{error}</div>}
+
+            <button onClick={placeOrder} disabled={placing} style={{ ...styles.btnPrimary, opacity:placing?.7:1 }}>
+              {placing ? '⏳ Placing…' : `Place Order — ${INR(total)}`}
+            </button>
+            <div style={{ textAlign:'center', fontSize:10, color:'#6b5c44', marginTop:8 }}>
+              Charged to your room bill at checkout
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // Menu view
+  return (
+    <div>
+      {!menuLoaded && <div style={{ textAlign:'center', padding:40, color:'#a89070' }}><Spinner /></div>}
+      {menuLoaded && menu.length === 0 && (
+        <div style={{ textAlign:'center', padding:40, color:'#6b5c44' }}>Menu not available</div>
+      )}
+      {/* Category pills */}
+      {menuLoaded && menu.length > 0 && (
+        <>
+          <div style={{ display:'flex', gap:7, padding:'10px 16px', overflowX:'auto', borderBottom:'1px solid rgba(255,248,230,.05)' }}>
+            <button onClick={() => setCatFilter('')}
+              style={{ ...styles.catPill, ...(catFilter===''?styles.catPillActive:{}) }}>All</button>
+            {menu.map(g => (
+              <button key={g.id} onClick={() => setCatFilter(g.id)}
+                style={{ ...styles.catPill, ...(catFilter===g.id?styles.catPillActive:{}) }}>{g.name}</button>
+            ))}
+          </div>
+
+          <div style={{ padding:'12px 16px' }}>
+            {error && <div style={styles.errBox}>{error}</div>}
+            {(catFilter ? menu.filter(g=>g.id===catFilter) : menu).map(group => (
+              <div key={group.id}>
+                {!catFilter && <div style={{ fontSize:12, fontWeight:700, color:'#6b5c44', textTransform:'uppercase', letterSpacing:1.5, margin:'14px 0 8px' }}>{group.name}</div>}
+                {group.items.filter(i=>i.stock_quantity>0).map(item => {
+                  const qty = cart.find(c=>c.id===item.id)?.qty || 0;
                   return (
-                    <div key={req.id} style={{
-                      background:'rgba(28,24,18,.95)', borderRadius:14,
-                      border:'1px solid rgba(255,248,230,.07)',
-                      borderLeft:`3px solid ${st.color}`, padding:16,
-                    }}>
-                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:8 }}>
-                        <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-                          <span style={{ fontSize:20 }}>{cat.icon}</span>
-                          <div>
-                            <div style={{ fontWeight:700, fontSize:13, color:'#f5ede0' }}>{req.title}</div>
-                            <div style={{ fontSize:10, color:'#6b5c44', marginTop:2 }}>{cat.label}</div>
+                    <div key={item.id} onClick={() => !qty && addToCart(item)}
+                      style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
+                        background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)',
+                        borderRadius:12, padding:'12px 14px', marginBottom:8,
+                        cursor: qty>0 ? 'default' : 'pointer' }}>
+                      <div style={{ flex:1, minWidth:0, marginRight:12 }}>
+                        <div style={{ fontWeight:700, fontSize:13, color:'#f5ede0' }}>{item.name}</div>
+                        {item.description && <div style={{ fontSize:11, color:'#6b5c44', marginTop:2 }}>{item.description}</div>}
+                        <div style={{ fontSize:10, color:'#6b5c44', marginTop:2 }}>GST {item.gst_percentage}%</div>
+                      </div>
+                      <div style={{ textAlign:'right', flexShrink:0 }}>
+                        <div style={{ fontWeight:700, color:'#c9933a', fontSize:14 }}>{INR(item.price)}</div>
+                        {qty > 0 ? (
+                          <div style={{ display:'flex', gap:6, alignItems:'center', marginTop:6, justifyContent:'flex-end' }}>
+                            <button onClick={e=>{e.stopPropagation();setQty(item.id,qty-1)}} style={styles.qtyBtn}>−</button>
+                            <span style={{ fontWeight:700, color:'#f5ede0', minWidth:16, textAlign:'center' }}>{qty}</span>
+                            <button onClick={e=>{e.stopPropagation();setQty(item.id,qty+1)}} style={{ ...styles.qtyBtn, color:'#c9933a', borderColor:'rgba(201,147,58,.4)' }}>+</button>
                           </div>
-                        </div>
-                        <span style={{
-                          background: st.bg, color: st.color, fontSize:10, fontWeight:800,
-                          padding:'4px 10px', borderRadius:99, textTransform:'uppercase', letterSpacing:.5,
-                          display:'flex', alignItems:'center', gap:4,
-                        }}>
-                          {st.icon} {st.label}
-                        </span>
+                        ) : (
+                          <div style={{ marginTop:6, fontSize:11, fontWeight:700, color:'#c9933a',
+                            background:'rgba(201,147,58,.15)', border:'1px solid rgba(201,147,58,.3)',
+                            borderRadius:99, padding:'3px 10px' }}>+ Add</div>
+                        )}
                       </div>
-                      {req.description && (
-                        <div style={{ fontSize:11, color:'#6b5c44', marginBottom:8, lineHeight:1.5 }}>
-                          {req.description}
-                        </div>
-                      )}
-                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-                        <span style={{ fontSize:10, color:pri.color, fontWeight:700 }}>
-                          {req.priority==='urgent'?'🔴':req.priority==='high'?'🟠':req.priority==='low'?'🔵':'⚪'} {pri.label} priority
-                        </span>
-                        <span style={{ fontSize:10, color:'#6b5c44' }}>
-                          {new Date(req.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-                          {' '}{new Date(req.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
-                        </span>
-                      </div>
-                      {req.status === 'resolved' && req.resolved_at && (
-                        <div style={{ marginTop:8, fontSize:10, color:'#4caf82',
-                          background:'rgba(76,175,130,.1)', padding:'4px 8px', borderRadius:6 }}>
-                          ✅ Resolved at {new Date(req.resolved_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-                        </div>
-                      )}
                     </div>
                   );
                 })}
-                <div style={{ textAlign:'center', fontSize:11, color:'#6b5c44', paddingTop:8 }}>
-                  Showing {requests.length} request{requests.length!==1?'s':''} for Room {roomInfo?.room_number}
-                </div>
+                {group.items.filter(i=>i.stock_quantity<=0).map(item => (
+                  <div key={item.id} style={{ display:'flex', justifyContent:'space-between',
+                    background:'rgba(28,24,18,.5)', border:'1px solid rgba(255,248,230,.04)',
+                    borderRadius:12, padding:'12px 14px', marginBottom:8, opacity:.4, cursor:'not-allowed' }}>
+                    <div style={{ fontSize:13, color:'#f5ede0' }}>{item.name}</div>
+                    <div style={{ textAlign:'right' }}>
+                      <div style={{ color:'#c9933a', fontSize:13 }}>{INR(item.price)}</div>
+                      <div style={{ fontSize:10, color:'#e05555', marginTop:2 }}>Out of stock</div>
+                    </div>
+                  </div>
+                ))}
               </div>
-            )}
+            ))}
           </div>
-        )}
-      </div>
+        </>
+      )}
+
+      {/* Cart FAB */}
+      {cartCount > 0 && (
+        <button onClick={() => setView('cart')} style={{
+          position:'fixed', bottom:24, right:20, width:60, height:60, borderRadius:'50%',
+          background:'#c9933a', border:'none', cursor:'pointer',
+          display:'flex', alignItems:'center', justifyContent:'center',
+          boxShadow:'0 4px 20px rgba(201,147,58,.5)', zIndex:100,
+        }}>
+          <span style={{ fontSize:24 }}>🛒</span>
+          <span style={{ position:'absolute', top:4, right:4, background:'#e05555', color:'#fff',
+            borderRadius:'50%', width:20, height:20, display:'flex', alignItems:'center',
+            justifyContent:'center', fontSize:11, fontWeight:900 }}>{cartCount}</span>
+        </button>
+      )}
     </div>
   );
 }
 
-/* ── Styles ─────────────────────────────────────────────── */
+// ── Service Requests Tab ───────────────────────────────────
+function RequestsTab({ qrToken, roomInfo }) {
+  const [form, setForm] = useState({ category:'general', priority:'normal', title:'', description:'', customer_name: roomInfo?.guest_name||'' });
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone]   = useState(false);
+  const [err,  setErr]    = useState('');
+
+  async function submit() {
+    if (!form.title.trim()) { setErr('Please describe your request.'); return; }
+    if (!form.customer_name.trim()) { setErr('Please enter your name.'); return; }
+    setErr(''); setSubmitting(true);
+    try {
+      await publicApi.createRoomRequest(qrToken, { ...form, title:form.title.trim(), customer_name:form.customer_name.trim() });
+      setDone(true);
+    } catch(e) { setErr(e.message||'Failed to submit. Try again.'); }
+    finally { setSubmitting(false); }
+  }
+
+  if (done) return (
+    <div style={{ padding:24, textAlign:'center' }}>
+      <div style={{ fontSize:48, marginBottom:12 }}>✅</div>
+      <div style={{ fontSize:18, fontWeight:800, color:'#4caf82', marginBottom:8 }}>Request Submitted!</div>
+      <div style={{ fontSize:13, color:'#a89070', lineHeight:1.7 }}>Our team will attend to you shortly.</div>
+      <button onClick={() => { setDone(false); setForm(f=>({...f,title:'',description:''})); }}
+        style={{ ...styles.btnPrimary, marginTop:20 }}>+ Another Request</button>
+    </div>
+  );
+
+  return (
+    <div style={{ padding:16, display:'flex', flexDirection:'column', gap:14 }}>
+      <div>
+        <label style={styles.label}>Your Name *</label>
+        <input style={styles.input} value={form.customer_name}
+          onChange={e=>setForm(f=>({...f,customer_name:e.target.value}))} placeholder="Your name" maxLength={100} />
+      </div>
+      <div>
+        <label style={styles.label}>Category</label>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+          {REQ_CATEGORIES.map(c => (
+            <button key={c.k} onClick={() => setForm(f=>({...f,category:c.k}))}
+              style={{ padding:'10px 8px', borderRadius:10, cursor:'pointer', fontFamily:'inherit',
+                background: form.category===c.k ? 'rgba(201,147,58,.2)' : 'rgba(36,30,22,.8)',
+                border: form.category===c.k ? '1px solid rgba(201,147,58,.5)' : '1px solid rgba(255,248,230,.07)',
+                color: form.category===c.k ? '#c9933a' : '#a89070', textAlign:'center' }}>
+              <div style={{ fontSize:18 }}>{c.icon}</div>
+              <div style={{ fontSize:11, fontWeight:700 }}>{c.label}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <label style={styles.label}>Priority</label>
+        <div style={{ display:'flex', gap:8 }}>
+          {REQ_PRIORITY.map(p => (
+            <button key={p.k} onClick={() => setForm(f=>({...f,priority:p.k}))}
+              style={{ flex:1, padding:'8px', borderRadius:8, fontSize:11, fontWeight:700,
+                cursor:'pointer', fontFamily:'inherit', border:'1px solid',
+                background: form.priority===p.k ? p.color+'22' : 'transparent',
+                borderColor: form.priority===p.k ? p.color : 'rgba(255,248,230,.07)',
+                color: form.priority===p.k ? p.color : '#6b5c44' }}>{p.label}</button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <label style={styles.label}>What do you need? *</label>
+        <input style={styles.input} value={form.title}
+          onChange={e=>setForm(f=>({...f,title:e.target.value}))}
+          placeholder="e.g. Extra towels, AC not cooling" maxLength={200} />
+      </div>
+      <div>
+        <label style={styles.label}>Details (optional)</label>
+        <textarea style={{ ...styles.input, resize:'vertical', minHeight:70 }} value={form.description}
+          onChange={e=>setForm(f=>({...f,description:e.target.value}))} maxLength={600} />
+      </div>
+      {err && <div style={styles.errBox}>{err}</div>}
+      <button onClick={submit} disabled={submitting||!form.title.trim()||!form.customer_name.trim()}
+        style={{ ...styles.btnPrimary, opacity:(submitting||!form.title.trim()||!form.customer_name.trim())?.5:1 }}>
+        {submitting ? '⏳ Submitting…' : '🛎️ Submit Request'}
+      </button>
+    </div>
+  );
+}
+
+// ── Track Tab ──────────────────────────────────────────────
+function TrackTab({ qrToken, roomInfo }) {
+  const [requests, setRequests] = useState([]);
+  const [loading,  setLoading]  = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { const r = await publicApi.roomRequests(qrToken); setRequests(r.data||[]); }
+    catch {}
+    finally { setLoading(false); }
+  }, [qrToken]);
+
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <div style={{ padding:16 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
+        <span style={{ fontWeight:700, color:'#f5ede0' }}>My Requests</span>
+        <button onClick={load} style={styles.backBtn}>↻ Refresh</button>
+      </div>
+      {loading ? <Center><Spinner /></Center> : requests.length === 0 ? (
+        <div style={{ textAlign:'center', padding:40, color:'#6b5c44' }}>No requests found.</div>
+      ) : requests.map(req => {
+        const cat = REQ_CATEGORIES.find(c=>c.k===req.category)||REQ_CATEGORIES[5];
+        const st  = STATUS_META[req.status]||STATUS_META.open;
+        const pri = REQ_PRIORITY.find(p=>p.k===req.priority)||REQ_PRIORITY[0];
+        return (
+          <div key={req.id} style={{ background:'rgba(28,24,18,.95)', borderRadius:12,
+            border:`1px solid rgba(255,248,230,.07)`, borderLeft:`3px solid ${st.color}`,
+            padding:14, marginBottom:10 }}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:6 }}>
+              <div style={{ display:'flex', gap:8 }}>
+                <span style={{ fontSize:18 }}>{cat.icon}</span>
+                <div>
+                  <div style={{ fontWeight:700, fontSize:13, color:'#f5ede0' }}>{req.title}</div>
+                  <div style={{ fontSize:10, color:'#6b5c44' }}>{cat.label}</div>
+                </div>
+              </div>
+              <span style={{ background:`${st.color}22`, color:st.color, fontSize:10, fontWeight:800,
+                padding:'3px 9px', borderRadius:99 }}>{st.icon} {st.label}</span>
+            </div>
+            {req.description && <div style={{ fontSize:11, color:'#6b5c44', marginBottom:6 }}>{req.description}</div>}
+            <div style={{ display:'flex', justifyContent:'space-between', fontSize:10 }}>
+              <span style={{ color:pri.color, fontWeight:700 }}>{pri.label} priority</span>
+              <span style={{ color:'#6b5c44' }}>{new Date(req.created_at).toLocaleString('en-IN',{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'})}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Helper components ──────────────────────────────────────
+function Page({ children }) {
+  return (
+    <div style={{ minHeight:'100vh', background:'linear-gradient(135deg,#0d0b08,#1a1410,#0d0b08)',
+      color:'#f5ede0', fontFamily:'-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+      overflowY:'auto' }}>
+      {children}
+    </div>
+  );
+}
+function Center({ children }) { return <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'60px 20px' }}>{children}</div>; }
+function Spinner() { return <div style={{ width:28, height:28, borderRadius:'50%', border:'3px solid rgba(201,147,58,.2)', borderTop:'3px solid #c9933a', animation:'spin .6s linear infinite' }} />; }
+function ErrCard({ msg }) {
+  return (
+    <div style={{ background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)', borderRadius:16,
+      padding:24, maxWidth:400, margin:'40px auto', textAlign:'center' }}>
+      <div style={{ fontSize:36, marginBottom:12 }}>❌</div>
+      <div style={{ fontSize:14, color:'#e05555', marginBottom:8 }}>Unable to Load Room</div>
+      <div style={{ fontSize:12, color:'#a89070', lineHeight:1.6 }}>{msg}</div>
+      <div style={{ marginTop:16, fontSize:11, color:'#6b5c44' }}>Please scan the QR code again or contact front desk.</div>
+    </div>
+  );
+}
+
 const styles = {
-  page: {
-    minHeight:'100vh',
-    background:'linear-gradient(135deg, #0d0b08 0%, #1a1410 50%, #0d0b08 100%)',
-    color:'#f5ede0',
-    fontFamily:'-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  },
-  header: {
-    textAlign:'center',
-    padding:'32px 20px 24px',
-    borderBottom:'1px solid rgba(255,248,230,.06)',
-    background:'rgba(201,147,58,.04)',
-  },
-  card: {
-    background:'rgba(28,24,18,.95)',
-    border:'1px solid rgba(255,248,230,.07)',
-    borderRadius:16, padding:24,
-    maxWidth:400, margin:'40px auto 0',
-    marginLeft:'auto', marginRight:'auto',
-  },
-  bigBtn: {
-    display:'block', width:'100%',
-    background:'rgba(201,147,58,.1)',
-    border:'1px solid rgba(201,147,58,.2)',
-    borderRadius:16, padding:'20px 16px',
-    textAlign:'center', cursor:'pointer',
-    fontFamily:'inherit', color:'#c9933a',
-    transition:'all .15s',
-  },
-  backBtn: {
-    background:'rgba(255,248,230,.06)', border:'1px solid rgba(255,248,230,.08)',
-    borderRadius:8, padding:'6px 12px', color:'#a89070', fontSize:12,
-    fontWeight:700, cursor:'pointer', fontFamily:'inherit',
-  },
-  label: {
-    display:'block', fontSize:11, fontWeight:700,
-    color:'#6b5c44', textTransform:'uppercase', letterSpacing:.8, marginBottom:6,
-  },
-  input: {
-    width:'100%', padding:'11px 14px', borderRadius:10, fontSize:13,
-    background:'rgba(36,30,22,1)', border:'1px solid rgba(255,248,230,.08)',
-    color:'#f5ede0', fontFamily:'inherit', outline:'none', boxSizing:'border-box',
-  },
-  catBtn: {
-    padding:'12px 8px', borderRadius:12, cursor:'pointer', fontFamily:'inherit',
-    background:'rgba(36,30,22,.8)', border:'1px solid rgba(255,248,230,.08)',
-    color:'#a89070', textAlign:'center', transition:'all .15s',
-  },
-  catBtnActive: {
-    background:'rgba(201,147,58,.15)', border:'1px solid rgba(201,147,58,.4)',
-    color:'#c9933a',
-  },
-  btnPrimary: {
-    width:'100%', padding:'14px', borderRadius:12, fontSize:14, fontWeight:700,
-    background:'#c9933a', color:'#1a0e00', border:'none', cursor:'pointer',
-    fontFamily:'inherit',
-  },
-  btnGhost: {
-    width:'100%', padding:'14px', borderRadius:12, fontSize:14, fontWeight:700,
-    background:'rgba(255,248,230,.06)', color:'#a89070',
-    border:'1px solid rgba(255,248,230,.08)', cursor:'pointer', fontFamily:'inherit',
-  },
-  successCard: {
-    textAlign:'center', background:'rgba(76,175,130,.08)',
-    border:'1px solid rgba(76,175,130,.2)', borderRadius:16, padding:32,
-  },
-  spinner: {
-    width:28, height:28, borderRadius:'50%',
-    border:'3px solid rgba(201,147,58,.2)', borderTop:'3px solid #c9933a',
-    animation:'spin .6s linear infinite',
-  },
+  backBtn: { background:'rgba(255,248,230,.06)', border:'1px solid rgba(255,248,230,.08)', borderRadius:8, padding:'6px 12px', color:'#a89070', fontSize:12, fontWeight:700, cursor:'pointer', fontFamily:'inherit' },
+  label:   { display:'block', fontSize:10, fontWeight:700, color:'#6b5c44', textTransform:'uppercase', letterSpacing:.8, marginBottom:5 },
+  input:   { width:'100%', padding:'11px 14px', borderRadius:10, fontSize:13, background:'rgba(36,30,22,1)', border:'1px solid rgba(255,248,230,.08)', color:'#f5ede0', fontFamily:'inherit', outline:'none', boxSizing:'border-box' },
+  btnPrimary: { width:'100%', padding:14, borderRadius:12, fontSize:14, fontWeight:700, background:'#c9933a', color:'#1a0e00', border:'none', cursor:'pointer', fontFamily:'inherit' },
+  qtyBtn:  { width:28, height:28, borderRadius:'50%', background:'rgba(36,30,22,.8)', border:'1px solid rgba(255,248,230,.08)', color:'#a89070', cursor:'pointer', fontSize:16, display:'flex', alignItems:'center', justifyContent:'center' },
+  catPill: { padding:'5px 12px', borderRadius:99, fontSize:11, fontWeight:700, cursor:'pointer', fontFamily:'inherit', background:'rgba(36,30,22,.8)', border:'1px solid rgba(255,248,230,.08)', color:'#a89070', whiteSpace:'nowrap' },
+  catPillActive: { background:'rgba(201,147,58,.2)', border:'1px solid rgba(201,147,58,.5)', color:'#c9933a' },
+  errBox:  { background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.3)', borderRadius:10, padding:12, fontSize:12, color:'#e05555' },
 };

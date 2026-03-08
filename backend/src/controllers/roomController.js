@@ -105,17 +105,18 @@ async function deleteRoom(req, res) {
 
 // ── Check In ───────────────────────────────────────────────
 async function checkIn(req, res) {
-  try {
+  // try {
     const {
       guest_name, guest_phone, check_in_date, check_out_date,
       advance_payment=0, advance_payment_mode=null, advance_payment_ref=null
     } = req.body;
+    console.log("req-->",req.body)
     const r = await query(
       `UPDATE rooms SET
          status='occupied', guest_name=$1, guest_phone=$2,
          check_in_date=$3, check_out_date=$4,
-         advance_payment=$5, advance_payment_mode=$6, advance_payment_ref=$7,
-         advance_paid_at=CASE WHEN $5 > 0 THEN NOW() ELSE NULL END,
+         advance_payment=$5::numeric, advance_payment_mode=$6, advance_payment_ref=$7,
+         advance_paid_at=CASE WHEN $5::numeric > 0 THEN NOW() ELSE NULL END,
          updated_at=NOW()
        WHERE id=$8 AND (tenant_id=$9 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
       [guest_name, guest_phone||null, check_in_date, check_out_date,
@@ -124,10 +125,10 @@ async function checkIn(req, res) {
     );
     if (!r.rows.length) return res.status(409).json({ success:false, error:'Room not available for check-in (may be occupied or in maintenance)' });
     res.json({ success:true, data:r.rows[0] });
-  } catch(e) {
-    logger.error('checkIn:', e);
-    res.status(500).json({ success:false, error:'Check-in failed. Please try again.' });
-  }
+  // } catch(e) {
+  //   logger.error('checkIn:', e);
+  //   res.status(500).json({ success:false, error:'Check-in failed. Please try again.' });
+  // }
 }
 
 // ── Check Out ──────────────────────────────────────────────

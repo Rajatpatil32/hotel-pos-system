@@ -476,6 +476,10 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 
 /* ── Customer Menu Page ── */
 .cust-page{min-height:100vh;background:var(--ink2);padding-bottom:100px;}
+/* When customer page is active, allow body scroll */
+body:has(.cust-page){overflow-y:auto!important;}
+body:has(.cust-page) #root{overflow:visible!important;height:auto!important;}
+body:has(.cust-page) .app-shell{overflow:visible!important;height:auto!important;}
 .cust-hero{
   background:linear-gradient(160deg,#1a1408 0%,#120f08 100%);
   border-bottom:var(--border);padding:24px 20px 20px;

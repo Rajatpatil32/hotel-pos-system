@@ -127,9 +127,19 @@ export default function RoomsPage() {
   }
 
   async function handleMarkVacant(room) {
+    // If room still has guest data → force proper checkout to avoid data loss
+    if (room.guest_name) {
+      toast(
+        `Room ${room.room_number} still has a guest (${room.guest_name}). ` +
+        `Please use "Check Out" to properly clear the guest and settle dues.`,
+        'error'
+      );
+      return;
+    }
+    if (!window.confirm(`Mark Room ${room.room_number} as vacant?`)) return;
     try {
       await api.roomStatus(room.id, { status:'vacant' });
-      toast(`Room ${room.room_number} is now vacant`, 'success');
+      toast(`Room ${room.room_number} is now vacant ✓`, 'success');
       load();
     } catch(e) { toast(e.message || 'Failed to update room', 'error'); }
   }
@@ -849,12 +859,36 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
               🧹 Set Cleaning
             </button>
           )}
-          {(isMaintenance || isCleaning) && isAdmin && (
-            <button className="btn btn-primary btn-sm" onClick={onMarkVacant}
-              style={{ width:'100%', justifyContent:'center' }}>
-              ✓ Mark Vacant
-            </button>
-          )}
+          {(isMaintenance || isCleaning) && isAdmin && (() => {
+            const hasGuest = !!room.guest_name;
+            return (
+              <>
+                {hasGuest && (
+                  <>
+                    {/* Guest data still present — must checkout first */}
+                    <div style={{
+                      background:'rgba(224,160,48,.1)', border:'1px solid rgba(224,160,48,.3)',
+                      borderRadius:8, padding:'6px 10px', fontSize:10, color:'#e0a030',
+                      textAlign:'center', lineHeight:1.5
+                    }}>
+                      ⚠️ <strong>{room.guest_name}</strong> still checked in.<br/>
+                      Use Check Out to settle & clear guest.
+                    </div>
+                    <button className="btn btn-danger btn-sm" onClick={onCheckout}
+                      style={{ width:'100%', justifyContent:'center', fontSize:11, fontWeight:800 }}>
+                      🚪 Check Out Guest First
+                    </button>
+                  </>
+                )}
+                {!hasGuest && (
+                  <button className="btn btn-primary btn-sm" onClick={onMarkVacant}
+                    style={{ width:'100%', justifyContent:'center' }}>
+                    ✓ Room Ready — Mark Vacant
+                  </button>
+                )}
+              </>
+            );
+          })()}
 
           {/* Utility row */}
           <div style={{ display:'flex', gap:6 }}>

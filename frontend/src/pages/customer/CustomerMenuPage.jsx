@@ -102,7 +102,7 @@ export default function CustomerMenuPage() {
     }
     publicReq('GET', `/public/qr/${qr.qrToken}/session`)
       .then(r => {
-        const { order: activeOrder, customer: savedCustomer } = r.data || {};
+        const { order: activeOrder, customer: savedCustomer, entity_type } = r.data || {};
         if (savedCustomer?.name) {
           setCustomer(savedCustomer);
           setDetailsOk(true);
@@ -111,6 +111,11 @@ export default function CustomerMenuPage() {
           setOrder(activeOrder);
           setView('status');
         } else if (savedCustomer?.name) {
+          // For rooms: guest is always known — skip details form
+          setView('menu');
+        } else if (entity_type === 'room') {
+          // Room QR but no guest checked in — still skip to menu
+          // (room service could be ordered by staff on behalf of guest)
           setView('menu');
         } else {
           setView('details');

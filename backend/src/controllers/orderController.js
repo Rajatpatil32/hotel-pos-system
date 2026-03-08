@@ -178,7 +178,18 @@ async function updateOrderStatus(req, res) {
           );
         }
       }
-      await client.query('UPDATE orders SET status=$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)', [status, orderId, tid]);
+      // Block marking 'completed' unless payment is done
+      // Exception: room-service orders are charged to room bill — allow completion
+      if (status === 'completed' && order.order_type !== 'room-service') {
+        if (order.payment_status !== 'paid' && order.payment_status !== 'room_charge') {
+          throw Object.assign(
+            new Error('Cannot complete order before payment. Please collect payment first.'),
+            { status: 422 }
+          );
+        }
+      }
+
+      await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)', [status, orderId, tid]);
     });
 
     const updated = await getOrderById(orderId, tid);

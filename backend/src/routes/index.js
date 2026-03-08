@@ -131,6 +131,8 @@ router.get('/reports/gst',               A, auth.requireRole('admin','manager'),
 router.get('/reports/payments',          A, auth.requireRole('admin','manager'), rptCtrl.paymentSummary);
 router.get('/reports/room-dues',         A, auth.requireRole('admin','manager'), rptCtrl.roomPendingDues);
 router.get('/reports/inventory',         A, auth.requireRole('admin','manager'), rptCtrl.inventoryReport);
+router.get('/reports/settings',          A, auth.requireRole('admin','manager'), rptCtrl.getHotelSettings);
+router.put('/reports/settings',          A, auth.requireRole('admin','manager'), rptCtrl.updateHotelSettings);
 
 // Hotel Operations History (view-only)
 const A_ROLE = [A, auth.requireRole('admin','manager')];
@@ -149,6 +151,7 @@ router.delete('/comments/:id',           A, ...v.uuidParam('id'), commentCtrl.de
 
 // Room Requests
 router.get   ('/room-requests',          A, requestCtrl.getRequests);
+router.get   ('/room-requests/all',      A, requestCtrl.getAllRequests);
 router.post  ('/room-requests',          A, requestCtrl.createRequest);
 router.patch ('/room-requests/:id',      A, ...v.uuidParam('id'), requestCtrl.updateRequest);
 router.delete('/room-requests/:id',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), requestCtrl.deleteRequest);
