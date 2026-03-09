@@ -4,14 +4,21 @@ const { logger } = require('../utils/logger');
 // ── Hotel Settings (GSTIN etc.) ───────────────────────────
 async function getHotelSettings(req, res) {
   try {
+    const tid = req.tenantId;
     let rows = [];
     try {
-      const r = await query('SELECT key, value FROM hotel_settings');
-      rows = r.rows;
+      // Try tenant-scoped first, fall back to global settings (single-tenant)
+      const r = await query(
+        `SELECT key, value FROM hotel_settings WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY tenant_id DESC NULLS LAST`,
+        [tid]
+      );
+      // Deduplicate: tenant-specific wins over global
+      const seen = new Set();
+      rows = r.rows.filter(row => { if (seen.has(row.key)) return false; seen.add(row.key); return true; });
     } catch { /* table may not exist yet */ }
     const settings = {};
     rows.forEach(r => { settings[r.key] = r.value; });
-    // Also include env fallbacks
+    // Env fallbacks
     if (!settings.hotel_gst_number) settings.hotel_gst_number = process.env.HOTEL_GST_NUMBER || process.env.HOTEL_GST || '';
     if (!settings.hotel_name)       settings.hotel_name       = process.env.HOTEL_NAME || '';
     res.json({ success:true, data:settings });
@@ -22,16 +29,31 @@ async function getHotelSettings(req, res) {
 
 async function updateHotelSettings(req, res) {
   try {
-    const { hotel_gst_number, hotel_name } = req.body;
+    const tid = req.tenantId;
+    const { hotel_gst_number, hotel_name, qr_payment_mode } = req.body;
     const updates = [];
     if (hotel_gst_number !== undefined) updates.push(['hotel_gst_number', hotel_gst_number]);
     if (hotel_name       !== undefined) updates.push(['hotel_name',       hotel_name]);
+    if (qr_payment_mode  !== undefined) {
+      if (!['after_order','before_order'].includes(qr_payment_mode))
+        return res.status(422).json({ success:false, error:'qr_payment_mode must be after_order or before_order' });
+      updates.push(['qr_payment_mode', qr_payment_mode]);
+    }
     for (const [key, value] of updates) {
-      await query(
-        `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
-         ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
-        [key, value]
-      );
+      // Try tenant-scoped upsert; fall back to global (single-tenant no tenant_id column)
+      try {
+        await query(
+          `INSERT INTO hotel_settings (key,value,tenant_id,updated_at) VALUES ($1,$2,$3,NOW())
+           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
+          [key, value, tid]
+        );
+      } catch {
+        await query(
+          `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
+           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
+          [key, value]
+        );
+      }
     }
     res.json({ success:true, message:'Settings saved' });
   } catch(err) {
@@ -69,7 +91,7 @@ async function dailySalesSummary(req, res) {
         COUNT(*) FILTER (WHERE order_type='takeaway')::int      AS takeaway_count
       FROM orders
       WHERE created_at::date = $1
-        AND (tenant_id=$2 OR tenant_id IS NULL)`, [date, tid]);
+        AND tenant_id = $2`, [date, tid]);
 
     const byPaymode = await query(`
       SELECT p.payment_mode, COUNT(p.id)::int AS transactions,
@@ -77,7 +99,7 @@ async function dailySalesSummary(req, res) {
       FROM payments p
       JOIN orders o ON o.id=p.order_id
       WHERE p.paid_at::date=$1
-        AND (o.tenant_id=$2 OR o.tenant_id IS NULL)
+        AND o.tenant_id = $2
       GROUP BY p.payment_mode`, [date, tid]);
 
     res.json({
@@ -111,7 +133,7 @@ async function itemWiseSales(req, res) {
       JOIN orders o ON o.id=oi.order_id
       WHERE o.created_at::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
-        AND (o.tenant_id=$3 OR o.tenant_id IS NULL)
+        AND o.tenant_id = $3
       GROUP BY o.created_at::date, oi.item_name, o.order_type
       ORDER BY date DESC, revenue DESC
       LIMIT $4`, [from, to, tid, limit]);
@@ -140,7 +162,7 @@ async function gstSummary(req, res) {
       JOIN orders o ON o.id=oi.order_id
       WHERE o.created_at::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
-        AND (o.tenant_id=$3 OR o.tenant_id IS NULL)
+        AND o.tenant_id = $3
       GROUP BY oi.gst_percent
       ORDER BY oi.gst_percent`, [from, to, tid]);
 
@@ -157,7 +179,7 @@ async function gstSummary(req, res) {
       JOIN orders o ON o.id=oi.order_id
       WHERE o.created_at::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
-        AND (o.tenant_id=$3 OR o.tenant_id IS NULL)
+        AND o.tenant_id = $3
       GROUP BY o.created_at::date, oi.gst_percent
       ORDER BY date DESC, oi.gst_percent`, [from, to, tid]);
 
@@ -207,7 +229,7 @@ async function paymentSummary(req, res) {
       FROM payments p
       JOIN orders o ON o.id=p.order_id
       WHERE p.paid_at::date BETWEEN $1 AND $2
-        AND (o.tenant_id=$3 OR o.tenant_id IS NULL)
+        AND o.tenant_id = $3
       GROUP BY p.paid_at::date, p.payment_mode
       ORDER BY date DESC, total_amount DESC`, [from, to, tid]);
 
@@ -246,7 +268,7 @@ async function roomPendingDues(req, res) {
         ), 0)::numeric AS food_due
       FROM rooms rm
       WHERE rm.status IN ('occupied','cleaning')
-        AND (rm.tenant_id=$1 OR rm.tenant_id IS NULL)
+        AND rm.tenant_id = $1
       ORDER BY total_due DESC
     `, [tid]);
 
@@ -275,7 +297,7 @@ async function inventoryReport(req, res) {
       LEFT JOIN order_items oi ON oi.menu_item_id = m.id
       LEFT JOIN orders o ON o.id = oi.order_id
       WHERE m.is_available = true
-        AND (m.tenant_id=$1 OR m.tenant_id IS NULL)
+        AND m.tenant_id = $1
       GROUP BY m.id, c.name
       ORDER BY m.stock_quantity ASC
     `, [tid]);
@@ -292,25 +314,73 @@ async function roomOccupancyHistory(req, res) {
     const tid  = req.tenantId;
     const from = date_from || new Date().toISOString().slice(0,10);
     const to   = date_to   || from;
-    const p = [tid, from, to];
-    let extra = '';
-    if (status) { p.push(status); extra = ` AND r.status=$${p.length}`; }
-    const r = await query(`
-      SELECT r.room_number, r.room_type, r.floor, r.status,
-             r.guest_name, r.guest_phone,
-             r.check_in_date, r.check_out_date, r.notes,
-             s.name AS assigned_staff_name, r.updated_at
-      FROM rooms r
-      LEFT JOIN staff s ON s.id=r.assigned_staff_id
-      WHERE (r.tenant_id=$1 OR r.tenant_id IS NULL)
+
+    // ── Part 1: Checked-out stays from permanent log ────────
+    // guest_stay_log is written on every checkout/settle so history
+    // is NEVER lost when the rooms row is cleared.
+    const logRows = await query(`
+      SELECT
+        gl.room_number, gl.room_type, gl.floor,
+        'checked_out'            AS status,
+        gl.guest_name, gl.guest_phone,
+        gl.check_in_date, gl.check_out_date,
+        gl.actual_checkout_at,
+        gl.nights_stayed,
+        gl.rate_per_night,
+        gl.advance_payment, gl.advance_payment_mode,
+        gl.balance_paid, gl.payment_mode,
+        gl.total_collected,
+        gl.checkout_type,
+        gl.notes,
+        NULL                     AS assigned_staff_name,
+        gl.actual_checkout_at    AS updated_at
+      FROM guest_stay_log gl
+      WHERE gl.tenant_id = $1
         AND (
-          (r.check_in_date BETWEEN $2 AND $3)
-          OR (r.check_out_date BETWEEN $2 AND $3)
-          OR (r.status='occupied' AND r.check_in_date<=$3)
-        ) ${extra}
-      ORDER BY r.room_number`, p);
-    res.json({ success:true, data:r.rows });
-  } catch(e) { logger.error('roomOccupancyHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
+          gl.check_in_date  BETWEEN $2 AND $3
+          OR gl.check_out_date BETWEEN $2 AND $3
+          OR gl.actual_checkout_at::date BETWEEN $2 AND $3
+        )
+      ORDER BY gl.actual_checkout_at DESC`, [tid, from, to]);
+
+    // ── Part 2: Currently occupied rooms (not yet checked out) ─
+    const liveRows = await query(`
+      SELECT
+        r.room_number, r.room_type, r.floor,
+        r.status,
+        r.guest_name, r.guest_phone,
+        r.check_in_date, r.check_out_date,
+        NULL                     AS actual_checkout_at,
+        GREATEST((CURRENT_DATE - r.check_in_date)::int, 1) AS nights_stayed,
+        r.rate_per_night,
+        COALESCE(r.advance_payment,0) AS advance_payment,
+        r.advance_payment_mode,
+        0                        AS balance_paid,
+        NULL                     AS payment_mode,
+        0                        AS total_collected,
+        NULL                     AS checkout_type,
+        r.notes,
+        s.name                   AS assigned_staff_name,
+        r.updated_at
+      FROM rooms r
+      LEFT JOIN staff s ON s.id = r.assigned_staff_id
+      WHERE r.tenant_id = $1
+        AND r.status = 'occupied'
+        AND r.check_in_date IS NOT NULL
+        AND (
+          r.check_in_date  BETWEEN $2 AND $3
+          OR r.check_out_date BETWEEN $2 AND $3
+          OR r.check_in_date <= $3
+        )
+      ORDER BY r.room_number`, [tid, from, to]);
+
+    // Merge: log entries first (most recent checkout first), then live occupied
+    const combined = [...logRows.rows, ...liveRows.rows];
+    res.json({ success:true, data: combined });
+  } catch(e) {
+    logger.error('roomOccupancyHistory:', e);
+    res.status(500).json({ success:false, error:'Failed to fetch room history' });
+  }
 }
 
 // ── Room Service Orders History ────────────────────────────
@@ -336,7 +406,7 @@ async function roomServiceHistory(req, res) {
       JOIN rooms rm ON rm.id=o.room_id
       LEFT JOIN order_items oi ON oi.order_id=o.id
       LEFT JOIN staff s ON s.id=o.assigned_staff_id
-      WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)
+      WHERE o.tenant_id = $1
         AND o.order_type='room-service'
         AND o.created_at::date BETWEEN $2 AND $3
         ${extra}
@@ -366,7 +436,7 @@ async function paymentsHistory(req, res) {
       LEFT JOIN rooms rm ON rm.id=o.room_id
       LEFT JOIN restaurant_tables tbl ON tbl.id=o.table_id
       LEFT JOIN users u ON u.id=p.processed_by
-      WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)
+      WHERE o.tenant_id = $1
         AND p.paid_at::date BETWEEN $2 AND $3
         ${extra}
       ORDER BY p.paid_at DESC`, p);
@@ -394,7 +464,7 @@ async function dailyRevenueSummary(req, res) {
         COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS pending_payments
       FROM orders o
       LEFT JOIN payments p ON p.order_id=o.id
-      WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)
+      WHERE o.tenant_id = $1
         AND o.created_at::date BETWEEN $2 AND $3
         AND o.status NOT IN ('cancelled')
       GROUP BY o.created_at::date
@@ -422,7 +492,7 @@ async function housekeepingHistory(req, res) {
         FROM room_tasks rt
         LEFT JOIN rooms r ON r.id=rt.room_id
         LEFT JOIN staff s ON s.id=rt.assigned_staff_id
-        WHERE (rt.tenant_id=$1 OR rt.tenant_id IS NULL)
+        WHERE rt.tenant_id = $1
           AND rt.created_at::date BETWEEN $2 AND $3 ${extra}
         ORDER BY rt.created_at DESC`, p);
       rows = r.rows;
@@ -453,7 +523,7 @@ async function guestStayLog(req, res) {
               WHERE o.room_id=r.id AND o.payment_status='pending') AS pending_amount,
              r.updated_at
       FROM rooms r
-      WHERE (r.tenant_id=$1 OR r.tenant_id IS NULL)
+      WHERE r.tenant_id = $1
         AND r.guest_name IS NOT NULL
         AND (
           r.check_in_date BETWEEN $2 AND $3
@@ -483,7 +553,7 @@ async function maintenanceHistory(req, res) {
         FROM room_tasks rt
         LEFT JOIN rooms r ON r.id=rt.room_id
         LEFT JOIN staff s ON s.id=rt.assigned_staff_id
-        WHERE (rt.tenant_id=$1 OR rt.tenant_id IS NULL)
+        WHERE rt.tenant_id = $1
           AND rt.task_type='maintenance'
           AND rt.created_at::date BETWEEN $2 AND $3 ${extra}
         ORDER BY rt.created_at DESC`, p);

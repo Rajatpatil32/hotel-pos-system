@@ -26,6 +26,7 @@ router.post('/super/login', v.loginValidator, authCtrl.superLogin);
 // QR: Public customer menu & ordering (no auth)
 router.get ('/public/:slug/menu',                qrCtrl.getPublicMenu);
 router.post('/public/:slug/orders',              qrCtrl.placePublicOrder);
+router.get ('/public/:slug/settings',            qrCtrl.getPublicSettings);
 router.get ('/public/orders/:id/status',         qrCtrl.getPublicOrderStatus);
 router.patch('/public/orders/:id/cancel',          qrCtrl.cancelPublicOrder);
 router.get  ('/public/qr/:token/session',           qrCtrl.getQRSession);
@@ -107,13 +108,14 @@ router.post  ('/orders/:id/add-items',   A, auth.requireRole('admin','manager'),
 router.get   ('/tables/:table_id/active-order', A, ...v.uuidParam('table_id'), orderCtrl.getActiveOrderForTable);
 // Billing
 router.post('/billing/orders/:id/payment',    A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('id'), v.paymentValidator, billingCtrl.recordPayment);
+router.post('/billing/orders/:id/approve-payment', A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('id'), billingCtrl.approveQRPayment);
 router.get ('/billing/orders/:id/invoice',    A, ...v.uuidParam('id'), billingCtrl.getInvoice);
 router.get ('/billing/rooms/:room_id/ledger', A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('room_id'), billingCtrl.getRoomLedger);
 router.post('/billing/rooms/:room_id/settle', A, auth.requireRole('admin','manager','cashier'), ...v.uuidParam('room_id'), billingCtrl.settleRoomLedger);
 
 // Rooms — full CRUD
 router.get   ('/rooms',                  A, roomCtrl.getRooms);
-router.post  ('/rooms',                  A, auth.requireRole('admin','manager'), roomCtrl.createRoom);
+router.post  ('/rooms',                  A, auth.requireRole('admin','manager'), v.createRoomValidator, roomCtrl.createRoom);
 // Static room routes MUST come before /:id to avoid UUID matching
 router.get   ('/rooms/dues',             A, auth.requireRole('admin','manager'), roomCtrl.getAllRoomDues);
 // Parameterized routes after static ones
@@ -152,13 +154,13 @@ router.delete('/comments/:id',           A, ...v.uuidParam('id'), commentCtrl.de
 // Room Requests
 router.get   ('/room-requests',          A, requestCtrl.getRequests);
 router.get   ('/room-requests/all',      A, requestCtrl.getAllRequests);
-router.post  ('/room-requests',          A, requestCtrl.createRequest);
+router.post  ('/room-requests',          A, v.roomRequestValidator, requestCtrl.createRequest);
 router.patch ('/room-requests/:id',      A, ...v.uuidParam('id'), requestCtrl.updateRequest);
 router.delete('/room-requests/:id',      A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), requestCtrl.deleteRequest);
 
 // Staff management
 router.get   ('/staff',                  A, auth.requireRole('admin','manager'), staffCtrl.listStaff);
-router.post  ('/staff',                  A, auth.requireRole('admin','manager'), staffCtrl.createStaff);
+router.post  ('/staff',                  A, auth.requireRole('admin','manager'), v.createStaffValidator, staffCtrl.createStaff);
 router.get   ('/staff/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.getStaff);
 router.patch ('/staff/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.updateStaff);
 router.delete('/staff/:id',              A, auth.requireRole('admin'),           ...v.uuidParam('id'), staffCtrl.deleteStaff);

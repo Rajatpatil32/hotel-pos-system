@@ -9,6 +9,7 @@ const rateLimit    = require('express-rate-limit');
 const { testConnection } = require('./config/database');
 const { logger }   = require('./utils/logger');
 const routes       = require('./routes/index');
+const errorHandler = require('./middleware/errorHandler');
 
 const app  = express();
 const PORT = process.env.PORT || 4000;
@@ -41,6 +42,14 @@ app.use('/api/super/login', rateLimit({
   standardHeaders: true, legacyHeaders: false,
 }));
 
+// Public QR order endpoints — stricter limit to prevent order spam
+app.use('/api/public', rateLimit({
+  windowMs: 60 * 1000,       // 1 minute
+  max: parseInt(process.env.QR_RATE_LIMIT_MAX || '60'),
+  standardHeaders: true, legacyHeaders: false,
+  message: { success:false, error:'Too many requests. Please slow down.' },
+}));
+
 // Global rate limiter — generous for polling-heavy hotel POS
 // Staff polls orders/badges every 8s across multiple tabs
 // 3000 per 15min = ~200/min which handles a busy hotel fine
@@ -56,10 +65,7 @@ app.use(rateLimit({
 app.get('/health', (_req, res) => res.json({ status:'ok', time:new Date() }));
 app.use('/api', routes);
 app.use((_req, res) => res.status(404).json({ success:false, error:'Endpoint not found' }));
-app.use((err, _req, res, _next) => {
-  logger.error(err);
-  res.status(err.status || 500).json({ success:false, error: err.message || 'Internal server error' });
-});
+app.use(errorHandler);
 
 async function start() {
   await testConnection();

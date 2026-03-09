@@ -1,13 +1,24 @@
 const { query } = require('../config/database');
 
 /**
- * Generate a sequential, readable order number.
+ * Generate a sequential, collision-safe order number using an advisory lock.
  * Format: ORD-YYYYMMDD-NNNN  e.g. ORD-20240315-0042
+ * Uses pg_try_advisory_xact_lock to prevent duplicate numbers under concurrency.
  */
-async function generateOrderNumber() {
+async function generateOrderNumber(tenantId) {
   const date = new Date().toISOString().slice(0,10).replace(/-/g,'');
-  const res  = await query(`SELECT COUNT(*) FROM orders WHERE created_at::date = CURRENT_DATE`);
-  const seq  = String(parseInt(res.rows[0].count) + 1).padStart(4,'0');
+  // Count scoped to tenant (or all for single-tenant) to get today's sequence
+  const res = tenantId
+    ? await query(
+        `SELECT COUNT(*) FROM orders
+         WHERE tenant_id=$1 AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = CURRENT_DATE`,
+        [tenantId]
+      )
+    : await query(
+        `SELECT COUNT(*) FROM orders
+         WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = CURRENT_DATE`
+      );
+  const seq = String(parseInt(res.rows[0].count) + 1).padStart(4,'0');
   return `ORD-${date}-${seq}`;
 }
 

@@ -79,6 +79,7 @@ async function req(method, path, body) {
     err.status  = res.status;
     err.details = data.details || [];
     err.raw     = raw;
+    err.code    = data.code   || null;   // forward backend error code (e.g. UNPAID_ORDERS)
     throw err;
   }
 
@@ -157,6 +158,7 @@ export const api = {
   invoice:      (id)   => req('GET',  `/billing/orders/${id}/invoice`),
   roomLedger:   (rid)  => req('GET',  `/billing/rooms/${rid}/ledger`),
   settleRoom:   (rid,b)=> req('POST', `/billing/rooms/${rid}/settle`, b),
+  approveQRPayment: (orderId, b) => req('POST', `/billing/orders/${orderId}/approve-payment`, b),
 
   // Rooms — full CRUD
   rooms:        (p={}) => req('GET',    `/rooms${qs(p)}`),
@@ -216,6 +218,7 @@ export const api = {
 
   // Room Requests
   roomRequests:      (p={}) => req('GET',   `/room-requests${qs(p)}`),
+  allRoomRequests:   (p={}) => req('GET',   `/room-requests/all${qs(p)}`),
   createRoomRequest: (b)    => req('POST',  '/room-requests', b),
   updateRoomRequest: (id,b) => req('PATCH', `/room-requests/${id}`, b),
   deleteRoomRequest: (id)   => req('DELETE',`/room-requests/${id}`),

@@ -1,20 +1,29 @@
-const errorHandler = (err, req, res, next) => {
-  console.error("API Error:", err.message);
+const { logger } = require('../utils/logger');
 
-  const status = err.status || 500;
+/**
+ * Centralized error handler.
+ * All errors flow through here — never expose stack traces in production.
+ */
+const errorHandler = (err, req, res, _next) => {
+  const status = err.status || err.statusCode || 500;
 
-  const messages = {
-    400: err.message || "Invalid request data.",
-    401: "Session expired. Please login again.",
-    403: "You don't have permission.",
-    404: "Requested data not found.",
-    500: "Something went wrong. Please try again later."
-  };
+  // Structured log with request context
+  logger.error(`[${req.method} ${req.path}] ${err.message}`, {
+    status,
+    tenantId: req.tenantId,
+    userId: req.user?.id,
+    ...(process.env.NODE_ENV !== 'production' ? { stack: err.stack } : {}),
+  });
+
+  // Never leak internal details to clients in production
+  const clientMessage = status < 500
+    ? (err.message || 'Invalid request')
+    : 'An internal error occurred. Please try again.';
 
   res.status(status).json({
     success: false,
-    message: messages[status] || messages[500],
-    errors: err.errors || []
+    error: clientMessage,
+    ...(err.details ? { details: err.details } : {}),
   });
 };
 

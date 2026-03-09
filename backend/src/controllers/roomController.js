@@ -13,7 +13,7 @@ async function getRooms(req, res) {
         s.id    AS assigned_staff_id
       FROM rooms r
       LEFT JOIN staff s ON s.id = r.assigned_staff_id
-      WHERE (r.tenant_id=$1 OR r.tenant_id IS NULL)`;
+      WHERE r.tenant_id = $1`;
     const p = [req.tenantId];
     if (status) { p.push(status); sql += ` AND r.status=$${p.length}`; }
     sql += ` ORDER BY r.room_number`;
@@ -32,8 +32,9 @@ async function createRoom(req, res) {
     if (!room_number?.toString().trim())
       return res.status(422).json({ success:false, error:'Room number is required' });
 
-    // Generate a unique QR token if not provided
-    const token = qr_token || `room-${req.tenantId.slice(0,8)}-${room_number}-${Date.now()}`;
+    // Generate a cryptographically secure QR token
+    const { randomUUID } = require('crypto');
+    const token = qr_token || randomUUID();
 
     const r = await query(
       `INSERT INTO rooms (room_number, room_type, floor, rate_per_night, qr_token, status, tenant_id)
@@ -59,12 +60,12 @@ async function updateRoom(req, res) {
          floor         = COALESCE($3, floor),
          rate_per_night= COALESCE($4, rate_per_night),
          updated_at    = NOW()
-       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
+       WHERE id=$5 AND tenant_id = $6 AND status='vacant' RETURNING *`,
       [room_number, room_type, floor, rate_per_night, req.params.id, req.tenantId]
     );
     if (!r.rows.length) {
       // Check if exists but occupied
-      const exists = await query('SELECT status FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
+      const exists = await query('SELECT status FROM rooms WHERE id=$1 AND tenant_id = $2', [req.params.id, req.tenantId]);
       if (exists.rows.length && exists.rows[0].status !== 'vacant')
         return res.status(409).json({ success:false, error:'Cannot edit an occupied or maintenance room. Check out the guest first.' });
       return res.status(404).json({ success:false, error:'Room not found' });
@@ -82,20 +83,20 @@ async function deleteRoom(req, res) {
   try {
     // Block if occupied or has pending orders
     const occupied = await query(
-      `SELECT id FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status='occupied'`,
+      `SELECT id FROM rooms WHERE id=$1 AND tenant_id = $2 AND status='occupied'`,
       [req.params.id, req.tenantId]
     );
     if (occupied.rows.length)
       return res.status(409).json({ success:false, error:'Cannot delete an occupied room. Check out the guest first.' });
 
     const hasOrders = await query(
-      `SELECT id FROM orders WHERE room_id=$1 AND status NOT IN ('completed','cancelled') LIMIT 1`,
-      [req.params.id]
+      `SELECT id FROM orders WHERE room_id=$1 AND tenant_id=$2 AND status NOT IN ('completed','cancelled') LIMIT 1`,
+      [req.params.id, req.tenantId]
     );
     if (hasOrders.rows.length)
       return res.status(409).json({ success:false, error:'Room has active orders. Complete them before deleting.' });
 
-    await query('DELETE FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
+    await query('DELETE FROM rooms WHERE id=$1 AND tenant_id = $2', [req.params.id, req.tenantId]);
     res.json({ success:true });
   } catch(e) {
     logger.error('deleteRoom:', e);
@@ -105,50 +106,117 @@ async function deleteRoom(req, res) {
 
 // ── Check In ───────────────────────────────────────────────
 async function checkIn(req, res) {
-  // try {
+  try {
     const {
       guest_name, guest_phone, check_in_date, check_out_date,
       advance_payment=0, advance_payment_mode=null, advance_payment_ref=null
     } = req.body;
-    console.log("req-->",req.body)
     const r = await query(
       `UPDATE rooms SET
          status='occupied', guest_name=$1, guest_phone=$2,
          check_in_date=$3, check_out_date=$4,
-         advance_payment=$5::numeric, advance_payment_mode=$6, advance_payment_ref=$7,
-         advance_paid_at=CASE WHEN $5::numeric > 0 THEN NOW() ELSE NULL END,
+         advance_payment=$5:: numeric, advance_payment_mode=$6, advance_payment_ref=$7,
+         advance_paid_at=CASE WHEN $5:: numeric > 0 THEN NOW() ELSE NULL END,
          updated_at=NOW()
-       WHERE id=$8 AND (tenant_id=$9 OR tenant_id IS NULL) AND status='vacant' RETURNING *`,
+       WHERE id=$8 AND tenant_id = $9 AND status='vacant' RETURNING *`,
       [guest_name, guest_phone||null, check_in_date, check_out_date,
        parseFloat(advance_payment)||0, advance_payment_mode||null, advance_payment_ref||null,
        req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(409).json({ success:false, error:'Room not available for check-in (may be occupied or in maintenance)' });
     res.json({ success:true, data:r.rows[0] });
-  // } catch(e) {
-  //   logger.error('checkIn:', e);
-  //   res.status(500).json({ success:false, error:'Check-in failed. Please try again.' });
-  // }
+  } catch(e) {
+    logger.error('checkIn:', e);
+    res.status(500).json({ success:false, error:'Check-in failed. Please try again.' });
+  }
 }
 
 // ── Check Out ──────────────────────────────────────────────
+// IMPORTANT: Direct checkout is only allowed when:
+//   1. No unpaid food/room-service orders exist for this room
+//   2. Room rent balance is zero (fully covered by advance)
+// If either condition fails, redirect to "Settle & Check Out" flow.
 async function checkOut(req, res) {
   try {
-    // Store room data before clearing guest info
-    const existing = await query('SELECT * FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
+    const existing = await query(
+      'SELECT * FROM rooms WHERE id=$1 AND tenant_id = $2',
+      [req.params.id, req.tenantId]
+    );
     if (!existing.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
     const prevRoom = existing.rows[0];
 
-    const r = await query(
-      `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
-         check_in_date=NULL, check_out_date=NULL,
-         advance_payment=0, advance_payment_mode=NULL, advance_payment_ref=NULL, advance_paid_at=NULL,
-         updated_at=NOW()
-       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING *`,
+    // ── GUARD 1: Unpaid food / room-service orders ──────────
+    const unpaidOrders = await query(
+      `SELECT COUNT(*)::int AS cnt FROM orders
+       WHERE room_id=$1 AND tenant_id=$2
+         AND payment_status NOT IN ('paid','room_charge','cancelled')
+         AND status NOT IN ('completed','cancelled')`,
       [req.params.id, req.tenantId]
     );
-    if (!r.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
-    res.json({ success:true, data:r.rows[0] });
+    if (unpaidOrders.rows[0].cnt > 0) {
+      return res.status(422).json({
+        success: false,
+        error: `This room has ${unpaidOrders.rows[0].cnt} unpaid order(s). Please use "Settle & Check Out" to collect payment first.`,
+        code: 'UNPAID_ORDERS',
+      });
+    }
+
+    // ── GUARD 2: Outstanding room rent balance ──────────────
+    if (prevRoom.check_in_date && parseFloat(prevRoom.rate_per_night || 0) > 0) {
+      const nights = Math.max(1, Math.floor(
+        (new Date() - new Date(prevRoom.check_in_date)) / (1000 * 60 * 60 * 24)
+      ));
+      const roomRent    = parseFloat(prevRoom.rate_per_night) * nights;
+      const advancePaid = parseFloat(prevRoom.advance_payment || 0);
+      const balanceDue  = roomRent - advancePaid;
+
+      if (balanceDue > 0.5) { // 0.5 tolerance for rounding
+        return res.status(422).json({
+          success: false,
+          error: `Room rent balance of ₹${balanceDue.toFixed(0)} is outstanding. Please use "Settle & Check Out" to collect payment first.`,
+          code: 'UNPAID_RENT',
+          balance_due: +balanceDue.toFixed(2),
+        });
+      }
+    }
+
+    // ── Log the stay before clearing ────────────────────────
+    const { withTransaction } = require('../config/database');
+    await withTransaction(async (client) => {
+      if (prevRoom.guest_name && prevRoom.check_in_date) {
+        const nights = prevRoom.check_in_date
+          ? Math.max(1, Math.floor((new Date() - new Date(prevRoom.check_in_date)) / 86400000))
+          : null;
+        await client.query(
+          `INSERT INTO guest_stay_log
+             (tenant_id, room_id, room_number, room_type, floor,
+              guest_name, guest_phone, check_in_date, check_out_date,
+              actual_checkout_at, nights_stayed, rate_per_night,
+              advance_payment, advance_payment_mode,
+              balance_paid, total_collected, checkout_by, checkout_type, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),$10,$11,$12,$13,0,$12,$14,'direct',$15)`,
+          [
+            req.tenantId, prevRoom.id, prevRoom.room_number, prevRoom.room_type, prevRoom.floor,
+            prevRoom.guest_name, prevRoom.guest_phone, prevRoom.check_in_date, prevRoom.check_out_date,
+            nights, parseFloat(prevRoom.rate_per_night || 0),
+            parseFloat(prevRoom.advance_payment || 0), prevRoom.advance_payment_mode,
+            req.user?.id || null,
+            prevRoom.notes || null,
+          ]
+        );
+      }
+
+      await client.query(
+        `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
+           check_in_date=NULL, check_out_date=NULL,
+           advance_payment=0, advance_payment_mode=NULL, advance_payment_ref=NULL, advance_paid_at=NULL,
+           updated_at=NOW()
+         WHERE id=$1 AND tenant_id = $2`,
+        [req.params.id, req.tenantId]
+      );
+    });
+
+    res.json({ success:true });
 
     // Fire WA cleaning notification (async — don't block response)
     waService.triggerCheckoutCleaning({ room: prevRoom, tenantId: req.tenantId });
@@ -167,7 +235,7 @@ async function updateRoomStatus(req, res) {
       return res.status(422).json({ success:false, error:'Status must be vacant, occupied, maintenance, or cleaning' });
 
     const r = await query(
-      `UPDATE rooms SET status=$1, updated_at=NOW() WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL) RETURNING *`,
+      `UPDATE rooms SET status=$1, updated_at=NOW() WHERE id=$2 AND tenant_id = $3 RETURNING *`,
       [status, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
@@ -196,7 +264,7 @@ async function getAllRoomDues(req, res) {
            0
          ) AS balance_due
        FROM rooms rm
-       WHERE rm.status='occupied' AND (rm.tenant_id=$1 OR rm.tenant_id IS NULL)
+       WHERE rm.status='occupied' AND rm.tenant_id = $1
        ORDER BY rm.room_number`,
       [req.tenantId]
     );
@@ -322,7 +390,7 @@ async function updateGuestInfo(req, res) {
 
     const r = await query(
       `UPDATE rooms SET ${sets.join(',')}
-       WHERE id=$${p.length-1} AND (tenant_id=$${p.length} OR tenant_id IS NULL)
+       WHERE id=$${p.length-1} AND tenant_id=$${p.length}
        RETURNING *`,
       p
     );

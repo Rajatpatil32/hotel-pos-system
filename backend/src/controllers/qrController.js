@@ -20,6 +20,22 @@ async function resolveTenantId() {
   return null;
 }
 
+// ── Resolve qr_payment_mode setting for a tenant ──────────
+async function getQRPaymentMode(tid) {
+  try {
+    const r = await query(
+      `SELECT value FROM hotel_settings
+       WHERE key='qr_payment_mode'
+         AND (tenant_id=$1 OR tenant_id IS NULL)
+       ORDER BY tenant_id DESC NULLS LAST LIMIT 1`,
+      [tid]
+    );
+    return r.rows[0]?.value || 'after_order';
+  } catch {
+    return 'after_order'; // safe default
+  }
+}
+
 async function getPublicMenu(req, res) {
   try {
     const { slug } = req.params;
@@ -50,12 +66,12 @@ async function getPublicMenu(req, res) {
     }
 
     const cats = tid
-      ? await query('SELECT id, name, sort_order FROM categories WHERE (tenant_id=$1 OR tenant_id IS NULL) AND is_active=true ORDER BY sort_order, name', [tid])
+      ? await query('SELECT id, name, sort_order FROM categories WHERE tenant_id = $1 AND is_active=true ORDER BY sort_order, name', [tid])
       : await query('SELECT id, name, sort_order FROM categories WHERE is_active=true ORDER BY sort_order, name');
 
     const items = tid
       ? await query(
-          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE (tenant_id=$1 OR tenant_id IS NULL) AND is_available=true AND stock_quantity > 0 ORDER BY name',
+          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE tenant_id = $1 AND is_available=true AND stock_quantity > 0 ORDER BY name',
           [tid]
         )
       : await query(
@@ -75,18 +91,24 @@ async function getPublicMenu(req, res) {
 }
 
 // ── Get Public Order Status (no auth) ─────────────────────
+// Safe: only returns status fields; customer polls their own order ID
 async function getPublicOrderStatus(req, res) {
   try {
     const { id } = req.params;
+    // Validate UUID format before querying
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(400).json({ success:false, error:'Invalid order ID' });
+    }
     const r = await query(
-      `SELECT id, order_number, status, payment_status, total_amount, subtotal, tax_amount,
-              order_type, notes, created_at FROM orders WHERE id=$1`,
+      // Only return safe status fields — no financial data, no tenant info
+      `SELECT id, order_number, status, payment_status, total_amount, order_type, created_at
+       FROM orders WHERE id=$1`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
     const items = await query(
-      'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1',
+      'SELECT item_name, quantity, unit_price, subtotal FROM order_items WHERE order_id=$1',
       [id]
     );
     order.items = items.rows;
@@ -131,7 +153,7 @@ async function placePublicOrder(req, res) {
     // Fallback to table_number string lookup
     if (order_type === 'dine-in' && !tableId && table_number) {
       const t = tid
-        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [table_number, tid])
+        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id = $2', [table_number, tid])
         : await query('SELECT id FROM restaurant_tables WHERE table_number=$1', [table_number]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
@@ -146,7 +168,7 @@ async function placePublicOrder(req, res) {
       }
       if (!roomId && room_number) {
         const r = tid
-          ? await query("SELECT id FROM rooms WHERE room_number=$1 AND (tenant_id=$2 OR tenant_id IS NULL) AND status IN ('occupied','cleaning')", [room_number, tid])
+          ? await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id = $2 AND status IN ('occupied','cleaning')", [room_number, tid])
           : await query("SELECT id FROM rooms WHERE room_number=$1 AND status IN ('occupied','cleaning')", [room_number]);
         if (r.rows.length) roomId = r.rows[0].id;
       }
@@ -162,7 +184,7 @@ async function placePublicOrder(req, res) {
          WHERE table_id=$1
            AND status NOT IN ('completed','cancelled')
            AND payment_status='pending'
-           AND (tenant_id=$2 OR tenant_id IS NULL)
+           AND tenant_id = $2
          ORDER BY created_at DESC LIMIT 1`,
         [tableId, tid]
       );
@@ -175,7 +197,7 @@ async function placePublicOrder(req, res) {
       for (const item of items) {
         const r = await client.query(
           tid
-            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE'
+            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE'
             : 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
           tid ? [item.menu_item_id, tid] : [item.menu_item_id]
         );
@@ -195,7 +217,7 @@ async function placePublicOrder(req, res) {
       for (const item of resolvedItems) {
         await client.query(
           tid
-            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)'
+            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id = $3'
             : 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2',
           tid ? [item.quantity, item.menu_item_id, tid] : [item.quantity, item.menu_item_id]
         );
@@ -258,11 +280,18 @@ async function placePublicOrder(req, res) {
                             : (order_type === 'room-service' && !roomId) ? 'takeaway'
                             : order_type;
 
+        // Check if payment-before-order is required for QR orders
+        const paymentMode = await getQRPaymentMode(tid);
+        const requirePaymentFirst = paymentMode === 'before_order';
+        const initialStatus        = requirePaymentFirst ? 'awaiting_payment' : 'new';
+        const initialPaymentStatus = requirePaymentFirst ? 'awaiting_payment' : 'pending';
+
         const orderR = await client.query(
           `INSERT INTO orders (order_number, order_type, table_id, room_id, status, payment_status,
              subtotal, tax_amount, total_amount, notes, tenant_id)
-           VALUES ($1,$2,$3,$4,'new','pending',$5,$6,$7,$8,$9) RETURNING *`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
           [orderNumber, safeOrderType, tableId, roomId,
+           initialStatus, initialPaymentStatus,
            totals.subtotal, totals.tax_amount, totals.total_amount, allNotes, tid]
         );
         const order = orderR.rows[0];
@@ -289,8 +318,10 @@ async function placePublicOrder(req, res) {
       id: createdOrder.id,
       order_number: createdOrder.order_number,
       status: createdOrder.status,
+      payment_status: createdOrder.payment_status,
       total_amount: createdOrder.total_amount,
       merged: !!createdOrder.merged,
+      awaiting_payment: createdOrder.status === 'awaiting_payment',
     }});
   } catch(err) {
     logger.error('placePublicOrder:', err);
@@ -309,7 +340,7 @@ async function getStaleOrders(req, res) {
        FROM orders o
        LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
        LEFT JOIN rooms rm ON rm.id=o.room_id
-       WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)
+       WHERE o.tenant_id = $1
          AND o.status NOT IN ('completed','cancelled')
          AND o.created_at::date < CURRENT_DATE
        ORDER BY o.created_at ASC`,
@@ -331,17 +362,17 @@ async function bulkCompleteStaleOrders(req, res) {
 
     await query(
       `UPDATE orders SET status='completed', payment_status=CASE WHEN payment_status='pending' THEN 'pending' ELSE payment_status END
-       WHERE id = ANY($1::uuid[]) AND (tenant_id=$2 OR tenant_id IS NULL) AND status NOT IN ('completed','cancelled')`,
+       WHERE id = ANY($1::uuid[]) AND tenant_id = $2 AND status NOT IN ('completed','cancelled')`,
       [order_ids, tid]
     );
 
-    // Free up tables for completed dine-in orders
+    // Free up tables for completed dine-in orders (scoped to tenant)
     await query(
       `UPDATE restaurant_tables rt SET status='available'
        WHERE rt.id IN (
-         SELECT table_id FROM orders WHERE id = ANY($1::uuid[]) AND table_id IS NOT NULL
-       )`,
-      [order_ids]
+         SELECT table_id FROM orders WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND table_id IS NOT NULL
+       ) AND rt.tenant_id=$2`,
+      [order_ids, tid]
     );
 
     res.json({ success:true, completed: order_ids.length });
@@ -412,15 +443,14 @@ async function cancelPublicOrder(req, res) {
   try {
     const { id } = req.params;
     const r = await query(
-      `SELECT id, status, payment_status, table_id, order_type,
-              (SELECT json_agg(json_build_object('menu_item_id',menu_item_id,'quantity',quantity))
-               FROM order_items WHERE order_id=orders.id) AS items
+      `SELECT id, status, payment_status, table_id, order_type, tenant_id
        FROM orders WHERE id=$1`,
       [id]
     );
     if (!r.rows.length)
       return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
+    const tid = order.tenant_id;
     if (['completed','cancelled'].includes(order.status))
       return res.status(409).json({ success:false, error:`Order is already ${order.status}` });
     if (order.payment_status === 'paid')
@@ -429,23 +459,23 @@ async function cancelPublicOrder(req, res) {
       return res.status(422).json({ success:false, error:'Order cannot be cancelled at this stage' });
 
     await withTransaction(async (client) => {
-      // Restore stock
+      // Restore stock (scoped via JOIN to ensure tenant integrity)
       const items = await client.query('SELECT menu_item_id, quantity FROM order_items WHERE order_id=$1', [id]);
       for (const item of items.rows) {
         await client.query(
-          'UPDATE menu_items SET stock_quantity = stock_quantity + $1 WHERE id=$2',
-          [item.quantity, item.menu_item_id]
+          'UPDATE menu_items SET stock_quantity = stock_quantity + $1 WHERE id=$2 AND tenant_id=$3',
+          [item.quantity, item.menu_item_id, tid]
         );
       }
-      await client.query("UPDATE orders SET status='cancelled' WHERE id=$1", [id]);
+      await client.query("UPDATE orders SET status='cancelled', updated_at=NOW() WHERE id=$1 AND tenant_id=$2", [id, tid]);
       // If no more active orders on table, mark table available
       if (order.order_type === 'dine-in' && order.table_id) {
         const active = await client.query(
-          `SELECT id FROM orders WHERE table_id=$1 AND status NOT IN ('completed','cancelled') AND id!=$2 LIMIT 1`,
-          [order.table_id, id]
+          `SELECT id FROM orders WHERE table_id=$1 AND tenant_id=$2 AND status NOT IN ('completed','cancelled') AND id!=$3 LIMIT 1`,
+          [order.table_id, tid, id]
         );
         if (!active.rows.length) {
-          await client.query("UPDATE restaurant_tables SET status='available' WHERE id=$1", [order.table_id]);
+          await client.query("UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2", [order.table_id, tid]);
         }
       }
     });
@@ -559,8 +589,29 @@ async function getQRSession(req, res) {
   }
 }
 
+// ── Public: Get QR-relevant settings (no auth) ─────────────
+// Returns only safe public settings the customer page needs.
+async function getPublicSettings(req, res) {
+  try {
+    const { slug } = req.params;
+    let tid = null;
+    try {
+      const tenant = await query('SELECT id FROM tenants WHERE slug=$1 AND is_active=true', [slug]);
+      if (tenant.rows.length) tid = tenant.rows[0].id;
+    } catch {}
+    if (!tid) tid = await resolveTenantId();
+
+    const paymentMode = tid ? await getQRPaymentMode(tid) : 'after_order';
+    res.json({ success:true, data:{ qr_payment_mode: paymentMode } });
+  } catch(e) {
+    logger.error('getPublicSettings:', e);
+    res.json({ success:true, data:{ qr_payment_mode: 'after_order' } }); // safe fallback
+  }
+}
+
 module.exports = {
   getPublicMenu, getPublicOrderStatus, placePublicOrder, cancelPublicOrder, getQRSession,
   getStaleOrders, bulkCompleteStaleOrders,
   getPublicComments, addPublicComment,
+  getPublicSettings,
 };

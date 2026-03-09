@@ -77,16 +77,20 @@ function DateRange({ from, to, onChange, single = false }) {
   );
 }
 
-// ── Hotel Settings (GSTIN, name) ──────────────────────────
+// ── Hotel Settings (GSTIN, name, QR payment mode) ──────────
 function SettingsPanel() {
   const toast = useToast();
-  const [form,    setForm]    = useState({ hotel_gst_number:'', hotel_name:'' });
+  const [form,    setForm]    = useState({ hotel_gst_number:'', hotel_name:'', qr_payment_mode:'after_order' });
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
 
   useEffect(() => {
     api.rptSettings()
-      .then(r => setForm({ hotel_gst_number: r.data.hotel_gst_number||'', hotel_name: r.data.hotel_name||'' }))
+      .then(r => setForm({
+        hotel_gst_number: r.data.hotel_gst_number || '',
+        hotel_name:       r.data.hotel_name       || '',
+        qr_payment_mode:  r.data.qr_payment_mode  || 'after_order',
+      }))
       .catch(e => toast(e.message,'error'))
       .finally(() => setLoading(false));
   }, [toast]);
@@ -102,31 +106,108 @@ function SettingsPanel() {
 
   if (loading) return <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28} /></div>;
 
+  const qrModes = [
+    {
+      k: 'after_order',
+      icon: '🍽️',
+      label: 'Order First, Pay Later',
+      desc: 'Customer scans QR → orders → pays at checkout. Default hotel flow.',
+    },
+    {
+      k: 'before_order',
+      icon: '💳',
+      label: 'Pay Before Order is Placed',
+      desc: 'Order is held in Awaiting Payment. Admin verifies payment → order goes to kitchen.',
+    },
+  ];
+
   return (
-    <div className="card" style={{ maxWidth:480 }}>
-      <div className="card-hd">⚙️ Hotel Settings</div>
-      <div style={{ padding:'16px 18px', display:'flex', flexDirection:'column', gap:14 }}>
-        <div>
-          <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5,
-            textTransform:'uppercase', letterSpacing:'1px' }}>Hotel Name</label>
-          <input className="field-inp" value={form.hotel_name}
-            onChange={e => setForm(f => ({...f, hotel_name:e.target.value}))}
-            placeholder="e.g. Grand Palace Hotel" />
-        </div>
-        <div>
-          <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5,
-            textTransform:'uppercase', letterSpacing:'1px' }}>GSTIN (GST Registration Number)</label>
-          <input className="field-inp" value={form.hotel_gst_number}
-            onChange={e => setForm(f => ({...f, hotel_gst_number:e.target.value.toUpperCase()}))}
-            placeholder="e.g. 27AABCU9603R1ZX" maxLength={15} style={{ fontFamily:'monospace', letterSpacing:'2px' }} />
-          <div style={{ fontSize:10, color:'var(--cream4)', marginTop:4 }}>
-            This appears on GST reports and invoices
+    <div style={{ display:'flex', flexDirection:'column', gap:18, maxWidth:520 }}>
+
+      {/* Hotel info card */}
+      <div className="card">
+        <div className="card-hd">🏨 Hotel Info</div>
+        <div style={{ padding:'16px 18px', display:'flex', flexDirection:'column', gap:14 }}>
+          <div>
+            <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5,
+              textTransform:'uppercase', letterSpacing:'1px' }}>Hotel Name</label>
+            <input className="field-inp" value={form.hotel_name}
+              onChange={e => setForm(f => ({...f, hotel_name:e.target.value}))}
+              placeholder="e.g. Grand Palace Hotel" />
+          </div>
+          <div>
+            <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5,
+              textTransform:'uppercase', letterSpacing:'1px' }}>GSTIN (GST Registration Number)</label>
+            <input className="field-inp" value={form.hotel_gst_number}
+              onChange={e => setForm(f => ({...f, hotel_gst_number:e.target.value.toUpperCase()}))}
+              placeholder="e.g. 27AABCU9603R1ZX" maxLength={15} style={{ fontFamily:'monospace', letterSpacing:'2px' }} />
+            <div style={{ fontSize:10, color:'var(--cream4)', marginTop:4 }}>
+              This appears on GST reports and invoices
+            </div>
           </div>
         </div>
-        <button className="btn btn-primary" onClick={save} disabled={saving} style={{ alignSelf:'flex-start' }}>
-          {saving ? 'Saving…' : '💾 Save Settings'}
-        </button>
       </div>
+
+      {/* QR Payment Mode card */}
+      <div className="card">
+        <div className="card-hd">📱 QR Ordering — Payment Mode</div>
+        <div style={{ padding:'14px 18px' }}>
+          <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:14, lineHeight:1.6 }}>
+            Controls what happens when a customer scans a table or room QR code and places an order.
+          </div>
+          <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+            {qrModes.map(m => (
+              <div key={m.k} onClick={() => setForm(f => ({...f, qr_payment_mode: m.k}))}
+                style={{
+                  display:'flex', gap:12, alignItems:'flex-start',
+                  padding:'13px 14px', borderRadius:10, cursor:'pointer',
+                  background: form.qr_payment_mode===m.k ? 'rgba(201,147,58,.12)' : 'var(--card3)',
+                  border: form.qr_payment_mode===m.k ? '1.5px solid rgba(201,147,58,.4)' : '1px solid rgba(255,248,230,.07)',
+                  transition:'all .15s',
+                }}>
+                <div style={{
+                  width:36, height:36, borderRadius:10, flexShrink:0, fontSize:18,
+                  display:'flex', alignItems:'center', justifyContent:'center',
+                  background: form.qr_payment_mode===m.k ? 'rgba(201,147,58,.18)' : 'rgba(255,248,230,.05)',
+                }}>{m.icon}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontSize:13, fontWeight:700,
+                    color: form.qr_payment_mode===m.k ? 'var(--gold-lt)' : 'var(--cream)',
+                    marginBottom:3 }}>{m.label}</div>
+                  <div style={{ fontSize:11, color:'var(--cream4)', lineHeight:1.5 }}>{m.desc}</div>
+                </div>
+                <div style={{ flexShrink:0, marginTop:2 }}>
+                  <div style={{
+                    width:18, height:18, borderRadius:'50%',
+                    border: form.qr_payment_mode===m.k ? '2px solid var(--gold-lt)' : '2px solid rgba(255,248,230,.2)',
+                    background: form.qr_payment_mode===m.k ? 'var(--gold-lt)' : 'transparent',
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                  }}>
+                    {form.qr_payment_mode===m.k && (
+                      <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--card)' }}/>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {form.qr_payment_mode === 'before_order' && (
+            <div style={{ marginTop:14, padding:'10px 13px', borderRadius:9,
+              background:'rgba(91,156,246,.08)', border:'1px solid rgba(91,156,246,.2)',
+              fontSize:11, color:'#5b9cf6', lineHeight:1.6 }}>
+              ℹ️ <strong>How it works:</strong> Customer scans QR → adds items → submits order →
+              sees payment instructions screen. Admin/cashier goes to Orders page → finds the
+              order marked <strong>"Awaiting Payment"</strong> → verifies payment →
+              clicks <strong>"Confirm Payment"</strong> → order appears in kitchen queue.
+            </div>
+          )}
+        </div>
+      </div>
+
+      <button className="btn btn-primary" onClick={save} disabled={saving} style={{ alignSelf:'flex-start' }}>
+        {saving ? 'Saving…' : '💾 Save Settings'}
+      </button>
     </div>
   );
 }

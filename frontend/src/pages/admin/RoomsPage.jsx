@@ -102,12 +102,19 @@ export default function RoomsPage() {
   useEffect(() => { load(); }, [load]);
 
   async function handleCheckout(room) {
-    if (!window.confirm(`Check out ${room.guest_name} from Room ${room.room_number}?\nThis cannot be undone.`)) return;
+    // If balance is due, skip the error toast and open Settle modal
+    // which handles date confirmation + payment in one guided flow.
     try {
       await api.checkOut(room.id);
       toast(`Room ${room.room_number} — ${room.guest_name} checked out`, 'success');
       load();
-    } catch(e) { toast(e.message || 'Check-out failed', 'error'); }
+    } catch(e) {
+      if (e.code === 'UNPAID_ORDERS' || e.code === 'UNPAID_RENT') {
+        setSettleRoom(room);
+      } else {
+        toast(e.message || 'Check-out failed', 'error');
+      }
+    }
   }
 
   async function handleSetMaintenance(room) {
@@ -127,15 +134,6 @@ export default function RoomsPage() {
   }
 
   async function handleMarkVacant(room) {
-    // If room still has guest data → force proper checkout to avoid data loss
-    if (room.guest_name) {
-      toast(
-        `Room ${room.room_number} still has a guest (${room.guest_name}). ` +
-        `Please use "Check Out" to properly clear the guest and settle dues.`,
-        'error'
-      );
-      return;
-    }
     if (!window.confirm(`Mark Room ${room.room_number} as vacant?`)) return;
     try {
       await api.roomStatus(room.id, { status:'vacant' });
@@ -859,36 +857,12 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
               🧹 Set Cleaning
             </button>
           )}
-          {(isMaintenance || isCleaning) && isAdmin && (() => {
-            const hasGuest = !!room.guest_name;
-            return (
-              <>
-                {hasGuest && (
-                  <>
-                    {/* Guest data still present — must checkout first */}
-                    <div style={{
-                      background:'rgba(224,160,48,.1)', border:'1px solid rgba(224,160,48,.3)',
-                      borderRadius:8, padding:'6px 10px', fontSize:10, color:'#e0a030',
-                      textAlign:'center', lineHeight:1.5
-                    }}>
-                      ⚠️ <strong>{room.guest_name}</strong> still checked in.<br/>
-                      Use Check Out to settle & clear guest.
-                    </div>
-                    <button className="btn btn-danger btn-sm" onClick={onCheckout}
-                      style={{ width:'100%', justifyContent:'center', fontSize:11, fontWeight:800 }}>
-                      🚪 Check Out Guest First
-                    </button>
-                  </>
-                )}
-                {!hasGuest && (
-                  <button className="btn btn-primary btn-sm" onClick={onMarkVacant}
-                    style={{ width:'100%', justifyContent:'center' }}>
-                    ✓ Room Ready — Mark Vacant
-                  </button>
-                )}
-              </>
-            );
-          })()}
+          {(isMaintenance || isCleaning) && isAdmin && (
+            <button className="btn btn-primary btn-sm" onClick={onMarkVacant}
+              style={{ width:'100%', justifyContent:'center' }}>
+              ✓ Cleaning Done — Mark Vacant
+            </button>
+          )}
 
           {/* Utility row */}
           <div style={{ display:'flex', gap:6 }}>
@@ -1249,53 +1223,227 @@ function LedgerModal({ room, onClose }) {
 /* ── Settle Modal ───────────────────────────────────────── */
 function SettleModal({ room, onClose, onDone }) {
   const toast = useToast();
-  const [mode,setMode]=useState('cash'); const [ref,setRef]=useState('');
-  const [data,setData]=useState(null); const [loading,setLoading]=useState(false); const [dataLoading,setDataLoading]=useState(true);
-  useEffect(()=>{ api.roomLedger(room.id).then(r=>setData(r.data)).catch(()=>{}).finally(()=>setDataLoading(false)); },[room.id]);
+
+  // ── Step 1: Confirm dates ──────────────────────────────
+  // ── Step 2: Collect payment ───────────────────────────
+  const [step, setStep] = useState(1);
+
+  // Date fields — pre-filled from room data, editable before locking in
+  const fmt = d => d ? (typeof d === 'string' ? d.slice(0,10) : new Date(d).toISOString().slice(0,10)) : '';
+  const [checkIn,  setCheckIn]  = useState(fmt(room.check_in_date));
+  const [checkOut, setCheckOut] = useState(fmt(room.check_out_date));
+
+  const [mode, setMode] = useState('cash');
+  const [ref,  setRef]  = useState('');
+  const [data, setData] = useState(null);
+  const [loading,     setLoading]     = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
+
+  // Load ledger with potentially-updated dates
+  const loadLedger = () => {
+    setDataLoading(true);
+    api.roomLedger(room.id)
+      .then(r => setData(r.data))
+      .catch(() => {})
+      .finally(() => setDataLoading(false));
+  };
+
+  useEffect(() => { loadLedger(); }, [room.id]);
+
+  // Compute nights from the confirmed dates (not server value, in case dates were changed)
+  const confirmedNights = checkIn && checkOut
+    ? Math.max(1, Math.floor((new Date(checkOut) - new Date(checkIn)) / 86400000))
+    : data?.nights || 0;
+  const ratePerNight   = parseFloat(data?.rate_per_night || room.rate_per_night || 0);
+  const grossRent      = ratePerNight * confirmedNights;
+  const advancePaid    = parseFloat(data?.advance_payment || room.advance_payment || 0);
+  const balanceDue     = Math.max(0, grossRent - advancePaid);
+
   async function handleSettle() {
+    if (!mode) { toast('Select a payment mode', 'error'); return; }
     setLoading(true);
-    try { await api.settleRoom(room.id,{payment_mode:mode,transaction_reference:ref}); onDone(); }
-    catch(e) { toast(e.message||'Settlement failed','error'); }
-    finally { setLoading(false); }
+    try {
+      await api.settleRoom(room.id, { payment_mode: mode, transaction_reference: ref });
+      onDone();
+    } catch(e) {
+      toast(e.message || 'Settlement failed', 'error');
+    } finally {
+      setLoading(false);
+    }
   }
+
+  const inpSt = {
+    background: 'var(--card3)', border: '1px solid rgba(255,248,230,.12)',
+    borderRadius: 8, padding: '8px 12px', color: 'var(--cream)',
+    fontSize: 13, width: '100%', fontFamily: 'inherit',
+  };
+
   return (
-    <Modal title={`Settle Room ${room.room_number}`} subtitle={room.guest_name} onClose={onClose} maxWidth={420}>
-      {dataLoading ? <div style={{display:'flex',justifyContent:'center',padding:24}}><Spinner/></div> : (
+    <Modal title={`Settle & Check Out — Room ${room.room_number}`}
+      subtitle={room.guest_name} onClose={onClose} maxWidth={460}>
+
+      {/* ── Step indicators ── */}
+      <div style={{ display:'flex', gap:0, marginBottom:20, borderRadius:10, overflow:'hidden',
+        border:'1px solid rgba(255,248,230,.1)' }}>
+        {[['1','Confirm Dates'],['2','Collect Payment']].map(([n, label], si) => (
+          <div key={n} style={{
+            flex:1, padding:'10px 0', textAlign:'center', fontSize:11, fontWeight:700,
+            background: step === si+1 ? 'rgba(201,147,58,.18)' : 'var(--card3)',
+            color: step === si+1 ? 'var(--gold-lt)' : 'var(--cream4)',
+            borderRight: si===0 ? '1px solid rgba(255,248,230,.1)' : 'none',
+            cursor: si+1 < step ? 'pointer' : 'default',
+            transition: 'all .15s',
+          }} onClick={() => { if (si+1 < step) setStep(si+1); }}>
+            <span style={{ display:'inline-flex', alignItems:'center', justifyContent:'center',
+              width:18, height:18, borderRadius:'50%', fontSize:10, fontWeight:900, marginRight:6,
+              background: step > si+1 ? 'var(--green)' : step===si+1 ? 'var(--gold-lt)' : 'rgba(255,248,230,.12)',
+              color: step >= si+1 ? 'var(--card)' : 'var(--cream4)',
+            }}>{step > si+1 ? '✓' : n}</span>
+            {label}
+          </div>
+        ))}
+      </div>
+
+      {/* ── STEP 1: Confirm Dates ── */}
+      {step === 1 && (
         <>
-          {data&&(
-            <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:16}}>
-              <div style={{fontSize:11,fontWeight:700,color:'var(--gold)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>
-                💳 Full &amp; Final Payment — Room {room.room_number}
+          <div style={{ background:'rgba(201,147,58,.07)', border:'1px solid rgba(201,147,58,.18)',
+            borderRadius:10, padding:'12px 14px', marginBottom:16, fontSize:12, color:'var(--gold-lt)' }}>
+            📅 Verify check-in and check-out dates before collecting payment.
+            Edit if the guest stayed longer or shorter.
+          </div>
+
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:14 }}>
+            <div>
+              <label style={{ fontSize:10, color:'var(--cream4)', display:'block', marginBottom:5,
+                textTransform:'uppercase', letterSpacing:.8 }}>Check-in Date</label>
+              <input type="date" value={checkIn} onChange={e => setCheckIn(e.target.value)} style={inpSt} />
+            </div>
+            <div>
+              <label style={{ fontSize:10, color:'var(--cream4)', display:'block', marginBottom:5,
+                textTransform:'uppercase', letterSpacing:.8 }}>Check-out Date</label>
+              <input type="date" value={checkOut} min={checkIn}
+                onChange={e => setCheckOut(e.target.value)} style={inpSt} />
+            </div>
+          </div>
+
+          {/* Live bill preview */}
+          {dataLoading
+            ? <div style={{ textAlign:'center', padding:20 }}><Spinner size={22}/></div>
+            : (
+              <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
+                <div style={{ fontSize:10, fontWeight:800, color:'var(--cream4)',
+                  textTransform:'uppercase', letterSpacing:.8, marginBottom:10 }}>Bill Preview</div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
+                  <span style={{ color:'var(--cream4)' }}>
+                    Rate / night
+                  </span>
+                  <span>{INR(ratePerNight)}</span>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
+                  <span style={{ color:'var(--cream4)' }}>
+                    Nights ({checkIn || '?'} → {checkOut || '?'})
+                  </span>
+                  <span style={{ fontWeight:700 }}>{confirmedNights}</span>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:6 }}>
+                  <span style={{ color:'var(--cream4)' }}>Gross room rent</span>
+                  <span style={{ fontWeight:700 }}>{INR(grossRent)}</span>
+                </div>
+                {advancePaid > 0 && (
+                  <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
+                    <span style={{ color:'var(--green)' }}>
+                      Advance paid {data?.advance_payment_mode ? `(${data.advance_payment_mode})` : ''}
+                    </span>
+                    <span style={{ color:'var(--green)', fontWeight:700 }}>− {INR(advancePaid)}</span>
+                  </div>
+                )}
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:18, fontWeight:900,
+                  borderTop:'var(--border)', paddingTop:10, marginTop:4 }}>
+                  <span>Balance Due</span>
+                  <span style={{ color: balanceDue > 0 ? 'var(--red)' : 'var(--green)' }}>
+                    {INR(balanceDue)}
+                  </span>
+                </div>
               </div>
-              {data.nights>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}>
-                <span style={{color:'var(--cream4)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
-                <span>{INR(data.gross_due||data.room_rent||0)}</span>
-              </div>}
-              {data.advance_payment>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:5}}>
-                <span style={{color:'var(--green)'}}>Advance paid{data.advance_payment_mode?` (${data.advance_payment_mode})`:''}</span>
-                <span style={{color:'var(--green)'}}>− {INR(data.advance_payment)}</span>
-              </div>}
-              <div style={{display:'flex',justifyContent:'space-between',fontSize:20,fontWeight:900,
-                borderTop:'var(--border)',paddingTop:9,marginTop:4}}>
-                <span>Balance Due</span>
-                <span style={{color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
-              </div>
+            )
+          }
+
+          {balanceDue === 0 && (
+            <div className="alert alert-info" style={{ marginBottom:14 }}>
+              ✅ No balance due — advance covers the full stay.
             </div>
           )}
-          {data?.total_due===0&&<div className="alert alert-info" style={{marginBottom:14}}>✅ No pending dues. You can still check out.</div>}
-          <Field label="Payment Mode">
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
-              {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['bank_transfer','🏦','Bank Transfer']].map(([k,ic,lb])=>(
-                <button key={k} onClick={()=>setMode(k)} className="btn btn-sm" style={{justifyContent:'center',minHeight:44,
-                  background:mode===k?'var(--gold-glow)':'var(--card3)',border:mode===k?'1px solid var(--gold-rim)':'var(--border2)',color:mode===k?'var(--gold-lt)':'var(--cream4)'}}>{ic} {lb}</button>
-              ))}
-            </div>
-          </Field>
-          {mode!=='cash'&&<Field label="Transaction Reference"><input className="field-inp" placeholder="Txn ID (optional)" value={ref} onChange={e=>setRef(e.target.value)}/></Field>}
-          <div className="alert alert-warn" style={{marginBottom:14}}>⚠️ All pending orders will be marked paid and room checked out.</div>
+
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button className={`btn btn-primary${loading?' btn-loading':''}`} onClick={handleSettle} disabled={loading}>{loading?'':'Settle & Check Out'}</button>
+            <button className="btn btn-primary" onClick={() => {
+              if (checkOut && checkIn && new Date(checkOut) <= new Date(checkIn)) {
+                toast('Check-out must be after check-in', 'error'); return;
+              }
+              setStep(2);
+            }}>
+              Dates Confirmed →
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* ── STEP 2: Collect Payment ── */}
+      {step === 2 && (
+        <>
+          {/* Summary strip */}
+          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 14px',
+            marginBottom:14, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+            <div style={{ fontSize:12, color:'var(--cream4)' }}>
+              {confirmedNights} night{confirmedNights!==1?'s':''} ·
+              Advance {INR(advancePaid)} paid
+            </div>
+            <div style={{ fontSize:20, fontWeight:900,
+              color: balanceDue > 0 ? 'var(--red)' : 'var(--green)' }}>
+              {INR(balanceDue)}
+            </div>
+          </div>
+
+          {balanceDue === 0 && (
+            <div className="alert alert-info" style={{ marginBottom:14 }}>
+              ✅ No cash to collect — proceed to check out.
+            </div>
+          )}
+
+          {balanceDue > 0 && (
+            <>
+              <Field label="Payment Mode">
+                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
+                  {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['bank_transfer','🏦','Bank']].map(([k,ic,lb]) => (
+                    <button key={k} onClick={() => setMode(k)} className="btn btn-sm"
+                      style={{ justifyContent:'center', minHeight:44,
+                        background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
+                        border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
+                        color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+                      }}>{ic} {lb}</button>
+                  ))}
+                </div>
+              </Field>
+              {mode !== 'cash' && (
+                <Field label="Transaction Reference">
+                  <input className="field-inp" placeholder="Txn ID / reference (optional)"
+                    value={ref} onChange={e => setRef(e.target.value)} />
+                </Field>
+              )}
+            </>
+          )}
+
+          <div className="alert alert-warn" style={{ marginBottom:14 }}>
+            ⚠️ Room will be checked out. All pending food orders will be marked paid.
+          </div>
+
+          <div className="modal-actions">
+            <button className="btn btn-ghost" onClick={() => setStep(1)}>← Back</button>
+            <button className={`btn btn-primary${loading?' btn-loading':''}`}
+              onClick={handleSettle} disabled={loading}>
+              {loading ? '' : (balanceDue > 0 ? `Collect ${INR(balanceDue)} & Check Out` : 'Confirm Check Out')}
+            </button>
           </div>
         </>
       )}
@@ -1305,8 +1453,8 @@ function SettleModal({ room, onClose, onDone }) {
 
 /* ── Room History Tab ─────────────────────────────────────── */
 function RoomHistoryTab() {
-  const today = new Date().toISOString().slice(0,10);
-  const weekAgo = new Date(Date.now()-6*86400000).toISOString().slice(0,10);
+  const today    = new Date().toISOString().slice(0,10);
+  const weekAgo  = new Date(Date.now()-6*86400000).toISOString().slice(0,10);
   const monthAgo = new Date(Date.now()-29*86400000).toISOString().slice(0,10);
 
   const [data,    setData]    = useState([]);
@@ -1314,7 +1462,7 @@ function RoomHistoryTab() {
   const [from,    setFrom]    = useState(weekAgo);
   const [to,      setTo]      = useState(today);
   const [search,  setSearch]  = useState('');
-  const [sortCol, setSortCol] = useState('updated_at');
+  const [sortCol, setSortCol] = useState('actual_checkout_at');
   const [sortDir, setSortDir] = useState('desc');
   const [page,    setPage]    = useState(1);
   const PER_PAGE = 30;
@@ -1332,6 +1480,8 @@ function RoomHistoryTab() {
   useEffect(() => { setPage(1); }, [search, from, to]);
 
   const fmtDate = v => v ? new Date(v).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'2-digit' }) : '—';
+  const fmtTime = v => v ? new Date(v).toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' }) : '';
+  const INRfmt  = v => v > 0 ? `₹${Number(v).toLocaleString('en-IN')}` : '—';
 
   const filtered = data.filter(r => {
     if (!search) return true;
@@ -1347,25 +1497,28 @@ function RoomHistoryTab() {
   });
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PER_PAGE));
-  const pg = Math.min(page, totalPages);
+  const pg      = Math.min(page, totalPages);
   const visible = sorted.slice((pg-1)*PER_PAGE, pg*PER_PAGE);
 
   const handleSort = col => {
     if (sortCol === col) setSortDir(d => d==='asc'?'desc':'asc');
-    else { setSortCol(col); setSortDir('asc'); }
+    else { setSortCol(col); setSortDir('desc'); }
   };
 
   function exportCSV() {
     if (!filtered.length) return;
-    const cols = ['room_number','room_type','floor','status','guest_name','guest_phone','check_in_date','check_out_date','assigned_staff_name','notes'];
+    const cols = ['room_number','room_type','floor','status','guest_name','guest_phone',
+                  'check_in_date','check_out_date','actual_checkout_at',
+                  'nights_stayed','rate_per_night','advance_payment',
+                  'balance_paid','total_collected','payment_mode','checkout_type','notes'];
     const rows = [cols.join(','), ...filtered.map(r =>
       cols.map(k => {
-        let v = k.includes('date') ? fmtDate(r[k]) : (r[k]??'');
+        let v = k.includes('date') || k.includes('_at') ? fmtDate(r[k]) : (r[k]??'');
         v = String(v).replace(/"/g, '""');
         return v.includes(',') ? `"${v}"` : v;
       }).join(',')
-    )].join(' ');
-    const b = new Blob(['﻿'+rows], { type:'text/csv;charset=utf-8;' });
+    )].join('\n');
+    const b = new Blob(['\uFEFF'+rows], { type:'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(b);
     const a = document.createElement('a'); a.href=url; a.download=`room-history-${from}-${to}.csv`; a.click();
     URL.revokeObjectURL(url);
@@ -1373,28 +1526,40 @@ function RoomHistoryTab() {
 
   const inputSt = {
     background:'var(--card3)', border:'1px solid rgba(255,248,230,.1)',
-    borderRadius:7, padding:'5px 10px', color:'var(--cream)', fontSize:12,
+    borderRadius:7, padding:'5px 10px', color:'var(--cream)', fontSize:12, fontFamily:'inherit',
   };
 
   const STATUS_C = {
-    occupied:'#e0a030', vacant:'#4caf82', maintenance:'#e05555', cleaning:'#5b9cf6',
+    occupied:'#e0a030', checked_out:'#4caf82', vacant:'#4caf82',
+    maintenance:'#e05555', cleaning:'#5b9cf6',
   };
 
-  const thStyle = (col) => ({
-    padding:'9px 12px', textAlign:'left', fontWeight:700, fontSize:10,
-    textTransform:'uppercase', letterSpacing:.8, color:'var(--gold)',
-    whiteSpace:'nowrap', cursor:'pointer', userSelect:'none',
-    borderBottom:'1px solid rgba(201,147,58,.15)',
-    background:'rgba(201,147,58,.08)',
-  });
+  const thSt = { padding:'9px 12px', textAlign:'left', fontWeight:700, fontSize:10,
+    textTransform:'uppercase', letterSpacing:.8, color:'var(--gold)', whiteSpace:'nowrap',
+    cursor:'pointer', userSelect:'none', borderBottom:'1px solid rgba(201,147,58,.15)',
+    background:'rgba(201,147,58,.08)' };
+
+  const tdSt = { padding:'8px 10px', verticalAlign:'middle' };
+
+  const cols = [
+    { key:'room_number',         label:'Room'       },
+    { key:'status',              label:'Status'     },
+    { key:'guest_name',          label:'Guest'      },
+    { key:'check_in_date',       label:'Check-In'   },
+    { key:'actual_checkout_at',  label:'Checked Out'},
+    { key:'nights_stayed',       label:'Nights'     },
+    { key:'total_collected',     label:'Total Paid' },
+    { key:'checkout_type',       label:'Method'     },
+    { key:'notes',               label:'Notes'      },
+  ];
 
   return (
     <div>
-      {/* Filters */}
+      {/* ── Filter bar ── */}
       <div style={{ display:'flex', gap:7, marginBottom:12, flexWrap:'wrap', alignItems:'center' }}>
         {[
-          { label:'Today', f:today, t:today },
-          { label:'7 Days', f:weekAgo, t:today },
+          { label:'Today',   f:today,    t:today },
+          { label:'7 Days',  f:weekAgo,  t:today },
           { label:'30 Days', f:monthAgo, t:today },
         ].map(p => (
           <button key={p.label} onClick={() => { setFrom(p.f); setTo(p.t); }}
@@ -1403,33 +1568,30 @@ function RoomHistoryTab() {
         ))}
         <input type="date" value={from} onChange={e=>setFrom(e.target.value)} style={inputSt} max={today} />
         <span style={{ color:'var(--cream4)', fontSize:12 }}>→</span>
-        <input type="date" value={to} onChange={e=>setTo(e.target.value)} style={inputSt} max={today} />
-        <input placeholder="🔍 Search room, guest…" value={search} onChange={e=>setSearch(e.target.value)}
+        <input type="date" value={to}   onChange={e=>setTo(e.target.value)}   style={inputSt} max={today} />
+        <input placeholder="🔍 Room, guest, phone…" value={search} onChange={e=>setSearch(e.target.value)}
           style={{ ...inputSt, minWidth:180 }} />
-        <span style={{ fontSize:12, color:'var(--cream4)', marginLeft:'auto' }}>{filtered.length} records</span>
-        <button className="btn btn-ghost btn-sm" onClick={exportCSV}
-          style={{ fontSize:11, color:'var(--green)' }}>⬇ CSV</button>
+        <span style={{ fontSize:12, color:'var(--cream4)', marginLeft:'auto' }}>
+          {filtered.length} record{filtered.length!==1?'s':''}
+        </span>
+        <button className="btn btn-ghost btn-sm" onClick={exportCSV} style={{ fontSize:11, color:'var(--green)' }}>⬇ CSV</button>
         <button className="btn btn-ghost btn-sm" onClick={load} title="Refresh">↻</button>
       </div>
 
-      {/* Table */}
+      {/* ── Legend ── */}
+      <div style={{ display:'flex', gap:12, marginBottom:10, fontSize:11, color:'var(--cream4)' }}>
+        <span style={{ color:'#4caf82' }}>● Checked Out</span>
+        <span style={{ color:'#e0a030' }}>● Currently Occupied</span>
+        <span style={{ fontSize:10, opacity:.6 }}>History is permanently preserved — survives checkout &amp; settle.</span>
+      </div>
+
+      {/* ── Table ── */}
       <div style={{ overflowX:'auto', borderRadius:10, border:'1px solid rgba(255,248,230,.07)' }}>
         <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
           <thead>
             <tr>
-              {[
-                { key:'room_number',   label:'Room No.'   },
-                { key:'room_type',     label:'Type'       },
-                { key:'floor',         label:'Floor'      },
-                { key:'status',        label:'Status'     },
-                { key:'guest_name',    label:'Guest Name' },
-                { key:'guest_phone',   label:'Phone'      },
-                { key:'check_in_date', label:'Check-In'   },
-                { key:'check_out_date',label:'Check-Out'  },
-                { key:'assigned_staff_name', label:'Staff'},
-                { key:'notes',         label:'Notes'      },
-              ].map(col => (
-                <th key={col.key} onClick={() => handleSort(col.key)} style={thStyle(col.key)}>
+              {cols.map(col => (
+                <th key={col.key} onClick={() => handleSort(col.key)} style={thSt}>
                   {col.label}{sortCol===col.key ? (sortDir==='asc'?' ↑':' ↓') : ''}
                 </th>
               ))}
@@ -1437,40 +1599,77 @@ function RoomHistoryTab() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10} style={{ padding:40, textAlign:'center' }}><Spinner size={28}/></td></tr>
+              <tr><td colSpan={cols.length} style={{ padding:40, textAlign:'center' }}><Spinner size={28}/></td></tr>
             ) : visible.length === 0 ? (
-              <tr><td colSpan={10} style={{ padding:40, textAlign:'center', color:'var(--cream4)', fontSize:13 }}>
+              <tr><td colSpan={cols.length} style={{ padding:40, textAlign:'center', color:'var(--cream4)', fontSize:13 }}>
                 No room activity for this period
               </td></tr>
             ) : visible.map((r, i) => {
-              const sc = STATUS_C[r.status] || '#a89070';
+              const isLive = r.status === 'occupied';
+              const sc     = isLive ? '#e0a030' : '#4caf82';
               return (
-                <tr key={r.room_number+i} style={{
+                <tr key={(r.room_number||'')+i} style={{
                   background: i%2===0 ? 'transparent' : 'rgba(255,248,230,.02)',
                   borderBottom:'1px solid rgba(255,248,230,.04)',
                 }}
                   onMouseEnter={e => e.currentTarget.style.background='rgba(201,147,58,.06)'}
                   onMouseLeave={e => e.currentTarget.style.background=i%2===0?'transparent':'rgba(255,248,230,.02)'}>
-                  <td style={{ padding:'8px 12px', fontWeight:700, color:'var(--gold)' }}>{r.room_number}</td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream3)', textTransform:'capitalize' }}>{r.room_type||'—'}</td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream4)' }}>{r.floor ? `F${r.floor}` : '—'}</td>
-                  <td style={{ padding:'8px 12px' }}>
-                    <span style={{
-                      display:'inline-block', padding:'2px 8px', borderRadius:99,
+
+                  {/* Room # */}
+                  <td style={{ ...tdSt, fontWeight:700, color:'var(--gold)' }}>{r.room_number}</td>
+
+                  {/* Status badge */}
+                  <td style={tdSt}>
+                    <span style={{ display:'inline-block', padding:'2px 8px', borderRadius:99,
                       fontSize:10, fontWeight:700, textTransform:'uppercase', letterSpacing:.5,
-                      background:sc+'22', color:sc, border:`1px solid ${sc}44`,
-                    }}>{r.status}</span>
+                      background:sc+'22', color:sc, border:`1px solid ${sc}44` }}>
+                      {isLive ? '🔴 Occupied' : '✅ Out'}
+                    </span>
                   </td>
-                  <td style={{ padding:'8px 12px', fontWeight:600, color:'var(--cream)' }}>{r.guest_name||'—'}</td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream4)' }}>{r.guest_phone||'—'}</td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream3)' }}>{fmtDate(r.check_in_date)}</td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream3)' }}>{fmtDate(r.check_out_date)}</td>
-                  <td style={{ padding:'8px 12px' }}>
-                    {r.assigned_staff_name
-                      ? <span style={{ color:'#5b9cf6' }}>👷 {r.assigned_staff_name}</span>
-                      : <span style={{ color:'var(--cream4)' }}>—</span>}
+
+                  {/* Guest */}
+                  <td style={tdSt}>
+                    <div style={{ fontWeight:600, color:'var(--cream)' }}>{r.guest_name||'—'}</div>
+                    {r.guest_phone && <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.guest_phone}</div>}
                   </td>
-                  <td style={{ padding:'8px 12px', color:'var(--cream4)', fontSize:11, maxWidth:160, whiteSpace:'normal' }}>{r.notes||'—'}</td>
+
+                  {/* Check-in */}
+                  <td style={{ ...tdSt, color:'var(--cream3)', whiteSpace:'nowrap' }}>{fmtDate(r.check_in_date)}</td>
+
+                  {/* Checked-out timestamp */}
+                  <td style={{ ...tdSt, whiteSpace:'nowrap' }}>
+                    {isLive
+                      ? <span style={{ color:'var(--amber)', fontWeight:600 }}>Still in</span>
+                      : <div>
+                          <div style={{ color:'var(--cream3)' }}>{fmtDate(r.actual_checkout_at)}</div>
+                          <div style={{ fontSize:10, color:'var(--cream4)' }}>{fmtTime(r.actual_checkout_at)}</div>
+                        </div>
+                    }
+                  </td>
+
+                  {/* Nights */}
+                  <td style={{ ...tdSt, color:'var(--cream4)', textAlign:'center' }}>
+                    {r.nights_stayed || '—'}
+                  </td>
+
+                  {/* Total paid */}
+                  <td style={{ ...tdSt, fontWeight:700, color: r.total_collected > 0 ? 'var(--green)' : 'var(--cream4)' }}>
+                    {isLive ? '—' : INRfmt(r.total_collected)}
+                  </td>
+
+                  {/* Checkout method */}
+                  <td style={tdSt}>
+                    {r.checkout_type === 'settle'
+                      ? <span style={{ color:'var(--green)', fontWeight:700 }}>💳 Settle</span>
+                      : r.checkout_type === 'direct'
+                        ? <span style={{ color:'var(--cream4)' }}>🚪 Direct</span>
+                        : <span style={{ color:'var(--cream4)' }}>—</span>}
+                  </td>
+
+                  {/* Notes */}
+                  <td style={{ ...tdSt, color:'var(--cream4)', fontSize:11, maxWidth:160, whiteSpace:'normal' }}>
+                    {r.notes||'—'}
+                  </td>
                 </tr>
               );
             })}

@@ -6,7 +6,7 @@ import CommentsPanel from '../../components/shared/CommentsPanel';
 import { useAuth } from '../../context/AuthContext';
 import { useLang } from '../../context/LangContext';
 
-const STATUSES = ['new','preparing','ready','delivered','completed','cancelled'];
+const STATUSES = ['new','preparing','ready','delivered','completed','cancelled','awaiting_payment'];
 const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel' };
 
 // Use local date (not UTC) — avoids wrong date for IST users at early morning hours
@@ -35,6 +35,7 @@ export default function OrdersPage({ createMode = false }) {
   const [showCreate, setCreate]   = useState(createMode);
   const [invoice,    setInvoice]  = useState(null);
   const [payOrder,   setPayOrder] = useState(null);
+  const [approveOrder, setApproveOrder] = useState(null); // awaiting_payment order
   const [mainTab,    setMainTab]  = useState('orders'); // 'orders' | 'tables'
   const [staffList,  setStaffList] = useState([]);
   const [assignOrder, setAssignOrder] = useState(null); // order to assign staff to
@@ -135,6 +136,7 @@ export default function OrdersPage({ createMode = false }) {
         <div style={{ display:'flex', gap:6, marginBottom:12, flexWrap:'wrap' }}>
           {[
             { s:'new',       label:'New',      color:'#e0a030' },
+            { s:'awaiting_payment', label:'⏳ Awaiting Pay', color:'#c06ef0' },
             { s:'preparing', label:'Prep',     color:'#5b9cf6' },
             { s:'ready',     label:'Ready',    color:'#4caf82' },
             { s:'delivered', label:'Delivered',color:'#7fffd4' },
@@ -169,6 +171,7 @@ export default function OrdersPage({ createMode = false }) {
               {active.map(o => <OrderCard key={o.id} order={o} currentUser={user}
                 staffList={staffList}
                 onStatus={handleStatusChange} onInvoice={() => handleInvoice(o.id)} onPay={() => setPayOrder(o)}
+                onApprove={() => setApproveOrder(o)}
                 onAssign={() => setAssignOrder(o)} onEdit={() => setEditOrder(o)} />)}
             </div>
           </>}
@@ -202,6 +205,8 @@ export default function OrdersPage({ createMode = false }) {
       {invoice  && <InvoiceModal data={invoice} onClose={() => setInvoice(null)} />}
       {payOrder && <PaymentModal order={payOrder} onClose={() => setPayOrder(null)}
         onPaid={() => { setPayOrder(null); load(); toast('Payment recorded!','success'); }} />}
+      {approveOrder && <ApprovePaymentModal order={approveOrder} onClose={() => setApproveOrder(null)}
+        onApproved={() => { setApproveOrder(null); load(); toast('✅ Payment confirmed — order sent to kitchen!','success'); }} />}
       </>)}
     </div>
   );
@@ -249,7 +254,7 @@ export default function OrdersPage({ createMode = false }) {
 /* ─────────────────────────────────────────
    ORDER CARD
 ───────────────────────────────────────── */
-function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, onEdit, currentUser, staffList }) {
+function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, onEdit, currentUser, staffList }) {
   const { lang, t } = useLang();
   const [open,         setOpen]        = useState(true);
   const [showComments, setShowComments] = useState(false);
@@ -381,6 +386,15 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onAssign, onEdit, cur
             {o.payment_status === 'pending' && (
               <button className="btn btn-green btn-sm" onClick={onPay}
                 style={{ flex:1, justifyContent:'center' }}>💳 Pay</button>
+            )}
+            {o.status === 'awaiting_payment' && (
+              <button onClick={onApprove} style={{
+                flex:1, padding:'6px 10px', borderRadius:'var(--r-md)', cursor:'pointer',
+                background:'rgba(192,110,240,.15)', border:'1.5px solid rgba(192,110,240,.5)',
+                color:'#c06ef0', fontSize:11, fontWeight:800, fontFamily:'inherit',
+                display:'flex', alignItems:'center', justifyContent:'center', gap:5,
+                animation:'pulse 1.5s infinite',
+              }}>✅ Confirm Payment</button>
             )}
           </div>
 
@@ -1079,8 +1093,100 @@ function PaymentModal({ order, onClose, onPaid }) {
 }
 
 /* ─────────────────────────────────────────
-   INVOICE MODAL
+   APPROVE QR PAYMENT MODAL
+   — For orders placed via QR with payment_mode=before_order
+   — Admin verifies customer paid → order goes to kitchen
 ───────────────────────────────────────── */
+function ApprovePaymentModal({ order, onClose, onApproved }) {
+  const toast = useToast();
+  const [mode,   setMode]   = useState('cash');
+  const [ref,    setRef]    = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function handleApprove() {
+    setSaving(true);
+    try {
+      await api.approveQRPayment(order.id, { payment_mode: mode, transaction_reference: ref });
+      onApproved();
+    } catch(e) {
+      toast(e.message || 'Approval failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const INRfmt = v => `₹${Number(parseFloat(v)||0).toLocaleString('en-IN', { minimumFractionDigits:2 })}`;
+
+  return (
+    <Modal title="Confirm Customer Payment" subtitle={`Order #${order.order_number}`} onClose={onClose} maxWidth={420}>
+      {/* Info banner */}
+      <div style={{
+        background:'rgba(192,110,240,.1)', border:'1px solid rgba(192,110,240,.35)',
+        borderRadius:10, padding:'12px 14px', marginBottom:16,
+        fontSize:12, color:'#c06ef0', lineHeight:1.6,
+      }}>
+        ⏳ This order is <strong>waiting for payment verification</strong>.
+        The customer was asked to pay before their order is sent to the kitchen.
+        Verify their payment, select the mode below, then confirm.
+      </div>
+
+      {/* Amount */}
+      <div style={{
+        background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 16px',
+        marginBottom:16, display:'flex', justifyContent:'space-between', alignItems:'center',
+      }}>
+        <div>
+          <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:2 }}>Amount to collect</div>
+          <div style={{ fontSize:24, fontWeight:900, color:'var(--gold-lt)' }}>
+            {INRfmt(order.total_amount)}
+          </div>
+        </div>
+        <div style={{ fontSize:11, color:'var(--cream4)', textAlign:'right' }}>
+          {order.order_type?.replace('-',' ')}<br/>
+          {order.table_number ? `Table ${order.table_number}` : ''}
+          {order.room_number  ? `Room ${order.room_number}`  : ''}
+        </div>
+      </div>
+
+      {/* Payment mode */}
+      <div style={{ marginBottom:12 }}>
+        <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:8,
+          textTransform:'uppercase', letterSpacing:.8 }}>Payment Method Received</label>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
+          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['bank_transfer','🏦','Bank']].map(([k,ic,lb]) => (
+            <button key={k} onClick={() => setMode(k)} className="btn btn-sm"
+              style={{ justifyContent:'center', minHeight:44,
+                background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
+                border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
+                color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+              }}>{ic} {lb}</button>
+          ))}
+        </div>
+      </div>
+      {mode !== 'cash' && (
+        <div style={{ marginBottom:14 }}>
+          <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:6 }}>
+            Transaction Reference / UPI ID
+          </label>
+          <input className="field-inp" placeholder="Txn ID or reference (optional)"
+            value={ref} onChange={e => setRef(e.target.value)} />
+        </div>
+      )}
+
+      <div className="alert alert-info" style={{ marginBottom:14 }}>
+        ✅ Confirming will mark the order as paid and send it to the kitchen queue.
+      </div>
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${saving?' btn-loading':''}`}
+          onClick={handleApprove} disabled={saving}>
+          {saving ? '' : `✅ Confirm & Send to Kitchen`}
+        </button>
+      </div>
+    </Modal>
+  );
+}
 function InvoiceModal({ data, onClose }) {
   const { hotel, order, totals } = data;
   return (

@@ -2,14 +2,24 @@ const jwt  = require('jsonwebtoken');
 const { query } = require('../config/database');
 const { logger } = require('../utils/logger');
 
-const JWT_SECRET  = process.env.JWT_SECRET  || 'dev_secret_CHANGE_IN_PROD';
+const JWT_SECRET  = process.env.JWT_SECRET;
 const JWT_EXPIRES = process.env.JWT_EXPIRES || '8h';
 
+if (!JWT_SECRET) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('FATAL: JWT_SECRET environment variable is not set. Refusing to start in production without it.');
+  }
+  // Dev-only warning
+  console.warn('[AUTH] WARNING: JWT_SECRET not set — using insecure dev fallback. Set JWT_SECRET in .env before production deployment.');
+}
+
+const _JWT_SECRET = JWT_SECRET || 'dev_secret_CHANGE_IN_PROD_DO_NOT_USE';
+
 function signToken(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES, issuer: 'hotel-pos' });
+  return jwt.sign(payload, _JWT_SECRET, { expiresIn: JWT_EXPIRES, issuer: 'hotel-pos' });
 }
 function signSuperToken(payload) {
-  return jwt.sign({ ...payload, _super:true }, JWT_SECRET, { expiresIn:'12h', issuer:'hotel-pos-super' });
+  return jwt.sign({ ...payload, _super:true }, _JWT_SECRET, { expiresIn:'12h', issuer:'hotel-pos-super' });
 }
 
 async function requireAuth(req, res, next) {
@@ -19,7 +29,7 @@ async function requireAuth(req, res, next) {
   const token = header.slice(7);
   let decoded;
   try {
-    decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos' });
+    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos' });
   } catch (err) {
     return res.status(401).json({ success:false, error: err.name==='TokenExpiredError' ? 'Session expired. Please log in again.' : 'Invalid token' });
   }
@@ -50,8 +60,12 @@ async function requireAuth(req, res, next) {
     if (!user.tenant_active)
       return res.status(403).json({ success:false, error:'Account suspended. Contact support.' });
     req.user     = user;
-    // For Supabase single-tenant: if tenant_id is null, use a fixed sentinel so
-    // WHERE tenant_id=$1 still works (all rows share the same null-safe value)
+    // Supabase single-tenant: if tenant_id is null, use a fixed sentinel so
+    // WHERE tenant_id=$1 still works (all rows share the same null-safe value).
+    // In production multi-tenant this should never be null.
+    if (!user.tenant_id) {
+      logger.warn(`[AUTH] User ${user.id} has no tenant_id — using sentinel. Check DB setup.`);
+    }
     req.tenantId = user.tenant_id || '00000000-0000-0000-0000-000000000001';
     req.user.feature_rooms   = user.feature_rooms;
     req.user.feature_orders  = user.feature_orders;
@@ -70,7 +84,7 @@ async function requireSuperAuth(req, res, next) {
   const token = header.slice(7);
   let decoded;
   try {
-    decoded = jwt.verify(token, JWT_SECRET, { issuer:'hotel-pos-super' });
+    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos-super' });
   } catch {
     return res.status(401).json({ success:false, error:'Invalid or expired token' });
   }

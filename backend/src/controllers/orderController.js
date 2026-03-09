@@ -16,7 +16,7 @@ async function createOrder(req, res) {
     }
 
     if (order_type === 'room-service' && room_id) {
-      const rm = await query('SELECT status FROM rooms WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [room_id, tid]);
+      const rm = await query('SELECT status FROM rooms WHERE id=$1 AND tenant_id = $2', [room_id, tid]);
       if (!rm.rows.length) return res.status(404).json({ success: false, error: 'Room not found' });
       if (rm.rows[0].status !== 'occupied')
         return res.status(422).json({ success: false, error: 'Cannot place room-service for a vacant room' });
@@ -27,7 +27,7 @@ async function createOrder(req, res) {
       const resolvedItems = [];
       for (const item of items) {
         const r = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
           [item.menu_item_id, tid]
         );
         if (!r.rows.length || !r.rows[0].is_available)
@@ -69,13 +69,13 @@ async function createOrder(req, res) {
         );
         // Deduct stock immediately on order creation (prevents double-booking)
         await client.query(
-          `UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)`,
+          `UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id = $3`,
           [item.quantity, item.menu_item_id, tid]
         );
       }
 
       if (order_type === 'dine-in' && table_id) {
-        await client.query(`UPDATE restaurant_tables SET status='occupied' WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`, [table_id, tid]);
+        await client.query(`UPDATE restaurant_tables SET status='occupied' WHERE id=$1 AND tenant_id = $2`, [table_id, tid]);
       }
       createdOrder = order;
     });
@@ -102,7 +102,7 @@ async function getOrders(req, res) {
       LEFT JOIN rooms r ON r.id=o.room_id
       LEFT JOIN users u ON u.id=o.created_by
       LEFT JOIN staff s ON s.id=o.assigned_staff_id
-      WHERE (o.tenant_id=$1 OR o.tenant_id IS NULL)`;
+      WHERE o.tenant_id = $1`;
     const p = [tid];
 
     if (status) { p.push(status); sql += ` AND o.status=$${p.length}`; }
@@ -147,7 +147,7 @@ async function updateOrderStatus(req, res) {
     const tid = req.tenantId;
 
     await withTransaction(async (client) => {
-      const r = await client.query('SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE', [orderId, tid]);
+      const r = await client.query('SELECT * FROM orders WHERE id=$1 AND tenant_id = $2 FOR UPDATE', [orderId, tid]);
       if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status: 404 });
       const order = r.rows[0];
 
@@ -164,7 +164,7 @@ async function updateOrderStatus(req, res) {
           await client.query(
             `UPDATE menu_items 
        SET stock_quantity = stock_quantity + $1 
-       WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)`,
+       WHERE id=$2 AND tenant_id = $3`,
             [item.quantity, item.menu_item_id, tid]
           );
         }
@@ -173,7 +173,7 @@ async function updateOrderStatus(req, res) {
           await client.query(
             `UPDATE restaurant_tables 
        SET status='available' 
-       WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)`,
+       WHERE id=$1 AND tenant_id = $2`,
             [order.table_id, tid]
           );
         }
@@ -189,7 +189,7 @@ async function updateOrderStatus(req, res) {
         }
       }
 
-      await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)', [status, orderId, tid]);
+      await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2 AND tenant_id = $3', [status, orderId, tid]);
     });
 
     const updated = await getOrderById(orderId, tid);
@@ -215,7 +215,7 @@ async function updateOrderItems(req, res) {
     await withTransaction(async (client) => {
       // Lock the order
       const r = await client.query(
-        'SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+        'SELECT * FROM orders WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
         [orderId, tid]
       );
       if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
@@ -238,7 +238,7 @@ async function updateOrderItems(req, res) {
       for (const item of items) {
         if (!item.menu_item_id || item.quantity < 1) continue;
         const mr = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
           [item.menu_item_id, tid]
         );
         if (!mr.rows.length || !mr.rows[0].is_available)
@@ -267,7 +267,7 @@ async function updateOrderItems(req, res) {
         if (!stillInOrder) {
           // Item removed — restore stock
           await client.query(
-            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND tenant_id = $3',
             [existingItem.quantity, mid, tid]
           );
         }
@@ -277,12 +277,12 @@ async function updateOrderItems(req, res) {
       for (const item of resolvedItems) {
         if (item.delta > 0) {
           await client.query(
-            'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND tenant_id = $3',
             [item.delta, item.menu_item_id, tid]
           );
         } else if (item.delta < 0) {
           await client.query(
-            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+            'UPDATE menu_items SET stock_quantity=stock_quantity+$1 WHERE id=$2 AND tenant_id = $3',
             [Math.abs(item.delta), item.menu_item_id, tid]
           );
         }
@@ -307,8 +307,9 @@ async function updateOrderItems(req, res) {
       const sets = ['subtotal=$2','tax_amount=$3','total_amount=$4','updated_at=NOW()'];
       const p = [orderId, totals.subtotal, totals.tax_amount, totals.total_amount];
       if (notes !== undefined) { p.push(notes); sets.push(`notes=$${p.length}`); }
+      p.push(tid);
       await client.query(
-        `UPDATE orders SET ${sets.join(',')} WHERE id=$1`,
+        `UPDATE orders SET ${sets.join(',')} WHERE id=$1 AND tenant_id=$${p.length}`,
         p
       );
     });
@@ -334,7 +335,7 @@ async function addItemsToOrder(req, res) {
     let updatedOrder;
     await withTransaction(async (client) => {
       const r = await client.query(
-        'SELECT * FROM orders WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+        'SELECT * FROM orders WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
         [orderId, tid]
       );
       if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
@@ -355,7 +356,7 @@ async function addItemsToOrder(req, res) {
       for (const item of items) {
         if (!item.menu_item_id || item.quantity < 1) continue;
         const mr = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
           [item.menu_item_id, tid]
         );
         if (!mr.rows.length || !mr.rows[0].is_available)
@@ -389,7 +390,7 @@ async function addItemsToOrder(req, res) {
 
         // Deduct stock
         await client.query(
-          'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)',
+          'UPDATE menu_items SET stock_quantity=stock_quantity-$1 WHERE id=$2 AND tenant_id = $3',
           [item.quantity, item.menu_item_id, tid]
         );
       }
@@ -400,13 +401,13 @@ async function addItemsToOrder(req, res) {
         [orderId]
       );
       const totals = calculateTotals(allItems.rows);
-
-      const notesSql = notes !== undefined ? ', notes=$2' : '';
+      // Append tenant_id to params for security
       const p = notes !== undefined
-        ? [orderId, notes, totals.subtotal, totals.tax_amount, totals.total_amount]
-        : [orderId, totals.subtotal, totals.tax_amount, totals.total_amount];
+        ? [orderId, notes, totals.subtotal, totals.tax_amount, totals.total_amount, tid]
+        : [orderId, totals.subtotal, totals.tax_amount, totals.total_amount, tid];
+      const tidParam = p.length;
       await client.query(
-        `UPDATE orders SET subtotal=$${notes!==undefined?3:2}, tax_amount=$${notes!==undefined?4:3}, total_amount=$${notes!==undefined?5:4}${notesSql}, updated_at=NOW() WHERE id=$1`,
+        `UPDATE orders SET subtotal=$${notes!==undefined?3:2}, tax_amount=$${notes!==undefined?4:3}, total_amount=$${notes!==undefined?5:4}${notesSql}, updated_at=NOW() WHERE id=$1 AND tenant_id=$${tidParam}`,
         p
       );
     });
@@ -429,7 +430,7 @@ async function getActiveOrderForTable(req, res) {
        LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
        WHERE o.table_id=$1 AND o.status NOT IN ('completed','cancelled')
          AND o.payment_status='pending'
-         AND (o.tenant_id=$2 OR o.tenant_id IS NULL)
+         AND o.tenant_id = $2
        ORDER BY o.created_at DESC LIMIT 1`,
       [table_id, tid]
     );
@@ -453,7 +454,7 @@ async function getOrderById(id, tenantId) {
     LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
     LEFT JOIN rooms r ON r.id=o.room_id
     LEFT JOIN users u ON u.id=o.created_by
-    WHERE o.id=$1 ${tenantId ? 'AND (o.tenant_id=$2 OR o.tenant_id IS NULL)' : ''}`,
+    WHERE o.id=$1 ${tenantId ? 'AND o.tenant_id = $2' : ''}`,
     tenantId ? [id, tenantId] : [id]
   );
   if (!r.rows.length) return null;
@@ -467,7 +468,7 @@ async function getTables(req, res) {
   try {
     const { status } = req.query;
     const tid = req.tenantId;
-    let sql = 'SELECT * FROM restaurant_tables WHERE (tenant_id=$1 OR tenant_id IS NULL)';
+    let sql = 'SELECT * FROM restaurant_tables WHERE tenant_id = $1';
     const p = [tid];
     if (status) { p.push(status); sql += ` AND status=$${p.length}`; }
     sql += ' ORDER BY table_number';
@@ -499,7 +500,7 @@ async function updateTable(req, res) {
       `UPDATE restaurant_tables SET
          table_number=COALESCE($1,table_number), capacity=COALESCE($2,capacity),
          location=COALESCE($3,location), floor=COALESCE($4,floor)
-       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) RETURNING *`,
+       WHERE id=$5 AND tenant_id = $6 RETURNING *`,
       [table_number, capacity, location, floor, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success: false, error: 'Table not found' });
@@ -513,11 +514,11 @@ async function updateTable(req, res) {
 async function deleteTable(req, res) {
   try {
     const active = await query(
-      `SELECT id FROM orders WHERE table_id=$1 AND status NOT IN ('completed','cancelled') LIMIT 1`,
-      [req.params.id]
+      `SELECT id FROM orders WHERE table_id=$1 AND tenant_id=$2 AND status NOT IN ('completed','cancelled') LIMIT 1`,
+      [req.params.id, req.tenantId]
     );
     if (active.rows.length) return res.status(409).json({ success: false, error: 'Table has active orders — cannot delete' });
-    await query('DELETE FROM restaurant_tables WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
+    await query('DELETE FROM restaurant_tables WHERE id=$1 AND tenant_id = $2', [req.params.id, req.tenantId]);
     res.json({ success: true });
   } catch (err) { res.status(500).json({ success: false, error: 'Failed to delete table' }); }
 }
@@ -528,7 +529,7 @@ async function updateTableStatus(req, res) {
     const valid = ['available', 'occupied', 'reserved'];
     if (!valid.includes(status)) return res.status(422).json({ success: false, error: 'Invalid status' });
     const r = await query(
-      'UPDATE restaurant_tables SET status=$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL) RETURNING *',
+      'UPDATE restaurant_tables SET status=$1 WHERE id=$2 AND tenant_id = $3 RETURNING *',
       [status, req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success: false, error: 'Table not found' });
@@ -555,7 +556,7 @@ async function createPublicOrder(req, res) {
       for (const item of items) {
         if (!item.menu_item_id || !item.quantity || item.quantity < 1) continue;
         const r = await client.query(
-          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) FOR UPDATE',
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
           [item.menu_item_id, tid]
         );
         if (!r.rows.length || !r.rows[0].is_available)
