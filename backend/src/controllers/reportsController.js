@@ -7,18 +7,15 @@ async function getHotelSettings(req, res) {
     const tid = req.tenantId;
     let rows = [];
     try {
-      // Try tenant-scoped first, fall back to global settings (single-tenant)
       const r = await query(
         `SELECT key, value FROM hotel_settings WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY tenant_id DESC NULLS LAST`,
         [tid]
       );
-      // Deduplicate: tenant-specific wins over global
       const seen = new Set();
       rows = r.rows.filter(row => { if (seen.has(row.key)) return false; seen.add(row.key); return true; });
     } catch { /* table may not exist yet */ }
     const settings = {};
     rows.forEach(r => { settings[r.key] = r.value; });
-    // Env fallbacks
     if (!settings.hotel_gst_number) settings.hotel_gst_number = process.env.HOTEL_GST_NUMBER || process.env.HOTEL_GST || '';
     if (!settings.hotel_name)       settings.hotel_name       = process.env.HOTEL_NAME || '';
     res.json({ success:true, data:settings });
@@ -31,37 +28,45 @@ async function updateHotelSettings(req, res) {
   try {
     const tid = req.tenantId;
     const { hotel_gst_number, hotel_name, qr_payment_mode } = req.body;
-    const updates = [];
-    if (hotel_gst_number !== undefined) updates.push(['hotel_gst_number', hotel_gst_number]);
-    if (hotel_name       !== undefined) updates.push(['hotel_name',       hotel_name]);
-    if (qr_payment_mode  !== undefined) {
-      if (!['after_order','before_order'].includes(qr_payment_mode))
-        return res.status(422).json({ success:false, error:'qr_payment_mode must be after_order or before_order' });
-      updates.push(['qr_payment_mode', qr_payment_mode]);
+
+    if (qr_payment_mode && !['after_order','before_order'].includes(qr_payment_mode)) {
+      return res.status(422).json({
+        success: false,
+        error: 'qr_payment_mode must be after_order or before_order'
+      });
     }
+
+    const updates = [
+      ['hotel_gst_number', hotel_gst_number],
+      ['hotel_name', hotel_name],
+      ['qr_payment_mode', qr_payment_mode]
+    ];
+
     for (const [key, value] of updates) {
-      // Try tenant-scoped upsert; fall back to global (single-tenant no tenant_id column)
-      try {
-        await query(
-          `INSERT INTO hotel_settings (key,value,tenant_id,updated_at) VALUES ($1,$2,$3,NOW())
-           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
-          [key, value, tid]
-        );
-      } catch {
-        await query(
-          `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
-           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
-          [key, value]
-        );
-      }
+      if (value === undefined) continue;
+
+      await query(
+        `INSERT INTO hotel_settings (key,value,tenant_id,updated_at)
+         VALUES ($1,$2,$3,NOW())
+         ON CONFLICT (key)
+         DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
+        [key, value, tid]
+      );
     }
-    res.json({ success:true, message:'Settings saved' });
-  } catch(err) {
+
+    res.json({
+      success: true,
+      message: 'Settings saved'
+    });
+
+  } catch (err) {
     logger.error('updateHotelSettings:', err);
-    res.status(500).json({ success:false, error:'Failed to save settings' });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to save settings'
+    });
   }
 }
-
 // ── Helper: get GSTIN ──────────────────────────────────────
 async function getGSTIN() {
   try {

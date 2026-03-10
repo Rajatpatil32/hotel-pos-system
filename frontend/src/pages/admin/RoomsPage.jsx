@@ -73,6 +73,7 @@ export default function RoomsPage() {
   const [editRoom,     setEditRoom]     = useState(null);
   const [showAddRoom,  setShowAddRoom]  = useState(false);
   const [confirmDel,   setConfirmDel]   = useState(null);
+  const [confirmVacant, setConfirmVacant] = useState(null);
   const [assignRoom,   setAssignRoom]   = useState(null);
   const [editGuestRoom, setEditGuestRoom] = useState(null);
   const [commentsRoom, setCommentsRoom] = useState(null); // modal — open by clicking 💬
@@ -134,12 +135,17 @@ export default function RoomsPage() {
   }
 
   async function handleMarkVacant(room) {
-    if (!window.confirm(`Mark Room ${room.room_number} as vacant?`)) return;
+    setConfirmVacant(room);
+  }
+
+  async function confirmMarkVacant() {
+    if (!confirmVacant) return;
     try {
-      await api.roomStatus(room.id, { status:'vacant' });
-      toast(`Room ${room.room_number} is now vacant ✓`, 'success');
+      await api.roomStatus(confirmVacant.id, { status:'vacant' });
+      toast(`Room ${confirmVacant.room_number} is now vacant ✓`, 'success');
       load();
     } catch(e) { toast(e.message || 'Failed to update room', 'error'); }
+    finally { setConfirmVacant(null); }
   }
 
   async function handleDeleteRoom(room) {
@@ -330,12 +336,34 @@ export default function RoomsPage() {
       {showAddRoom  && <RoomFormModal onClose={()=>setShowAddRoom(false)} onSaved={()=>{setShowAddRoom(false);load();toast('Room added','success');}} />}
       {editRoom     && <RoomFormModal room={editRoom} onClose={()=>setEditRoom(null)} onSaved={()=>{setEditRoom(null);load();toast('Room updated','success');}} />}
       {confirmDel   && <ConfirmDeleteRoomModal room={confirmDel} onCancel={()=>setConfirmDel(null)} onConfirm={()=>handleDeleteRoom(confirmDel)} />}
+
+      {/* Inline vacant confirmation */}
+      {confirmVacant && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,160,48,.3)',
+            borderRadius:16, padding:28, maxWidth:380, width:'100%', textAlign:'center' }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🏨</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+              Mark Room {confirmVacant.room_number} as Vacant?
+            </div>
+            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22, lineHeight:1.6 }}>
+              This will clear the room status. Make sure the guest has checked out.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setConfirmVacant(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={confirmMarkVacant}>Mark Vacant</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /* ── Manage Rooms Tab ────────────────────────────────────── */
 function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, onEditGuest }) {
+  const toast = useToast();
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
@@ -388,8 +416,9 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
                         <button className="btn btn-ghost btn-sm" title="Copy QR URL"
                           onClick={() => {
                             const url = `${window.location.origin}/room/${room.qr_token}`;
-                            navigator.clipboard?.writeText(url).then(()=>{}).catch(()=>{});
-                            alert(`Room QR URL:\n${url}`);
+                            navigator.clipboard?.writeText(url)
+                              .then(() => toast('Room QR URL copied!', 'success'))
+                              .catch(() => toast('Copy failed — try manually', 'warning'));
                           }}>📋</button>
                       )}
                     </div>
@@ -883,9 +912,22 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
             )}
 
             {isAdmin && roomQrUrl && isOccupied && (
-              <button title="Share QR" onClick={()=>{
-                navigator.clipboard?.writeText(roomQrUrl).then(()=>{}).catch(()=>{});
-                alert(`Guest QR:\n${roomQrUrl}`);
+              <button title="Copy Guest QR URL" onClick={()=>{
+                navigator.clipboard?.writeText(roomQrUrl)
+                  .then(()=>{ /* success - toast is in parent scope */ })
+                  .catch(()=>{});
+                // Show URL in a non-blocking way
+                const msg = document.createElement('div');
+                msg.textContent = '📋 QR URL copied!';
+                Object.assign(msg.style, {
+                  position:'fixed', bottom:'80px', left:'50%', transform:'translateX(-50%)',
+                  background:'#2a2218', border:'1px solid rgba(201,147,58,.3)', color:'#e8b860',
+                  padding:'8px 18px', borderRadius:'8px', fontSize:'12px', fontWeight:'700',
+                  zIndex:'99999', pointerEvents:'none', fontFamily:'Lato,sans-serif',
+                });
+                document.body.appendChild(msg);
+                setTimeout(() => msg.remove(), 2200);
+                navigator.clipboard?.writeText(roomQrUrl).catch(()=>{});
               }} style={{
                 padding:'6px 10px', borderRadius:'var(--r-md)', cursor:'pointer', flexShrink:0,
                 background:'var(--card3)', border:'var(--border2)',
@@ -941,10 +983,17 @@ function RequestsModal({ room, currentUser, onClose }) {
     } catch(e) { toast(e.message||'Failed','error'); }
   }
 
+  const [deleteReqId, setDeleteReqId] = useState(null);
+
   async function handleDelete(id) {
-    if (!window.confirm('Delete this request?')) return;
-    try { await api.deleteRoomRequest(id); setRequests(prev=>prev.filter(r=>r.id!==id)); toast('Deleted','info'); }
+    setDeleteReqId(id);
+  }
+
+  async function confirmDeleteReq() {
+    if (!deleteReqId) return;
+    try { await api.deleteRoomRequest(deleteReqId); setRequests(prev=>prev.filter(r=>r.id!==deleteReqId)); toast('Deleted','info'); }
     catch(e) { toast(e.message||'Failed','error'); }
+    finally { setDeleteReqId(null); }
   }
 
   const shown = filterSt ? requests.filter(r=>r.status===filterSt) : requests;
@@ -1052,6 +1101,22 @@ function RequestsModal({ room, currentUser, onClose }) {
           </div>
         )}
       <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
+
+      {deleteReqId && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9100, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+            borderRadius:16, padding:28, maxWidth:340, width:'100%', textAlign:'center' }}>
+            <div style={{ fontSize:36, marginBottom:12 }}>🗑️</div>
+            <div style={{ fontSize:15, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>Delete this request?</div>
+            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22 }}>This cannot be undone.</div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setDeleteReqId(null)}>Cancel</button>
+              <button className="btn btn-danger" onClick={confirmDeleteReq}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }

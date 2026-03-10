@@ -1286,10 +1286,17 @@ function TablesManager({ toast, user }) {
 
   useEffect(() => { load(); }, [load]);
 
+  const [deleteConfirm, setDeleteConfirm] = useState(null); // table to confirm delete
+
   async function handleDelete(t) {
-    if (!window.confirm(`Delete Table ${t.table_number}?\nThis cannot be undone.`)) return;
-    try { await api.deleteTable(t.id); toast('Table deleted','info'); load(); }
+    setDeleteConfirm(t);
+  }
+
+  async function confirmDeleteTable() {
+    if (!deleteConfirm) return;
+    try { await api.deleteTable(deleteConfirm.id); toast('Table deleted','info'); load(); }
     catch (e) { toast(e.message,'error'); }
+    finally { setDeleteConfirm(null); }
   }
 
   async function handleStatusChange(t, status) {
@@ -1376,6 +1383,27 @@ function TablesManager({ toast, user }) {
       {qrTable && (
         <QRCodeModal table={qrTable} onClose={() => setQrTable(null)}/>
       )}
+
+      {/* Inline delete confirmation — no window.confirm() */}
+      {deleteConfirm && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+            borderRadius:16, padding:28, maxWidth:380, width:'100%', textAlign:'center' }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+              Delete Table {deleteConfirm.table_number}?
+            </div>
+            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22, lineHeight:1.6 }}>
+              This action cannot be undone.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setDeleteConfirm(null)}>Cancel</button>
+              <button className="btn btn-danger" onClick={confirmDeleteTable}>Yes, Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1449,6 +1477,7 @@ function TableModal({ table, onClose, onSaved }) {
 
 function QRCodeModal({ table, onClose }) {
   const { user } = useAuth();
+  const toast = useToast();
   // Use env slug first (hotel-specific), then user's tenant_slug
   const tenantSlug = process.env.REACT_APP_HOTEL_SLUG
     || user?.tenant_slug
@@ -1460,8 +1489,8 @@ function QRCodeModal({ table, onClose }) {
   function copyUrl() {
     if (!fullUrl) return;
     navigator.clipboard?.writeText(fullUrl)
-      .then(() => alert('Link copied to clipboard!'))
-      .catch(() => prompt('Copy this link:', fullUrl));
+      .then(() => toast('Link copied to clipboard!', 'success'))
+      .catch(() => toast('Could not copy — please copy manually', 'warning'));
   }
 
   function printQR() {

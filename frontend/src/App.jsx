@@ -425,6 +425,7 @@ function Shell({ user }) {
   const [page,       setPage]       = useState(() => navItems[0]?.key || 'dashboard');
   const [newCount,   setCount]      = useState(0);
   const [expiryDone, setExpiryDone] = useState(false);
+  const [showSignOut, setShowSignOut] = useState(false);
   const hasOrders = features.orders !== false;
 
   /* Ensure page is accessible */
@@ -469,15 +470,22 @@ function Shell({ user }) {
       setCount(prev => {
         if (cnt > prev && cnt > 0) {
           document.title = `🔔 ${cnt} New Order${cnt>1?'s':''}! — Hotel POS`;
-          setTimeout(() => { document.title = 'Hotel POS'; }, 4000);
+          setTimeout(() => { document.title = 'Hotel POS'; }, 6000);
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+
+          // Native browser notification — works even if tab is not focused
+          toast.native(
+            `🔔 ${cnt} New Order${cnt > 1 ? 's' : ''} — Hotel POS`,
+            `You have ${cnt} new order${cnt > 1 ? 's' : ''} waiting for action.`,
+            'new-orders'
+          );
         } else if (cnt === 0) {
           document.title = 'Hotel POS';
         }
         return cnt;
       });
     } catch {}
-  }, [hasOrders]);
+  }, [hasOrders, toast]);
 
   useEffect(() => {
     pollBadge();
@@ -660,7 +668,7 @@ function Shell({ user }) {
             </div>
           </div>
 
-          <button className="sign-out-btn" onClick={() => { if(window.confirm('Sign out?')) logout(); }}>
+          <button className="sign-out-btn" onClick={() => setShowSignOut(true)}>
             🚪 {t('signOut')}
           </button>
         </div>
@@ -735,6 +743,32 @@ function Shell({ user }) {
           </div>
         ))}
       </nav>
+
+      {/* Sign-out confirmation — no window.confirm */}
+      {showSignOut && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'#1c1812', border:'1px solid rgba(224,85,85,.25)',
+            borderRadius:16, padding:28, maxWidth:340, width:'100%', textAlign:'center',
+            boxShadow:'0 20px 60px rgba(0,0,0,.7)' }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🚪</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+              Sign out?
+            </div>
+            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22 }}>
+              You'll need to log in again to access Hotel POS.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setShowSignOut(false)}>
+                Stay
+              </button>
+              <button className="btn btn-danger" onClick={() => { setShowSignOut(false); logout(); }}>
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -51,18 +51,25 @@ export default function MenuPage() {
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  const [deleteCatConfirm, setDeleteCatConfirm] = useState(null);
+
   async function handleDeleteCat(cat) {
     if (cat.item_count > 0) {
       // Show move/delete dialog
       setMoveCatDialog({ cat, show:true });
     } else {
-      if (!window.confirm(`Delete category "${cat.name}"?`)) return;
-      try {
-        await api.deleteCat(cat.id);
-        toast('Category deleted', 'info');
-        load();
-      } catch (e) { toast(e.message, 'error'); }
+      setDeleteCatConfirm(cat);
     }
+  }
+
+  async function confirmDeleteCat() {
+    if (!deleteCatConfirm) return;
+    try {
+      await api.deleteCat(deleteCatConfirm.id);
+      toast('Category deleted', 'info');
+      load();
+    } catch (e) { toast(e.message, 'error'); }
+    finally { setDeleteCatConfirm(null); }
   }
 
   return (
@@ -241,6 +248,26 @@ export default function MenuPage() {
         <CatFormModal cat={editCat}
           onClose={() => setEditCat(null)}
           onSaved={() => { setEditCat(null); load(); toast('Category updated', 'success'); }} />
+      )}
+
+      {deleteCatConfirm && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+            borderRadius:16, padding:28, maxWidth:360, width:'100%', textAlign:'center' }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+              Delete "{deleteCatConfirm.name}"?
+            </div>
+            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22 }}>
+              This category has no items and will be permanently deleted.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setDeleteCatConfirm(null)}>Cancel</button>
+              <button className="btn btn-danger" onClick={confirmDeleteCat}>Delete Category</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

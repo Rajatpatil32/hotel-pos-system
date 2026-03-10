@@ -64,12 +64,19 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
     finally { setPosting(false); }
   }
 
+  const [deleteId, setDeleteId] = useState(null);
+
   async function remove(id) {
-    if (!window.confirm('Delete this note?')) return;
+    setDeleteId(id);
+  }
+
+  async function confirmRemove() {
+    if (!deleteId) return;
     try {
-      await api.deleteComment(id);
-      setComments(p => p.filter(c => c.id !== id));
+      await api.deleteComment(deleteId);
+      setComments(p => p.filter(c => c.id !== deleteId));
     } catch(e) { toast(e.message || 'Failed to delete', 'error'); }
+    finally { setDeleteId(null); }
   }
 
   const isMe = c => currentUser?.id === c.user_id;
@@ -219,6 +226,22 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
       <style>{`
         div:hover > div .bubble-del { display:flex !important; }
       `}</style>
+
+      {deleteId && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+          zIndex:9200, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+            borderRadius:16, padding:24, maxWidth:320, width:'100%', textAlign:'center' }}>
+            <div style={{ fontSize:32, marginBottom:10 }}>🗑️</div>
+            <div style={{ fontSize:14, fontWeight:800, color:'var(--cream)', marginBottom:6 }}>Delete note?</div>
+            <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:18 }}>This cannot be undone.</div>
+            <div style={{ display:'flex', gap:8, justifyContent:'center' }}>
+              <button className="btn btn-ghost" style={{ fontSize:12 }} onClick={() => setDeleteId(null)}>Cancel</button>
+              <button className="btn btn-danger" style={{ fontSize:12 }} onClick={confirmRemove}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

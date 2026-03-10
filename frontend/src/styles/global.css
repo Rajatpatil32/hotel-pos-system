@@ -1758,3 +1758,453 @@ svg circle[style*="spin"] {
   opacity: 1;
   transition: opacity .15s;
 }
+/* ============================================================
+   PRODUCTION IMPROVEMENTS — Added by Audit v2.0
+   Fixes: toast pointer-events, improved responsiveness,
+   customer page UX, button feedback, form improvements
+============================================================ */
+
+/* ── Toast improvements: pointer-events auto for dismiss ── */
+.toast-stack { pointer-events: none; }
+.toast { pointer-events: auto; cursor: pointer; }
+.toast:hover { opacity: .92; transform: translateX(-2px); transition: all .1s; }
+
+/* ── Improved button states ── */
+.btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.btn-primary:active { transform: scale(.97); }
+.btn-danger  { background: var(--red-s); border: 1px solid rgba(224,85,85,.3); color: var(--red); }
+.btn-danger:hover { background: rgba(224,85,85,.25); }
+
+/* ── Form input focus improvement ── */
+.field-inp:focus, .field-sel:focus, .field-ta:focus {
+  border-color: rgba(201,147,58,.5) !important;
+  box-shadow: 0 0 0 3px rgba(201,147,58,.08) !important;
+  outline: none;
+}
+
+/* ── Customer page improvements ── */
+.cust-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ink2);
+  padding-bottom: 120px;
+}
+
+/* Smoother category filter pills */
+.cust-cat-nav {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+}
+.cust-cat-nav::-webkit-scrollbar { display: none; }
+.cat-chip {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  padding: 6px 14px;
+  border-radius: var(--r-full);
+  background: var(--card3);
+  border: 1px solid rgba(255,248,230,.06);
+  color: var(--cream4);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.cat-chip:hover { background: var(--card4); color: var(--cream2); }
+.cat-chip.active {
+  background: var(--gold-glow);
+  border-color: var(--gold-rim);
+  color: var(--gold-lt);
+  box-shadow: 0 0 10px rgba(201,147,58,.15);
+}
+
+/* ── Cart FAB improvements ── */
+.cart-fab {
+  position: fixed;
+  bottom: 24px;
+  right: 20px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold), var(--gold-dk));
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(201,147,58,.45), 0 2px 8px rgba(0,0,0,.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  transition: transform .15s, box-shadow .15s;
+}
+.cart-fab:hover { transform: scale(1.08); box-shadow: 0 6px 28px rgba(201,147,58,.55); }
+.cart-fab:active { transform: scale(.95); }
+.cart-fab-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 2px solid var(--ink);
+  animation: pulse .5s ease;
+}
+
+/* ── Improved order card responsiveness ── */
+@media (max-width: 480px) {
+  .orders-grid { grid-template-columns: 1fr !important; }
+  .page-body { padding: 12px 14px; }
+  .page-hd { padding: 10px 14px; }
+}
+
+/* ── Table responsive fixes ── */
+@media (max-width: 640px) {
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { min-width: 500px; }
+}
+
+/* ── Sidebar collapse on mobile ── */
+@media (max-width: 768px) {
+  .sidebar { display: none !important; }
+  .main-body { overflow: auto; }
+}
+
+/* ── Improved modal for mobile ── */
+@media (max-width: 520px) {
+  .modal-box {
+    margin: 0 !important;
+    border-radius: var(--r-lg) var(--r-lg) 0 0 !important;
+    max-height: 90vh !important;
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+  }
+  .modal-ov {
+    align-items: flex-end !important;
+  }
+}
+
+/* ── Improved search bar ── */
+.search-bar {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  background: var(--card2);
+  border: 1px solid rgba(255,248,230,.07);
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.search-bar:focus {
+  border-color: rgba(201,147,58,.4);
+  box-shadow: 0 0 0 3px rgba(201,147,58,.07);
+  outline: none;
+}
+
+/* ── Status badge improvements ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+}
+
+/* ── Awaiting payment status color ── */
+.badge-awaiting_payment { background: rgba(192,110,240,.15); color: #c06ef0; border: 1px solid rgba(192,110,240,.3); }
+.badge-new              { background: var(--amber-s); color: var(--amber); border: 1px solid rgba(224,160,48,.2); }
+.badge-preparing        { background: var(--blue-s);  color: var(--blue);  border: 1px solid rgba(91,156,246,.2); }
+.badge-ready            { background: var(--green-s); color: var(--green); border: 1px solid rgba(76,175,130,.2); }
+.badge-completed        { background: var(--green-s); color: var(--green); border: 1px solid rgba(76,175,130,.2); }
+.badge-cancelled        { background: var(--red-s);   color: var(--red);   border: 1px solid rgba(224,85,85,.2);  }
+.badge-delivered        { background: rgba(127,255,212,.1); color: #7fffd4; border: 1px solid rgba(127,255,212,.2); }
+.badge-paid             { background: var(--green-s); color: var(--green); border: 1px solid rgba(76,175,130,.2); }
+.badge-pending          { background: var(--amber-s); color: var(--amber); border: 1px solid rgba(224,160,48,.2); }
+.badge-room_charge      { background: var(--blue-s);  color: var(--blue);  border: 1px solid rgba(91,156,246,.2); }
+
+/* ── Customer menu hero improvements ── */
+.cust-hero {
+  text-align: center;
+  padding: 28px 20px 16px;
+  background: linear-gradient(180deg, rgba(201,147,58,.06) 0%, transparent 100%);
+  border-bottom: 1px solid rgba(201,147,58,.08);
+}
+.cust-hero-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 26px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--cream), var(--gold-lt));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 4px;
+}
+.cust-hero-sub {
+  font-size: 12px;
+  color: var(--cream4);
+  letter-spacing: .5px;
+}
+
+/* ── Item cards ── */
+.cust-items { padding: 16px; }
+.cust-item-card {
+  display: flex;
+  align-items: center;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--r-lg);
+  padding: 14px 13px;
+  margin-bottom: 9px;
+  transition: background .12s, transform .1s;
+  gap: 12px;
+}
+.cust-item-card:hover { background: var(--card2); }
+.cust-item-card:active { transform: scale(.99); }
+.cust-item-info { flex: 1; min-width: 0; }
+.cust-item-name {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: 'Playfair Display', serif;
+  line-height: 1.3;
+}
+.cust-item-desc {
+  font-size: 11px;
+  color: var(--cream4);
+  margin-top: 3px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cust-item-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold-lt);
+  white-space: nowrap;
+}
+
+/* ── Notification permission prompt ── */
+.notif-prompt {
+  background: rgba(91,156,246,.08);
+  border: 1px solid rgba(91,156,246,.2);
+  border-radius: var(--r-md);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--cream3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+/* ── Print improvements ── */
+@media print {
+  .sidebar, .topbar, .mobile-nav, .toast-stack, .cart-fab { display: none !important; }
+  .page-area { height: auto !important; overflow: visible !important; }
+  .page-body { overflow: visible !important; }
+}
+
+/* ── Scrollbar improvements for webkit ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(201,147,58,.2); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(201,147,58,.35); }
+
+/* ── Focus trap for modals (accessibility) ── */
+.modal-ov { outline: none; }
+
+/* ── Improved alert colors ── */
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--blue-s);
+  border: 1px solid rgba(91,156,246,.2);
+  color: var(--blue);
+}
+.alert-warn {
+  background: rgba(224,85,85,.1);
+  border-color: rgba(224,85,85,.25);
+  color: var(--red);
+}
+.alert-success {
+  background: var(--green-s);
+  border-color: rgba(76,175,130,.2);
+  color: var(--green);
+}
+.alert-amber {
+  background: var(--amber-s);
+  border-color: rgba(224,160,48,.2);
+  color: var(--amber);
+}
+
+/* ── Stat cards grid ── */
+.stats-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+@media (max-width: 480px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+}
+@media (max-width: 340px) {
+  .stats-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Loading spinner keyframe ── */
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Pulse animation ── */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: .7; transform: scale(.97); }
+}
+
+/* ── Slide in from right (toast) ── */
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+/* ============================================================
+   ADDITIONAL IMPROVEMENTS — v3 (Round 2 fixes)
+============================================================ */
+
+/* ── Improved button focus accessibility ── */
+.btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* ── Confirm dialog overlay backdrop (shared) ── */
+.confirm-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.85);
+  z-index: 9000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  animation: fadeIn .15s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Error boundary styling ── */
+.error-boundary-page {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 100%; padding: 40px 20px;
+}
+
+/* ── Improved toast stack visibility ── */
+.toast-stack {
+  position: fixed; bottom: 24px; right: 24px;
+  z-index: 99999;
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 360px; width: calc(100% - 32px);
+  pointer-events: none;
+}
+.toast {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; border-radius: 11px;
+  font-size: 13px; font-weight: 600; line-height: 1.4;
+  box-shadow: 0 6px 24px rgba(0,0,0,.55);
+  animation: slideInRight .22s ease;
+  pointer-events: auto; cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+.toast-success { background: rgba(76,175,130,.22); border: 1px solid rgba(76,175,130,.35); color: #7fffd0; }
+.toast-error   { background: rgba(224,85,85,.22);  border: 1px solid rgba(224,85,85,.35);  color: #ff8080; }
+.toast-warning { background: rgba(224,160,48,.22); border: 1px solid rgba(224,160,48,.35); color: #ffd080; }
+.toast-info    { background: rgba(91,156,246,.18); border: 1px solid rgba(91,156,246,.28); color: #80b8ff; }
+
+/* ── Mobile bottom nav safe area ── */
+@media (max-width: 768px) {
+  .mobile-nav {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .page-body {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ── Print improvements for invoices ── */
+@media print {
+  .topbar, .sidebar, .mobile-nav, .toast-stack,
+  .sign-out-btn, .btn-ghost { display: none !important; }
+  .page-area { overflow: visible !important; }
+  body { overflow: auto !important; }
+}
+
+/* ── Status badge: all variants unified ── */
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 3px 10px; border-radius: 99px;
+  font-size: 10px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.badge-new          { background: rgba(224,160,48,.15); color: #e0a030; border: 1px solid rgba(224,160,48,.3); }
+.badge-preparing    { background: rgba(91,156,246,.15);  color: #5b9cf6; border: 1px solid rgba(91,156,246,.3); }
+.badge-ready        { background: rgba(76,175,130,.15);  color: #4caf82; border: 1px solid rgba(76,175,130,.3); }
+.badge-delivered    { background: rgba(127,255,212,.12); color: #7fffd4; border: 1px solid rgba(127,255,212,.25); }
+.badge-completed    { background: rgba(76,175,130,.12);  color: #4caf82; border: 1px solid rgba(76,175,130,.2); }
+.badge-cancelled    { background: rgba(224,85,85,.12);   color: #e05555; border: 1px solid rgba(224,85,85,.2); }
+.badge-awaiting_payment { background: rgba(192,110,240,.15); color: #c06ef0; border: 1px solid rgba(192,110,240,.3); }
+.badge-occupied     { background: rgba(224,160,48,.15); color: #e0a030; border: 1px solid rgba(224,160,48,.3); }
+.badge-available    { background: rgba(76,175,130,.12);  color: #4caf82; border: 1px solid rgba(76,175,130,.2); }
+.badge-reserved     { background: rgba(91,156,246,.12);  color: #5b9cf6; border: 1px solid rgba(91,156,246,.2); }
+.badge-vacant       { background: rgba(76,175,130,.12);  color: #4caf82; border: 1px solid rgba(76,175,130,.2); }
+.badge-occupied     { background: rgba(224,160,48,.15);  color: #e0a030; border: 1px solid rgba(224,160,48,.3); }
+.badge-cleaning     { background: rgba(91,156,246,.12);  color: #5b9cf6; border: 1px solid rgba(91,156,246,.2); }
+.badge-maintenance  { background: rgba(224,85,85,.12);   color: #e05555; border: 1px solid rgba(224,85,85,.2); }
+.badge-pending      { background: rgba(224,160,48,.12);  color: #e0a030; border: 1px solid rgba(224,160,48,.2); }
+.badge-paid         { background: rgba(76,175,130,.12);  color: #4caf82; border: 1px solid rgba(76,175,130,.2); }
+.badge-room_charge  { background: rgba(91,156,246,.12);  color: #5b9cf6; border: 1px solid rgba(91,156,246,.2); }
+
+/* ── Improved form fields ── */
+.field-inp, .field-sel, .field-ta {
+  transition: border-color .15s, box-shadow .15s;
+}
+.field-inp:focus, .field-sel:focus, .field-ta:focus {
+  border-color: rgba(201,147,58,.45) !important;
+  box-shadow: 0 0 0 3px rgba(201,147,58,.08);
+}
+
+/* ── Skeleton loader improvements ── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--card3) 25%, var(--card4) 50%, var(--card3) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s infinite linear;
+  border-radius: var(--r-md);
+}
