@@ -130,6 +130,7 @@ router.patch ('/rooms/:id/status',       A, auth.requireRole('admin','manager'),
 router.get('/reports/daily',             A, auth.requireRole('admin','manager'), rptCtrl.dailySalesSummary);
 router.get('/reports/items',             A, auth.requireRole('admin','manager'), rptCtrl.itemWiseSales);
 router.get('/reports/gst',               A, auth.requireRole('admin','manager'), rptCtrl.gstSummary);
+router.get('/reports/gstr1',             A, auth.requireRole('admin','manager'), rptCtrl.gstr1Export);
 router.get('/reports/payments',          A, auth.requireRole('admin','manager'), rptCtrl.paymentSummary);
 router.get('/reports/room-dues',         A, auth.requireRole('admin','manager'), rptCtrl.roomPendingDues);
 router.get('/reports/inventory',         A, auth.requireRole('admin','manager'), rptCtrl.inventoryReport);

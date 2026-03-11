@@ -7,15 +7,18 @@ async function getHotelSettings(req, res) {
     const tid = req.tenantId;
     let rows = [];
     try {
+      // Try tenant-scoped first, fall back to global settings (single-tenant)
       const r = await query(
         `SELECT key, value FROM hotel_settings WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY tenant_id DESC NULLS LAST`,
         [tid]
       );
+      // Deduplicate: tenant-specific wins over global
       const seen = new Set();
       rows = r.rows.filter(row => { if (seen.has(row.key)) return false; seen.add(row.key); return true; });
     } catch { /* table may not exist yet */ }
     const settings = {};
     rows.forEach(r => { settings[r.key] = r.value; });
+    // Env fallbacks
     if (!settings.hotel_gst_number) settings.hotel_gst_number = process.env.HOTEL_GST_NUMBER || process.env.HOTEL_GST || '';
     if (!settings.hotel_name)       settings.hotel_name       = process.env.HOTEL_NAME || '';
     res.json({ success:true, data:settings });
@@ -27,46 +30,39 @@ async function getHotelSettings(req, res) {
 async function updateHotelSettings(req, res) {
   try {
     const tid = req.tenantId;
-    const { hotel_gst_number, hotel_name, qr_payment_mode } = req.body;
-
-    if (qr_payment_mode && !['after_order','before_order'].includes(qr_payment_mode)) {
-      return res.status(422).json({
-        success: false,
-        error: 'qr_payment_mode must be after_order or before_order'
-      });
+    const { hotel_gst_number, hotel_name, qr_payment_mode, default_gst_rate } = req.body;
+    const updates = [];
+    if (hotel_gst_number !== undefined) updates.push(['hotel_gst_number', hotel_gst_number]);
+    if (hotel_name       !== undefined) updates.push(['hotel_name',       hotel_name]);
+    if (default_gst_rate !== undefined) updates.push(['default_gst_rate', String(default_gst_rate)]);
+    if (qr_payment_mode  !== undefined) {
+      if (!['after_order','before_order'].includes(qr_payment_mode))
+        return res.status(422).json({ success:false, error:'qr_payment_mode must be after_order or before_order' });
+      updates.push(['qr_payment_mode', qr_payment_mode]);
     }
-
-    const updates = [
-      ['hotel_gst_number', hotel_gst_number],
-      ['hotel_name', hotel_name],
-      ['qr_payment_mode', qr_payment_mode]
-    ];
-
     for (const [key, value] of updates) {
-      if (value === undefined) continue;
-
-      await query(
-        `INSERT INTO hotel_settings (key,value,tenant_id,updated_at)
-         VALUES ($1,$2,$3,NOW())
-         ON CONFLICT (key)
-         DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
-        [key, value, tid]
-      );
+      // Try tenant-scoped upsert; fall back to global (single-tenant no tenant_id column)
+      try {
+        await query(
+          `INSERT INTO hotel_settings (key,value,tenant_id,updated_at) VALUES ($1,$2,$3,NOW())
+           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
+          [key, value, tid]
+        );
+      } catch {
+        await query(
+          `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
+           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
+          [key, value]
+        );
+      }
     }
-
-    res.json({
-      success: true,
-      message: 'Settings saved'
-    });
-
-  } catch (err) {
+    res.json({ success:true, message:'Settings saved' });
+  } catch(err) {
     logger.error('updateHotelSettings:', err);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to save settings'
-    });
+    res.status(500).json({ success:false, error:'Failed to save settings' });
   }
 }
+
 // ── Helper: get GSTIN ──────────────────────────────────────
 async function getGSTIN() {
   try {
@@ -574,4 +570,95 @@ module.exports = {
   roomPendingDues, inventoryReport,
   roomOccupancyHistory, roomServiceHistory, paymentsHistory,
   dailyRevenueSummary, housekeepingHistory, guestStayLog, maintenanceHistory,
+  gstr1Export,
 };
+// ── GSTR-1 Invoice-level Export ────────────────────────────
+// Returns individual invoice rows for B2B/B2C GSTR-1 filing.
+// place_of_supply defaults to hotel's state code from GSTIN (first 2 digits).
+async function gstr1Export(req, res) {
+  try {
+    const tid = req.tenantId;
+    const { date_from, date_to } = req.query;
+    const from = date_from || new Date().toISOString().slice(0, 10);
+    const to   = date_to   || from;
+
+    // Get hotel settings
+    let hotelGST = '', hotelName = '';
+    try {
+      const s = await query(
+        `SELECT key, value FROM hotel_settings WHERE (tenant_id=$1 OR tenant_id IS NULL) ORDER BY tenant_id DESC NULLS LAST`,
+        [tid]
+      );
+      const seen = new Set();
+      const rows = s.rows.filter(r => { if (seen.has(r.key)) return false; seen.add(r.key); return true; });
+      const map = Object.fromEntries(rows.map(r => [r.key, r.value]));
+      hotelGST  = map.hotel_gst_number || process.env.HOTEL_GST_NUMBER || '';
+      hotelName = map.hotel_name       || process.env.HOTEL_NAME || '';
+    } catch {}
+
+    // Derive hotel's state code from GSTIN (first 2 chars)
+    const hotelStateCode = hotelGST ? hotelGST.substring(0, 2) : '';
+
+    // Fetch all paid/completed invoices with line-item GST detail
+    // Orders have no guest_name/customer_gstin/place_of_supply columns.
+    // Customer name = users.name (via created_by) or rooms.guest_name for room-service orders.
+    const r = await query(`
+      SELECT
+        o.order_number                                        AS invoice_number,
+        (o.created_at AT TIME ZONE 'Asia/Kolkata')::date      AS invoice_date,
+        o.order_type,
+        COALESCE(rm.guest_name, u.name, 'Walk-in')            AS customer_name,
+        $4                                                     AS place_of_supply,
+        SUM(oi.subtotal)::numeric                              AS taxable_value,
+        SUM(oi.tax_amount)::numeric                            AS total_tax,
+        SUM(oi.subtotal + oi.tax_amount)::numeric              AS invoice_total
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      LEFT JOIN users u   ON u.id = o.created_by
+      LEFT JOIN rooms rm  ON rm.id = o.room_id
+      WHERE o.created_at::date BETWEEN $1 AND $2
+        AND o.tenant_id = $3
+        AND o.status NOT IN ('cancelled')
+        AND o.payment_status IN ('paid', 'room_charge')
+      GROUP BY o.id, o.order_number, o.created_at, o.order_type, rm.guest_name, u.name
+      ORDER BY o.created_at ASC
+    `, [from, to, tid, hotelStateCode]);
+
+    // Determine CGST/SGST vs IGST per invoice based on place_of_supply vs hotel state
+    const invoices = r.rows.map(inv => {
+      const isInterState = hotelStateCode && inv.place_of_supply !== hotelStateCode;
+      const taxable = parseFloat(inv.taxable_value);
+      const tax     = parseFloat(inv.total_tax);
+      return {
+        invoice_number:  inv.invoice_number,
+        invoice_date:    new Date(inv.invoice_date).toLocaleDateString('en-IN', { day:'2-digit', month:'2-digit', year:'numeric' }).replace(/\//g, '-'),
+        customer_name:   inv.customer_name,
+        customer_gstin:  '',   // not stored in orders — leave blank for B2C
+        place_of_supply: inv.place_of_supply || hotelStateCode || '',
+        taxable_value:   taxable.toFixed(2),
+        cgst:            isInterState ? '0.00' : (tax / 2).toFixed(2),
+        sgst:            isInterState ? '0.00' : (tax / 2).toFixed(2),
+        igst:            isInterState ? tax.toFixed(2) : '0.00',
+        total:           parseFloat(inv.invoice_total).toFixed(2),
+      };
+    });
+
+    // Build return period (MM-YYYY) from date range
+    const d = new Date(from);
+    const returnPeriod = `${String(d.getMonth() + 1).padStart(2,'0')}-${d.getFullYear()}`;
+
+    res.json({
+      success: true,
+      data: {
+        seller_gstin:   hotelGST,
+        seller_name:    hotelName,
+        return_period:  returnPeriod,
+        invoices,
+        period: { from, to },
+      }
+    });
+  } catch (err) {
+    logger.error('gstr1Export:', err);
+    res.status(500).json({ success: false, error: 'Failed to generate GSTR-1 export' });
+  }
+}

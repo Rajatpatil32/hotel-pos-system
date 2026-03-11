@@ -43,8 +43,15 @@ export default function OrdersPage({ createMode = false }) {
 
   const load = useCallback(async () => {
     try {
-      const r = await api.orders(filter);
-      setOrders(r.data);
+      // Orders module only shows dine-in and takeaway orders.
+      // Room-service orders belong exclusively to the Rooms module.
+      const safeFilter = { ...filter };
+      if (!safeFilter.order_type || safeFilter.order_type === 'room-service') {
+        safeFilter.order_type = '';
+      }
+      const r = await api.orders(safeFilter);
+      // Double-filter client-side to ensure no room-service leaks through
+      setOrders((r.data || []).filter(o => o.order_type !== 'room-service'));
     } catch (e) { toast(e.message, 'error'); }
     finally     { setLoading(false); }
   }, [filter]);
@@ -63,7 +70,7 @@ export default function OrdersPage({ createMode = false }) {
   const q = search.toLowerCase().trim();
   const shown = q
     ? orders.filter(o => {
-        const hay = [o.order_number, o.guest_name, o.room_number,
+        const hay = [o.order_number, o.guest_name,
           o.table_number, o.order_type, o.status,
           ...(o.items||[]).map(i => i.item_name),
         ].filter(Boolean).join(' ').toLowerCase();
@@ -120,7 +127,6 @@ export default function OrdersPage({ createMode = false }) {
           value={filter.order_type} onChange={e => setFilter(f => ({...f, order_type:e.target.value}))}>
           <option value="">All Types</option>
           <option value="dine-in">Dine In</option>
-          <option value="room-service">Room Service</option>
           <option value="takeaway">Takeaway</option>
         </select>
         <input type="date" className="field-inp"
@@ -262,7 +268,6 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
   const elapsed = Math.floor((Date.now() - new Date(o.created_at)) / 60000);
   const tColor  = elapsed < 10 ? 'var(--green)' : elapsed < 20 ? 'var(--amber)' : 'var(--red)';
   const who     = o.guest_name
-    || (o.room_number  ? `Room ${o.room_number}`   : '')
     || (o.table_number ? `Table ${o.table_number}` : 'Takeaway');
 
   return (
@@ -419,10 +424,9 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const [activeTableOrder, setActiveTableOrder] = useState(null);  // existing order on selected table
   const [mergeTargetOrder, setMergeTargetOrder] = useState(null);  // order to merge items into
   const [menuGroups, setMenuGroups] = useState([]);
-  const [rooms,      setRooms]      = useState([]);
   const [tables,     setTables]     = useState([]);
   const [cart,       setCart]       = useState([]);
-  const [form,       setForm]       = useState({ order_type:'dine-in', table_id:'', room_id:'', notes:'' });
+  const [form,       setForm]       = useState({ order_type:'dine-in', table_id:'', notes:'' });
   const [saving,     setSaving]     = useState(false);
   const [loadErr,    setLoadErr]    = useState('');
   const [catFilter,  setCatFilter]  = useState('');
@@ -431,30 +435,17 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   const [step,       setStep]       = useState('build');
   const searchRef = useRef(null);
 
-  const hasRooms = features.rooms !== false;
-
   useEffect(() => {
-    const calls = [api.menuPublic(), api.tables({status:'available'})];
-    if (hasRooms) calls.push(api.rooms({status:'occupied'}));
-    Promise.all(calls)
-      .then(([m, t, r]) => {
+    Promise.all([api.menuPublic(), api.tables({status:'available'})])
+      .then(([m, t]) => {
         setMenuGroups(m.data||[]);
         setTables(t.data||[]);
-        if (r) setRooms(r.data||[]);
-        // If no categories/items exist, show a helpful error
         if (!m.data?.length) {
           setLoadErr('No menu items found. Please add categories and items in Menu Management first.');
         }
       })
       .catch(e => setLoadErr(e.message));
-  }, [hasRooms]);
-
-  // If room-service was selected but rooms disabled, switch to dine-in
-  useEffect(() => {
-    if (!hasRooms && form.order_type === 'room-service') {
-      setForm(f => ({...f, order_type:'dine-in', room_id:''}));
-    }
-  }, [hasRooms, form.order_type]);
+  }, []);
 
   function addToCart(item) {
     if (item.stock_quantity <= 0) { toast('Out of stock — cannot add','error'); return; }
@@ -504,8 +495,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
       } else {
         await api.createOrder({
           order_type: form.order_type,
-          table_id:  form.order_type==='dine-in'      ? form.table_id : undefined,
-          room_id:   form.order_type==='room-service'  ? form.room_id  : undefined,
+          table_id:  form.order_type==='dine-in' ? form.table_id : undefined,
           notes:     form.notes,
           items:     cart.map(i => ({menu_item_id:i.id, quantity:i.qty})),
         });
@@ -516,9 +506,8 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
   }
 
   async function handlePlace() {
-    if (!cart.length)                                         { toast(lang==='hi'?'आइटम जोड़ें':'Add items','error');    return; }
-    if (form.order_type==='dine-in'      && !form.table_id)  { toast(lang==='hi'?'टेबल चुनें':'Select table','error'); return; }
-    if (form.order_type==='room-service' && !form.room_id)   { toast(lang==='hi'?'कमरा चुनें':'Select room','error');  return; }
+    if (!cart.length)                                        { toast(lang==='hi'?'आइटम जोड़ें':'Add items','error');    return; }
+    if (form.order_type==='dine-in' && !form.table_id)       { toast(lang==='hi'?'टेबल चुनें':'Select table','error'); return; }
 
     // Check for stale orders (> 6 hours old, not completed/cancelled)
     try {
@@ -590,7 +579,6 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                     <span style={{ fontFamily:'monospace', color:'var(--cream4)', fontSize:10 }}>{o.order_number}</span>
                     <span style={{ marginLeft:8, color:'var(--cream)' }}>
                       {o.table_number ? (lang==='hi'?`टेबल ${o.table_number}`:`Table ${o.table_number}`)
-                       : o.room_number ? (lang==='hi'?`कमरा ${o.room_number}`:`Room ${o.room_number}`)
                        : o.order_type}
                     </span>
                   </div>
@@ -774,11 +762,10 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
 
           {/* Order type */}
           <div style={{ display:'flex', gap:5, flexShrink:0 }}>
-            {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'room-service',i:'🛎',l:'Room Svc'},{k:'takeaway',i:'🥡',l:'Takeaway'}]
-              .filter(t => t.k !== 'room-service' || hasRooms)
+            {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'takeaway',i:'🥡',l:'Takeaway'}]
               .map(t => (
               <button key={t.k}
-                onClick={() => setForm(f => ({...f, order_type:t.k, table_id:'', room_id:''}))}
+                onClick={() => setForm(f => ({...f, order_type:t.k, table_id:''}))}
                 style={{
                   flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:2,
                   padding:'7px 4px', borderRadius:'var(--r-md)', cursor:'pointer',
@@ -837,17 +824,6 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
             </div>
           )}
 
-          {/* Room selector */}
-          {form.order_type==='room-service' && (
-            <select className="field-sel" style={{ flexShrink:0 }}
-              value={form.room_id} onChange={e => setForm(f => ({...f, room_id:e.target.value}))}>
-              <option value="">Select room…</option>
-              {rooms.length===0
-                ? <option disabled>No occupied rooms</option>
-                : rooms.map(r => <option key={r.id} value={r.id}>Room {r.room_number} — {r.guest_name}</option>)}
-            </select>
-          )}
-
           {/* Cart items — scrollable */}
           <div style={{ flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch', minHeight:80 }}>
             {cart.length===0 ? (
@@ -898,7 +874,6 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
             onClick={() => {
               if (!cart.length)                                         { toast('Add items','error');    return; }
               if (form.order_type==='dine-in'      && !form.table_id)  { toast('Select table','error'); return; }
-              if (form.order_type==='room-service' && !form.room_id)   { toast('Select room','error');  return; }
               setStep('confirm');
               setTab('cart'); // on mobile, switch to cart view so confirm is visible
             }}
@@ -936,7 +911,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <span style={{ fontSize:22 }}>
-                {form.order_type==='dine-in' ? '🪑' : form.order_type==='room-service' ? '🛎' : '🥡'}
+                {form.order_type==='dine-in' ? '🪑' : '🥡'}
               </span>
               <div>
                 <div style={{ fontWeight:700, fontSize:13, textTransform:'capitalize', color:'var(--cream)' }}>
@@ -947,9 +922,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                     ? `Adding to Order #${mergeTargetOrder.order_number}`
                     : form.order_type==='dine-in'
                     ? (tables.find(t => t.id===form.table_id) ? `Table ${tables.find(t => t.id===form.table_id).table_number}` : '—')
-                    : form.order_type==='room-service'
-                      ? (rooms.find(r => r.id===form.room_id) ? `Room ${rooms.find(r => r.id===form.room_id).room_number} — ${rooms.find(r => r.id===form.room_id).guest_name}` : '—')
-                      : 'Walk-in / Takeaway'
+                    : 'Walk-in / Takeaway'
                   }
                 </div>
               </div>
@@ -1051,16 +1024,14 @@ function PaymentModal({ order, onClose, onPaid }) {
           <span style={{ fontWeight:700, fontSize:20, color:'var(--gold-lt)' }}>{INR(order.total_amount)}</span>
         </div>
         <div style={{ fontSize:11, color:'var(--cream4)' }}>
-          {order.order_type==='room-service' ? `Room ${order.room_number} — ${order.guest_name}`
-            : order.table_number ? `Table ${order.table_number}` : 'Takeaway'}
+          {order.table_number ? `Table ${order.table_number}` : 'Takeaway'}
         </div>
       </div>
 
       <div className="field">
         <label className="field-label">Payment Mode</label>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
-          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['room_charge','🏨','Room Charge']]
-            .filter(([k]) => k !== 'room_charge' || order.order_type === 'room-service')
+          {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI']]
             .map(([k,ic,lb]) => (
             <button key={k} onClick={() => setMode(k)} className="btn btn-sm" style={{
               justifyContent:'center', minHeight:44,
@@ -1078,10 +1049,6 @@ function PaymentModal({ order, onClose, onPaid }) {
           <input className="field-inp" placeholder="Txn ref (optional)" value={ref} onChange={e=>setRef(e.target.value)} />
         </div>
       )}
-      {mode==='room_charge' && (
-        <div className="alert alert-info">🏨 Charge added to room ledger, settled at checkout.</div>
-      )}
-
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className={`btn btn-primary${saving?' btn-loading':''}`} onClick={handlePay} disabled={saving}>
@@ -1144,7 +1111,6 @@ function ApprovePaymentModal({ order, onClose, onApproved }) {
         <div style={{ fontSize:11, color:'var(--cream4)', textAlign:'right' }}>
           {order.order_type?.replace('-',' ')}<br/>
           {order.table_number ? `Table ${order.table_number}` : ''}
-          {order.room_number  ? `Room ${order.room_number}`  : ''}
         </div>
       </div>
 
@@ -1211,7 +1177,7 @@ function InvoiceModal({ data, onClose }) {
           <div style={{ textAlign:'right' }}>
             <div style={{ fontSize:10, color:'#888' }}>CUSTOMER</div>
             <div style={{ fontWeight:700, color:'#1a1208' }}>
-              {order.guest_name||(order.room_number?`Room ${order.room_number}`:'')||(order.table_number?`Table ${order.table_number}`:'Takeaway')}
+              {order.guest_name||(order.table_number?`Table ${order.table_number}`:'Takeaway')}
             </div>
             <div style={{ fontSize:11, color:'#888', textTransform:'capitalize' }}>{order.order_type}</div>
           </div>
@@ -1646,7 +1612,7 @@ function EditOrderModal({ order, onClose, onSaved }) {
 
   return (
     <Modal title={`Edit Order #${order.order_number}`}
-      subtitle={`${order.order_type} · ${order.table_number ? `Table ${order.table_number}` : order.room_number ? `Room ${order.room_number}` : 'Takeaway'}`}
+      subtitle={`${order.order_type} · ${order.table_number ? `Table ${order.table_number}` : 'Takeaway'}`}
       maxWidth={860} onClose={onClose}>
       
       {/* Mobile tabs */}

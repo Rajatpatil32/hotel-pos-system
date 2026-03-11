@@ -7,6 +7,9 @@ async function createOrder(req, res) {
     const { order_type, table_id = null, room_id = null, items, notes = '' } = req.body;
     const tid = req.tenantId;
 
+    if (order_type === 'room-service') {
+      return res.status(400).json({ success: false, error: 'Room-service orders must be placed from the Rooms module.' });
+    }
     if (order_type === 'room-service' && req.user?.feature_rooms === false) {
       return res.status(403).json({ success: false, error: 'Room facility is not enabled for this account.' });
     }
@@ -104,7 +107,13 @@ async function getOrders(req, res) {
     const p = [tid];
 
     if (status) { p.push(status); sql += ` AND o.status=$${p.length}`; }
-    if (order_type) { p.push(order_type); sql += ` AND o.order_type=$${p.length}`; }
+    // Orders module never exposes room-service orders — those belong to the Rooms module only.
+    // If a specific order_type filter is passed, honour it but still block room-service.
+    if (order_type && order_type !== 'room-service') {
+      p.push(order_type); sql += ` AND o.order_type=$${p.length}`;
+    } else {
+      sql += ` AND o.order_type != 'room-service'`;
+    }
     if (room_id) { p.push(room_id); sql += ` AND o.room_id=$${p.length}`; }
     if (table_id) { p.push(table_id); sql += ` AND o.table_id=$${p.length}`; }
     if (date) { p.push(date); sql += ` AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date=$${p.length}`; }

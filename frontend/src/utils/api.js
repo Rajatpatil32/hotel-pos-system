@@ -196,6 +196,7 @@ export const api = {
   rptDaily:     (p={}) => req('GET',`/reports/daily${qs(p)}`),
   rptItems:     (p={}) => req('GET',`/reports/items${qs(p)}`),
   rptGst:       (p={}) => req('GET',`/reports/gst${qs(p)}`),
+  rptGstr1:     (p={}) => req('GET',`/reports/gstr1${qs(p)}`),
   rptPayments:  (p={}) => req('GET',`/reports/payments${qs(p)}`),
   rptSettings:    ()    => req('GET', '/reports/settings'),
   updateSettings:  (b)   => req('PUT', '/reports/settings', b),
