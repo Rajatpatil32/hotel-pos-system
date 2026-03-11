@@ -138,7 +138,7 @@ export default function StaffPage() {
         <>
           {canManage && (
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
-              <div style={{ fontSize:12, color:'var(--cream4)' }}>
+              <div style={{ fontSize:12, color:'var(--text3)' }}>
                 These staff are assigned to orders and rooms. They do NOT have login access.
               </div>
               <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
@@ -154,10 +154,10 @@ export default function StaffPage() {
           ) : staffList.length === 0 ? (
             <div style={{ textAlign:'center', padding:'40px 20px' }}>
               <div style={{ fontSize:40, marginBottom:12 }}>👷</div>
-              <div style={{ fontSize:14, fontWeight:700, color:'var(--cream)', marginBottom:6 }}>
+              <div style={{ fontSize:14, fontWeight:700, color:'var(--text)', marginBottom:6 }}>
                 No operational staff yet
               </div>
-              <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:20 }}>
+              <div style={{ fontSize:12, color:'var(--text3)', marginBottom:20 }}>
                 Add housekeeping, kitchen, and maintenance staff here.<br/>
                 They can be assigned to orders and rooms for tracking.
               </div>
@@ -173,8 +173,8 @@ export default function StaffPage() {
               <div className="form-section" style={{ display:'flex', alignItems:'center', gap:8, marginBottom:10 }}>
                 Active Staff
                 <span style={{ fontSize:10, fontWeight:800, padding:'2px 8px', borderRadius:99,
-                  background:'rgba(76,175,130,.12)', color:'var(--green)',
-                  border:'1px solid rgba(76,175,130,.2)' }}>{activeStaff.length}</span>
+                  background:'rgba(5,150,105,.09)', color:'var(--green)',
+                  border:'1px solid rgba(5,150,105,.16)' }}>{activeStaff.length}</span>
               </div>
 
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:10, marginBottom:20 }}>
@@ -200,7 +200,7 @@ export default function StaffPage() {
                   <div className="form-section" style={{ display:'flex', alignItems:'center', gap:8, marginBottom:10, opacity:.7 }}>
                     Inactive Staff
                     <span style={{ fontSize:10, fontWeight:800, padding:'2px 8px', borderRadius:99,
-                      background:'var(--card3)', color:'var(--cream4)' }}>{inactiveStaff.length}</span>
+                      background:'var(--surface2)', color:'var(--text3)' }}>{inactiveStaff.length}</span>
                   </div>
                   <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:10, opacity:.65 }}>
                     {inactiveStaff.map(s => (
@@ -264,19 +264,19 @@ export default function StaffPage() {
                         <tr key={u.id} style={{ opacity: u.is_active ? 1 : .5 }}>
                           <td>
                             <div style={{ fontWeight:700 }}>{u.name}</div>
-                            {u.id === me?.id && <div style={{ fontSize:9, color:'var(--gold-lt)' }}>YOU</div>}
+                            {u.id === me?.id && <div style={{ fontSize:9, color:'var(--blue-ult)' }}>YOU</div>}
                           </td>
-                          <td style={{ color:'var(--cream4)', fontSize:12 }}>{u.email}</td>
+                          <td style={{ color:'var(--text3)', fontSize:12 }}>{u.email}</td>
                           <td>
                             <span style={{
                               padding:'2px 8px', borderRadius:4, fontSize:10, fontWeight:700,
-                              background:`${ROLE_COLOR[u.role]||'var(--cream4)'}22`,
-                              color: ROLE_COLOR[u.role] || 'var(--cream4)',
+                              background:`${ROLE_COLOR[u.role]||'var(--text3)'}22`,
+                              color: ROLE_COLOR[u.role] || 'var(--text3)',
                               textTransform:'uppercase',
                             }}>{u.role}</span>
                           </td>
                           <td><Badge status={u.is_active ? 'available' : 'cancelled'}/></td>
-                          <td style={{ fontSize:11, color:'var(--cream4)' }}>
+                          <td style={{ fontSize:11, color:'var(--text3)' }}>
                             {new Date(u.created_at).toLocaleDateString('en-IN')}
                           </td>
                           {isAdmin && (
@@ -344,33 +344,33 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
 
   return (
     <div style={{
-      background:'var(--card)', border:'1px solid rgba(255,248,230,.07)',
+      background:'var(--surface)', border:'1px solid rgba(0,87,255,.06)',
       borderRadius:12, padding:'14px', display:'flex', flexDirection:'column', gap:10,
     }}>
       {/* Header */}
       <div style={{ display:'flex', alignItems:'center', gap:10 }}>
         <div style={{
-          width:38, height:38, borderRadius:'50%', background:'var(--gold-glow)',
-          border:'1px solid var(--gold-rim)', display:'flex', alignItems:'center',
+          width:38, height:38, borderRadius:'50%', background:'rgba(0,87,255,.12)',
+          border:'1px solid rgba(0,87,255,.30)', display:'flex', alignItems:'center',
           justifyContent:'center', fontSize:18, flexShrink:0,
         }}>
           {roleInfo.icon}
         </div>
         <div style={{ flex:1, minWidth:0 }}>
-          <div style={{ fontWeight:700, fontSize:13, color:'var(--cream)',
+          <div style={{ fontWeight:700, fontSize:13, color:'var(--text)',
             overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
             {s.name}
           </div>
-          <div style={{ fontSize:10, color:'var(--cream4)', textTransform:'capitalize' }}>
+          <div style={{ fontSize:10, color:'var(--text3)', textTransform:'capitalize' }}>
             {roleInfo.label}
           </div>
         </div>
         <div style={{
           fontSize:9, fontWeight:800, padding:'2px 7px', borderRadius:99,
           textTransform:'uppercase', letterSpacing:.5,
-          background: s.is_active ? 'rgba(76,175,130,.12)' : 'rgba(255,248,230,.06)',
-          color: s.is_active ? 'var(--green)' : 'var(--cream4)',
-          border: s.is_active ? '1px solid rgba(76,175,130,.2)' : '1px solid transparent',
+          background: s.is_active ? 'rgba(5,150,105,.09)' : 'rgba(0,87,255,.05)',
+          color: s.is_active ? 'var(--green)' : 'var(--text3)',
+          border: s.is_active ? '1px solid rgba(5,150,105,.16)' : '1px solid transparent',
         }}>
           {s.is_active ? 'Active' : 'Inactive'}
         </div>
@@ -378,7 +378,7 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
 
       {/* Contact */}
       {s.phone_number && (
-        <div style={{ fontSize:11, color:'var(--cream4)', display:'flex', alignItems:'center', gap:5 }}>
+        <div style={{ fontSize:11, color:'var(--text3)', display:'flex', alignItems:'center', gap:5 }}>
           📞 {s.phone_number}
           {s.whatsapp_number && s.whatsapp_number !== s.phone_number && (
             <span style={{ color:'#25D366', fontSize:10 }}>· WA: {s.whatsapp_number}</span>
@@ -390,17 +390,17 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
       {/* Live Assignments */}
       {(activeOrders.length > 0 || activeRooms.length > 0) && (
         <div style={{
-          background:"rgba(255,248,230,.04)", borderRadius:8, padding:"8px 10px",
-          fontSize:11, color:"var(--cream3)", display:"flex", flexDirection:"column", gap:4,
-          border:"1px solid rgba(255,248,230,.07)",
+          background:"rgba(0,87,255,.03)", borderRadius:8, padding:"8px 10px",
+          fontSize:11, color:"var(--text2)", display:"flex", flexDirection:"column", gap:4,
+          border:"1px solid rgba(0,87,255,.06)",
         }}>
           <div style={{ fontWeight:700, fontSize:9, textTransform:"uppercase",
-            letterSpacing:.5, color:"var(--gold)", marginBottom:2 }}>Currently Assigned</div>
+            letterSpacing:.5, color:"var(--blue)", marginBottom:2 }}>Currently Assigned</div>
           {activeOrders.map(o => (
             <div key={o.id} style={{ display:"flex", alignItems:"center", gap:5 }}>
               <span>Order #{o.order_number}</span>
               <span style={{ marginLeft:"auto", fontWeight:700, fontSize:9, padding:"1px 6px",
-                borderRadius:99, background:"rgba(201,147,58,.15)", color:"var(--gold)",
+                borderRadius:99, background:"rgba(0,87,255,.10)", color:"var(--blue)",
                 textTransform:"capitalize" }}>{o.status}</span>
             </div>
           ))}
@@ -408,14 +408,14 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
             <div key={r.id} style={{ display:"flex", alignItems:"center", gap:5 }}>
               <span>Room {r.room_number}{r.guest_name ? " - " + r.guest_name : ""}</span>
               <span style={{ marginLeft:"auto", fontWeight:700, fontSize:9, padding:"1px 6px",
-                borderRadius:99, background:"rgba(91,156,246,.15)", color:"#5b9cf6",
+                borderRadius:99, background:"rgba(8,145,178,.12)", color:"#3B82F6",
                 textTransform:"capitalize" }}>{r.status}</span>
             </div>
           ))}
         </div>
       )}
       {activeOrders.length === 0 && activeRooms.length === 0 && s.is_active && (
-        <div style={{ fontSize:10, color:"var(--cream4)", textAlign:"center", padding:"4px 0" }}>
+        <div style={{ fontSize:10, color:"var(--text3)", textAlign:"center", padding:"4px 0" }}>
           No active assignments
         </div>
       )}
@@ -484,9 +484,9 @@ function OperationalStaffModal({ staff, onClose, onSaved }) {
               padding:'8px 10px', borderRadius:8, fontSize:11, fontWeight:600,
               cursor:'pointer', fontFamily:'inherit', textAlign:'left',
               display:'flex', alignItems:'center', gap:6,
-              background: form.role===r.k ? 'var(--gold-glow)' : 'var(--card3)',
-              border:     form.role===r.k ? '1px solid var(--gold-rim)' : 'var(--border2)',
-              color:      form.role===r.k ? 'var(--gold-lt)' : 'var(--cream4)',
+              background: form.role===r.k ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+              border:     form.role===r.k ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
+              color:      form.role===r.k ? 'var(--blue-ult)' : 'var(--text3)',
             }}>
               {r.icon} {r.label}
             </button>
@@ -509,14 +509,14 @@ function OperationalStaffModal({ staff, onClose, onSaved }) {
 
       {staff && (
         <div style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
-          background:'var(--card3)', borderRadius:8, marginBottom:8 }}>
-          <span style={{ fontSize:12, color:'var(--cream4)', flex:1 }}>Active</span>
+          background:'var(--surface2)', borderRadius:8, marginBottom:8 }}>
+          <span style={{ fontSize:12, color:'var(--text3)', flex:1 }}>Active</span>
           <button onClick={() => setF('is_active', !form.is_active)} style={{
             padding:'4px 12px', borderRadius:99, fontSize:11, fontWeight:700,
             cursor:'pointer', fontFamily:'inherit',
-            background: form.is_active ? 'rgba(76,175,130,.12)' : 'var(--card3)',
-            border: form.is_active ? '1px solid rgba(76,175,130,.3)' : 'var(--border2)',
-            color: form.is_active ? 'var(--green)' : 'var(--cream4)',
+            background: form.is_active ? 'rgba(5,150,105,.09)' : 'var(--surface2)',
+            border: form.is_active ? '1px solid rgba(5,150,105,.24)' : 'var(--bdr2)',
+            color: form.is_active ? 'var(--green)' : 'var(--text3)',
           }}>
             {form.is_active ? '✓ Active' : 'Inactive'}
           </button>
@@ -542,10 +542,10 @@ function ConfirmDeleteStaffModal({ staff, onCancel, onConfirm }) {
     <Modal title="Remove Staff" onClose={onCancel} maxWidth={360}>
       <div style={{ textAlign:'center', padding:'8px 0 20px' }}>
         <div style={{ fontSize:36, marginBottom:10 }}>🗑️</div>
-        <div style={{ fontSize:13, fontWeight:700, color:'var(--cream)', marginBottom:6 }}>
+        <div style={{ fontSize:13, fontWeight:700, color:'var(--text)', marginBottom:6 }}>
           Remove {staff.name}?
         </div>
-        <div style={{ fontSize:11, color:'var(--cream4)', lineHeight:1.6 }}>
+        <div style={{ fontSize:11, color:'var(--text3)', lineHeight:1.6 }}>
           This will remove them from all future assignments.<br/>
           Past order and room records are not affected.
         </div>
@@ -617,7 +617,7 @@ function SystemAccountModal({ user, onClose, onSaved }) {
             style={{ paddingRight:44 }} maxLength={100}/>
           <button type="button" onClick={()=>setShowPass(v=>!v)} style={{
             position:'absolute', right:12, top:'50%', transform:'translateY(-50%)',
-            background:'none', border:'none', color:'var(--cream4)', fontSize:16, cursor:'pointer',
+            background:'none', border:'none', color:'var(--text3)', fontSize:16, cursor:'pointer',
           }}>{showPass?'🙈':'👁️'}</button>
         </div>
       </Field>

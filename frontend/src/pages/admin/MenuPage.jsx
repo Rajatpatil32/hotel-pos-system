@@ -77,7 +77,7 @@ export default function MenuPage() {
       {/* No-category prompt modal */}
       {showNoCatPrompt && (
         <Modal title="No Categories Yet" onClose={() => setNoCatPrompt(false)} maxWidth={400}>
-          <p style={{ color:'var(--cream3)', fontSize:13, lineHeight:1.6, marginBottom:20 }}>
+          <p style={{ color:'var(--text2)', fontSize:13, lineHeight:1.6, marginBottom:20 }}>
             {t('noCategoryMsg')}
           </p>
           <div className="modal-actions">
@@ -145,7 +145,7 @@ export default function MenuPage() {
                       )}
                     </span>
                   </div>
-                  <div style={{ fontSize:10, color:'var(--cream4)', marginTop:4 }}>
+                  <div style={{ fontSize:10, color:'var(--text3)', marginTop:4 }}>
                     {item.category_name} • GST {item.gst_percentage}%
                   </div>
                   <div style={{ display:'flex', gap:5, marginTop:10 }}>
@@ -181,14 +181,14 @@ export default function MenuPage() {
           <thead><tr><th>Name</th><th>Description</th><th>Items</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {categories.length === 0 && (
-              <tr><td colSpan={5} style={{ textAlign:'center', padding:32, color:'var(--cream4)' }}>
+              <tr><td colSpan={5} style={{ textAlign:'center', padding:32, color:'var(--text3)' }}>
                 No categories yet. Add your first category.
               </td></tr>
             )}
             {categories.map(c => (
               <tr key={c.id}>
                 <td style={{ fontWeight:700 }}>{c.name}</td>
-                <td style={{ color:'var(--cream4)', fontSize:11 }}>{c.description || '—'}</td>
+                <td style={{ color:'var(--text3)', fontSize:11 }}>{c.description || '—'}</td>
                 <td>{c.item_count}</td>
                 <td><Badge status={c.is_active ? 'available' : 'cancelled'} /></td>
                 <td>
@@ -251,15 +251,15 @@ export default function MenuPage() {
       )}
 
       {deleteCatConfirm && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
           zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.22)',
             borderRadius:16, padding:28, maxWidth:360, width:'100%', textAlign:'center' }}>
             <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
-            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--text)', marginBottom:8 }}>
               Delete "{deleteCatConfirm.name}"?
             </div>
-            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22 }}>
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22 }}>
               This category has no items and will be permanently deleted.
             </div>
             <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
@@ -366,8 +366,8 @@ function StockModal({ item, onClose, onSaved }) {
 
   return (
     <Modal title="Update Stock" subtitle={item.name} onClose={onClose} maxWidth={380}>
-      <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:12, marginBottom:14, display:'flex', justifyContent:'space-between' }}>
-        <span style={{ color:'var(--cream4)' }}>Current stock</span>
+      <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:12, marginBottom:14, display:'flex', justifyContent:'space-between' }}>
+        <span style={{ color:'var(--text3)' }}>Current stock</span>
         <span style={{ fontWeight:700, fontSize:18 }}>{item.stock_quantity}</span>
       </div>
       <Field label="Change Type">
@@ -469,7 +469,7 @@ function MoveCategoryDialog({ cat, categories, onClose, onDone }) {
         <div style={{ fontWeight:700, color:'var(--amber)', marginBottom:4 }}>
           ⚠️ This category has {cat?.item_count} active item(s)
         </div>
-        <div style={{ fontSize:12, color:'var(--cream4)' }}>
+        <div style={{ fontSize:12, color:'var(--text3)' }}>
           What would you like to do with the items?
         </div>
       </div>
@@ -477,34 +477,34 @@ function MoveCategoryDialog({ cat, categories, onClose, onDone }) {
       {/* Action choice */}
       <div style={{ display:'flex', flexDirection:'column', gap:10, marginBottom:16 }}>
         <label style={{ display:'flex', alignItems:'flex-start', gap:10, cursor:'pointer',
-          background: action==='move' ? 'var(--gold-glow)' : 'var(--card3)',
-          border: action==='move' ? '1px solid var(--gold-rim)' : 'var(--border2)',
+          background: action==='move' ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+          border: action==='move' ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
           borderRadius:'var(--r-md)', padding:12 }}>
           <input type="radio" name="catAction" checked={action==='move'}
             onChange={() => setAction('move')}
-            style={{ marginTop:2, accentColor:'var(--gold-lt)', flexShrink:0 }} />
+            style={{ marginTop:2, accentColor:'var(--blue-ult)', flexShrink:0 }} />
           <div>
-            <div style={{ fontWeight:700, fontSize:13, color: action==='move'?'var(--gold-lt)':'var(--cream)' }}>
+            <div style={{ fontWeight:700, fontSize:13, color: action==='move'?'var(--blue-ult)':'var(--text)' }}>
               📦 Move items to another category
             </div>
-            <div style={{ fontSize:11, color:'var(--cream4)', marginTop:2 }}>
+            <div style={{ fontSize:11, color:'var(--text3)', marginTop:2 }}>
               Items stay on the menu under a different category
             </div>
           </div>
         </label>
 
         <label style={{ display:'flex', alignItems:'flex-start', gap:10, cursor:'pointer',
-          background: action==='delete_all' ? 'rgba(224,85,85,.1)' : 'var(--card3)',
-          border: action==='delete_all' ? '1px solid rgba(224,85,85,.3)' : 'var(--border2)',
+          background: action==='delete_all' ? 'rgba(220,38,38,.08)' : 'var(--surface2)',
+          border: action==='delete_all' ? '1px solid rgba(220,38,38,.22)' : 'var(--bdr2)',
           borderRadius:'var(--r-md)', padding:12 }}>
           <input type="radio" name="catAction" checked={action==='delete_all'}
             onChange={() => setAction('delete_all')}
             style={{ marginTop:2, accentColor:'var(--red)', flexShrink:0 }} />
           <div>
-            <div style={{ fontWeight:700, fontSize:13, color: action==='delete_all'?'var(--red)':'var(--cream)' }}>
+            <div style={{ fontWeight:700, fontSize:13, color: action==='delete_all'?'var(--red)':'var(--text)' }}>
               🗑 Hide all items and delete category
             </div>
-            <div style={{ fontSize:11, color:'var(--cream4)', marginTop:2 }}>
+            <div style={{ fontSize:11, color:'var(--text3)', marginTop:2 }}>
               All items will be hidden from the menu (can be restored)
             </div>
           </div>

@@ -34,6 +34,9 @@ export const superApi = {
   tenantUsers:     (id)  => req('GET',  `/super/tenants/${id}/users`),
   createTenantUser:(id,b)=> req('POST', `/super/tenants/${id}/users`, b),
 
-  billing:      (p={}) => req('GET', `/super/billing${qs(p)}`),
-  addBilling:   (b)    => req('POST','/super/billing', b),
+  billing:          (p={})    => req('GET',   `/super/billing${qs(p)}`),
+  allBilling:       (p={})    => req('GET',   `/super/billing${qs(p)}`),
+  addBilling:       (b)       => req('POST',  '/super/billing', b),
+  updateBilling:    (id,b)    => req('PATCH', `/super/billing/${id}`, b),
+  updateTenantUser: (tid,uid,b) => req('PATCH', `/super/tenants/${tid}/users/${uid}`, b),
 };

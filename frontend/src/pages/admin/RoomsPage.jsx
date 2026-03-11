@@ -16,24 +16,24 @@ const REQ_CATEGORIES = [
   { k:'general',      icon:'📋', label:'General'       },
 ];
 const REQ_PRIORITY = [
-  { k:'low',    label:'Low',    color:'var(--cream4)'  },
-  { k:'normal', label:'Normal', color:'var(--cream3)'  },
+  { k:'low',    label:'Low',    color:'var(--text3)'  },
+  { k:'normal', label:'Normal', color:'var(--text2)'  },
   { k:'high',   label:'High',   color:'var(--amber)'   },
   { k:'urgent', label:'Urgent', color:'var(--red)'     },
 ];
 const REQ_STATUS = {
   open:        { label:'Open',        color:'var(--amber)',  bg:'var(--amber-s)'   },
-  in_progress: { label:'In Progress', color:'var(--gold-lt)',bg:'var(--gold-glow)' },
+  in_progress: { label:'In Progress', color:'var(--blue-ult)',bg:'rgba(0,87,255,.12)' },
   resolved:    { label:'Resolved',    color:'var(--green)',  bg:'var(--green-s)'   },
 };
 const ROOM_TYPES = ['standard','deluxe','suite','executive','villa'];
 
 /* ── Status config ──────────────────────────────────────── */
 const STATUS_CONFIG = {
-  occupied:    { color:'#e05555', bg:'rgba(224,85,85,.13)',   border:'rgba(224,85,85,.3)',   icon:'🔴', label:'Occupied'    },
-  vacant:      { color:'#4caf82', bg:'rgba(76,175,130,.1)',   border:'rgba(76,175,130,.25)', icon:'🟢', label:'Vacant'      },
+  occupied:    { color:'#DC2626', bg:'rgba(220,38,38,.09)',   border:'rgba(220,38,38,.22)',   icon:'🔴', label:'Occupied'    },
+  vacant:      { color:'#059669', bg:'rgba(5,150,105,.08)',   border:'rgba(5,150,105,.20)', icon:'🟢', label:'Vacant'      },
   maintenance: { color:'#e0a030', bg:'rgba(224,160,48,.12)',  border:'rgba(224,160,48,.3)',  icon:'🟡', label:'Maintenance' },
-  cleaning:    { color:'#5b9cf6', bg:'rgba(91,156,246,.1)',   border:'rgba(91,156,246,.25)', icon:'🔵', label:'Cleaning'    },
+  cleaning:    { color:'#3B82F6', bg:'rgba(8,145,178,.08)',   border:'rgba(8,145,178,.20)', icon:'🔵', label:'Cleaning'    },
 };
 
 function catInfo(k) { return REQ_CATEGORIES.find(c=>c.k===k) || REQ_CATEGORIES[5]; }
@@ -42,7 +42,7 @@ function stInfo(k)  { return REQ_STATUS[k]                    || REQ_STATUS.open
 
 /* ── Color-coded Status Badge ───────────────────────────── */
 function StatusBadge({ status }) {
-  const cfg = STATUS_CONFIG[status] || { color:'var(--cream4)', bg:'transparent', border:'transparent', label: status, icon:'⬜' };
+  const cfg = STATUS_CONFIG[status] || { color:'var(--text3)', bg:'transparent', border:'transparent', label: status, icon:'⬜' };
   return (
     <span style={{
       display:'inline-flex', alignItems:'center', gap:4,
@@ -197,8 +197,8 @@ export default function RoomsPage() {
         <span>{label}</span>
         <span style={{
           fontSize:10, fontWeight:800, padding:'2px 8px', borderRadius:99,
-          background: STATUS_CONFIG[statusKey]?.bg || 'var(--card3)',
-          color: STATUS_CONFIG[statusKey]?.color || 'var(--cream4)',
+          background: STATUS_CONFIG[statusKey]?.bg || 'var(--surface2)',
+          color: STATUS_CONFIG[statusKey]?.color || 'var(--text3)',
           border: `1px solid ${STATUS_CONFIG[statusKey]?.border || 'transparent'}`,
         }}>{list.length}</span>
       </div>
@@ -230,7 +230,7 @@ export default function RoomsPage() {
       {!loading && (
         <div style={{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap' }}>
           {[
-            { val:rooms.length,  label:t('allRooms'),    cfg:{ color:'var(--gold-lt)', bg:'rgba(201,147,58,.12)', border:'rgba(201,147,58,.25)' }, filt:'' },
+            { val:rooms.length,  label:t('allRooms'),    cfg:{ color:'var(--blue-ult)', bg:'rgba(0,87,255,.08)', border:'rgba(0,87,255,.20)' }, filt:'' },
             { val:occupiedCount, label:t('occupied'),    cfg:STATUS_CONFIG.occupied,    filt:'occupied' },
             { val:vacantCount,   label:t('vacant'),      cfg:STATUS_CONFIG.vacant,      filt:'vacant' },
             { val:maintCount,    label:t('maintenance'), cfg:STATUS_CONFIG.maintenance, filt:'maintenance' },
@@ -240,9 +240,9 @@ export default function RoomsPage() {
               onClick={() => setFilter(f => f===r.filt ? '' : r.filt)}
               style={{
                 padding:'5px 14px', borderRadius:99, cursor:'pointer', fontSize:12, fontWeight:700,
-                background: filter===r.filt ? r.cfg.bg   : 'var(--card3)',
-                border:     filter===r.filt ? `1px solid ${r.cfg.border||r.cfg.color+'55'}` : 'var(--border2)',
-                color:      filter===r.filt ? r.cfg.color : (r.val===0 ? '#3a3020' : 'var(--cream4)'),
+                background: filter===r.filt ? r.cfg.bg   : 'var(--surface2)',
+                border:     filter===r.filt ? `1px solid ${r.cfg.border||r.cfg.color+'55'}` : 'var(--bdr2)',
+                color:      filter===r.filt ? r.cfg.color : (r.val===0 ? '#3a3020' : 'var(--text3)'),
                 fontFamily:'inherit', transition:'all .12s',
                 outline:    filter===r.filt ? `2px solid ${r.cfg.color}30` : 'none',
                 opacity:    r.val===0 && filter!==r.filt ? 0.42 : 1,
@@ -339,15 +339,15 @@ export default function RoomsPage() {
 
       {/* Inline vacant confirmation */}
       {confirmVacant && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
           zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,160,48,.3)',
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(224,160,48,.3)',
             borderRadius:16, padding:28, maxWidth:380, width:'100%', textAlign:'center' }}>
             <div style={{ fontSize:40, marginBottom:12 }}>🏨</div>
-            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--text)', marginBottom:8 }}>
               Mark Room {confirmVacant.room_number} as Vacant?
             </div>
-            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22, lineHeight:1.6 }}>
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22, lineHeight:1.6 }}>
               This will clear the room status. Make sure the guest has checked out.
             </div>
             <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
@@ -367,7 +367,7 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
-        <div style={{ fontSize:13, color:'var(--cream4)' }}>{rooms.length} room{rooms.length!==1?'s':''} total</div>
+        <div style={{ fontSize:13, color:'var(--text3)' }}>{rooms.length} room{rooms.length!==1?'s':''} total</div>
         <div style={{ display:'flex', gap:8 }}>
           <button className="btn btn-ghost btn-sm" onClick={onRefresh}>↻ Refresh</button>
           <button className="btn btn-primary" onClick={onAdd}>+ Add Room</button>
@@ -391,8 +391,8 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
                   <td>{room.floor}</td>
                   <td>{room.rate_per_night ? INR(room.rate_per_night) : '—'}</td>
                   <td><StatusBadge status={room.status}/></td>
-                  <td style={{ fontSize:11, color:'var(--cream4)' }}>{room.guest_name || '—'}</td>
-                  <td style={{ fontSize:11, color: room.assigned_staff_name ? 'var(--green)' : 'var(--cream4)' }}>
+                  <td style={{ fontSize:11, color:'var(--text3)' }}>{room.guest_name || '—'}</td>
+                  <td style={{ fontSize:11, color: room.assigned_staff_name ? 'var(--green)' : 'var(--text3)' }}>
                     {room.assigned_staff_name || '—'}
                   </td>
                   <td>
@@ -401,12 +401,12 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
                         <button className="btn btn-ghost btn-sm" onClick={()=>onEdit(room)} title="Edit room details">✎ Room</button>
                       ) : (
                         <span title={`Room details locked — status: ${room.status}`}
-                          style={{ padding:'4px 8px', fontSize:10, color:'var(--cream4)', opacity:.35, cursor:'not-allowed' }}>✎ Room</span>
+                          style={{ padding:'4px 8px', fontSize:10, color:'var(--text3)', opacity:.35, cursor:'not-allowed' }}>✎ Room</span>
                       )}
                       {['occupied','cleaning','maintenance'].includes(room.status) && (
                         <button className="btn btn-ghost btn-sm" onClick={()=>onEditGuest(room)}
                           title="Edit guest / stay info"
-                          style={{ color:'var(--gold)', border:'1px solid rgba(201,147,58,.25)' }}>
+                          style={{ color:'var(--blue)', border:'1px solid rgba(0,87,255,.20)' }}>
                           ✎ Guest
                         </button>
                       )}
@@ -498,8 +498,8 @@ function ConfirmDeleteRoomModal({ room, onCancel, onConfirm }) {
     <Modal title="Delete Room" onClose={onCancel} maxWidth={380}>
       <div style={{ textAlign:'center', padding:'8px 0 20px' }}>
         <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
-        <div style={{ fontSize:14, fontWeight:700, color:'var(--cream)', marginBottom:8 }}>Delete Room {room.room_number}?</div>
-        <div style={{ fontSize:12, color:'var(--cream4)', lineHeight:1.6 }}>
+        <div style={{ fontSize:14, fontWeight:700, color:'var(--text)', marginBottom:8 }}>Delete Room {room.room_number}?</div>
+        <div style={{ fontSize:12, color:'var(--text3)', lineHeight:1.6 }}>
           This permanently removes the room. History remains.
           {room.status !== 'vacant' && <><br/><span style={{ color:'var(--amber)' }}>Room must be vacant first.</span></>}
         </div>
@@ -557,8 +557,8 @@ function EditGuestModal({ room, onClose, onSaved }) {
   }
 
   const inpStyle = {
-    background:'var(--card3)', border:'1px solid rgba(255,248,230,.1)',
-    borderRadius:8, padding:'8px 12px', color:'var(--cream)',
+    background:'var(--surface2)', border:'1px solid rgba(0,87,255,.07)',
+    borderRadius:8, padding:'8px 12px', color:'var(--text)',
     fontSize:13, width:'100%', fontFamily:'inherit',
     transition:'border-color .15s',
   };
@@ -571,8 +571,8 @@ function EditGuestModal({ room, onClose, onSaved }) {
       {/* Info banner */}
       <div style={{
         marginBottom:16, padding:'9px 13px', borderRadius:9,
-        background:'rgba(201,147,58,.08)', border:'1px solid rgba(201,147,58,.2)',
-        fontSize:11, color:'var(--gold-lt)', display:'flex', gap:7, alignItems:'center',
+        background:'rgba(0,87,255,.06)', border:'1px solid rgba(0,87,255,.18)',
+        fontSize:11, color:'var(--blue-ult)', display:'flex', gap:7, alignItems:'center',
       }}>
         <span>✎</span>
         <span>You can edit guest details without checking out. Changes take effect immediately.</span>
@@ -583,14 +583,14 @@ function EditGuestModal({ room, onClose, onSaved }) {
         <Field label="Guest Name *">
           <input style={inpStyle} value={form.guest_name} autoFocus
             onChange={e=>setF('guest_name', e.target.value)} placeholder="Full name" maxLength={100}
-            onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-            onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+            onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+            onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
         </Field>
         <Field label="Phone">
           <input style={inpStyle} value={form.guest_phone} type="tel"
             onChange={e=>setF('guest_phone', e.target.value)} placeholder="+91 98765 43210" maxLength={20}
-            onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-            onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+            onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+            onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
         </Field>
       </div>
 
@@ -599,15 +599,15 @@ function EditGuestModal({ room, onClose, onSaved }) {
         <Field label="Check-in Date">
           <input style={inpStyle} type="date" value={form.check_in_date}
             onChange={e=>setF('check_in_date', e.target.value)}
-            onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-            onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+            onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+            onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
         </Field>
         <Field label="Check-out Date">
           <input style={inpStyle} type="date" value={form.check_out_date}
             min={form.check_in_date}
             onChange={e=>setF('check_out_date', e.target.value)}
-            onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-            onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+            onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+            onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
         </Field>
       </div>
 
@@ -616,8 +616,8 @@ function EditGuestModal({ room, onClose, onSaved }) {
         <input style={{ ...inpStyle, marginBottom:12 }} type="number" value={form.rate_per_night}
           min={0} step={50} placeholder="0"
           onChange={e=>setF('rate_per_night', e.target.value)}
-          onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-          onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+          onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+          onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
       </Field>
 
       {/* Notes */}
@@ -625,8 +625,8 @@ function EditGuestModal({ room, onClose, onSaved }) {
         <textarea style={{ ...inpStyle, resize:'vertical', minHeight:72 }}
           value={form.notes} placeholder="Any notes or special requests…"
           onChange={e=>setF('notes', e.target.value)} maxLength={500}
-          onFocus={e=>e.target.style.borderColor='rgba(201,147,58,.5)'}
-          onBlur={e=>e.target.style.borderColor='rgba(255,248,230,.1)'} />
+          onFocus={e=>e.target.style.borderColor='rgba(0,87,255,.50)'}
+          onBlur={e=>e.target.style.borderColor='rgba(0,87,255,.07)'} />
       </Field>
 
       <div className="modal-actions" style={{ marginTop:4 }}>
@@ -652,7 +652,7 @@ function AssignStaffModal({ room, staffList, onClose, onAssign }) {
   return (
     <Modal title={`Assign Staff — Room ${room.room_number}`} onClose={onClose} maxWidth={380}>
       <div style={{ marginBottom:16 }}>
-        <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:10 }}>
+        <div style={{ fontSize:12, color:'var(--text3)', marginBottom:10 }}>
           Select a staff member to assign to this room.
         </div>
 
@@ -660,36 +660,36 @@ function AssignStaffModal({ room, staffList, onClose, onAssign }) {
         <div onClick={()=>setSelected('')} style={{
           display:'flex', alignItems:'center', gap:10, padding:'10px 12px', borderRadius:10,
           cursor:'pointer', marginBottom:6,
-          background: selected==='' ? 'rgba(201,147,58,.12)' : 'var(--card3)',
-          border: selected==='' ? '1px solid rgba(201,147,58,.3)' : 'var(--border2)',
+          background: selected==='' ? 'rgba(0,87,255,.08)' : 'var(--surface2)',
+          border: selected==='' ? '1px solid rgba(0,87,255,.25)' : 'var(--bdr2)',
         }}>
           <span style={{ fontSize:18 }}>🚫</span>
           <div>
-            <div style={{ fontSize:12, fontWeight:700, color: selected==='' ? 'var(--gold-lt)' : 'var(--cream3)' }}>Not Assigned</div>
-            <div style={{ fontSize:10, color:'var(--cream4)' }}>Remove assignment</div>
+            <div style={{ fontSize:12, fontWeight:700, color: selected==='' ? 'var(--blue-ult)' : 'var(--text2)' }}>Not Assigned</div>
+            <div style={{ fontSize:10, color:'var(--text3)' }}>Remove assignment</div>
           </div>
-          {selected==='' && <span style={{ marginLeft:'auto', color:'var(--gold-lt)' }}>✓</span>}
+          {selected==='' && <span style={{ marginLeft:'auto', color:'var(--blue-ult)' }}>✓</span>}
         </div>
 
         {active.length === 0 ? (
-          <div style={{ padding:16, textAlign:'center', color:'var(--cream4)', fontSize:12 }}>
+          <div style={{ padding:16, textAlign:'center', color:'var(--text3)', fontSize:12 }}>
             No active staff found.
           </div>
         ) : active.map(s => (
           <div key={s.id} onClick={()=>setSelected(s.id)} style={{
             display:'flex', alignItems:'center', gap:10, padding:'10px 12px', borderRadius:10,
             cursor:'pointer', marginBottom:6,
-            background: selected===s.id ? 'rgba(76,175,130,.1)' : 'var(--card3)',
-            border: selected===s.id ? '1px solid rgba(76,175,130,.3)' : 'var(--border2)',
+            background: selected===s.id ? 'rgba(5,150,105,.08)' : 'var(--surface2)',
+            border: selected===s.id ? '1px solid rgba(5,150,105,.24)' : 'var(--bdr2)',
           }}>
             <div style={{
-              width:32, height:32, borderRadius:'50%', background:'var(--card4)', flexShrink:0,
+              width:32, height:32, borderRadius:'50%', background:'var(--surface3)', flexShrink:0,
               display:'flex', alignItems:'center', justifyContent:'center',
-              fontSize:13, fontWeight:800, color:'var(--gold-lt)',
+              fontSize:13, fontWeight:800, color:'var(--blue-ult)',
             }}>{s.name?.[0]?.toUpperCase()}</div>
             <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ fontSize:12, fontWeight:700, color: selected===s.id ? 'var(--green)' : 'var(--cream)' }}>{s.name}</div>
-              <div style={{ fontSize:10, color:'var(--cream4)', textTransform:'capitalize' }}>
+              <div style={{ fontSize:12, fontWeight:700, color: selected===s.id ? 'var(--green)' : 'var(--text)' }}>{s.name}</div>
+              <div style={{ fontSize:10, color:'var(--text3)', textTransform:'capitalize' }}>
                 {s.role}{s.phone ? ` · ${s.phone}` : ''}
               </div>
             </div>
@@ -730,7 +730,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
 
   return (
     <div style={{
-      background:'var(--card)', border:`1.5px solid ${statusCfg.border}`,
+      background:'var(--surface)', border:`1.5px solid ${statusCfg.border}`,
       borderRadius:14, padding:0, display:'flex', flexDirection:'column',
       overflow:'hidden', transition:'all .15s',
       /* grid ensures equal height rows — no extra CSS needed */
@@ -748,12 +748,12 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
         {/* Header */}
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:8 }}>
           <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, fontWeight:700, color:'var(--gold-lt)', lineHeight:1.1 }}>
+            <div style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:22, fontWeight:700, color:'var(--blue-ult)', lineHeight:1.1 }}>
               {room.room_number}
             </div>
-            <div style={{ fontSize:10, textTransform:'uppercase', letterSpacing:1.5, color:'var(--cream4)', marginTop:2 }}>
+            <div style={{ fontSize:10, textTransform:'uppercase', letterSpacing:1.5, color:'var(--text3)', marginTop:2 }}>
               {room.room_type} · Floor {room.floor}
-              {room.rate_per_night > 0 && <span style={{ color:'var(--gold-lt)', marginLeft:5 }}>{INR(room.rate_per_night)}/night</span>}
+              {room.rate_per_night > 0 && <span style={{ color:'var(--blue-ult)', marginLeft:5 }}>{INR(room.rate_per_night)}/night</span>}
             </div>
           </div>
           <StatusBadge status={room.status} />
@@ -761,14 +761,14 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
 
         {/* Guest info */}
         {isOccupied && (
-          <div style={{ marginBottom:8, padding:'8px 10px', background:'rgba(224,85,85,.07)', borderRadius:8, border:'1px solid rgba(224,85,85,.12)' }}>
-            <div style={{ fontSize:13, fontWeight:700, color:'var(--cream)' }}>👤 {room.guest_name}</div>
-            {room.guest_phone && <div style={{ fontSize:11, color:'var(--cream4)', marginTop:1 }}>📞 {room.guest_phone}</div>}
-            <div style={{ fontSize:11, color:'var(--cream4)', marginTop:3 }}>
+          <div style={{ marginBottom:8, padding:'8px 10px', background:'rgba(220,38,38,.05)', borderRadius:8, border:'1px solid rgba(220,38,38,.09)' }}>
+            <div style={{ fontSize:13, fontWeight:700, color:'var(--text)' }}>👤 {room.guest_name}</div>
+            {room.guest_phone && <div style={{ fontSize:11, color:'var(--text3)', marginTop:1 }}>📞 {room.guest_phone}</div>}
+            <div style={{ fontSize:11, color:'var(--text3)', marginTop:3 }}>
               📅 {room.check_in_date ? new Date(room.check_in_date).toLocaleDateString('en-IN') : '—'}
               {' → '}
               {room.check_out_date ? new Date(room.check_out_date).toLocaleDateString('en-IN') : '—'}
-              {nights > 0 && <span style={{ color:'var(--gold-lt)', marginLeft:5, fontWeight:700 }}>({nights}n)</span>}
+              {nights > 0 && <span style={{ color:'var(--blue-ult)', marginLeft:5, fontWeight:700 }}>({nights}n)</span>}
             </div>
           </div>
         )}
@@ -780,7 +780,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
           </div>
         )}
         {isCleaning && (
-          <div style={{ fontSize:11, color:'#5b9cf6', marginBottom:8, background:'rgba(91,156,246,.1)', padding:'6px 10px', borderRadius:8 }}>
+          <div style={{ fontSize:11, color:'#3B82F6', marginBottom:8, background:'rgba(8,145,178,.08)', padding:'6px 10px', borderRadius:8 }}>
             🧹 Being cleaned
           </div>
         )}
@@ -789,13 +789,13 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
         <div style={{
           display:'flex', alignItems:'center', gap:7, marginBottom:10,
           padding:'7px 10px', borderRadius:8,
-          background: room.assigned_staff_name ? 'rgba(76,175,130,.08)' : 'var(--card3)',
-          border: room.assigned_staff_name ? '1px solid rgba(76,175,130,.18)' : 'var(--border2)',
+          background: room.assigned_staff_name ? 'rgba(5,150,105,.06)' : 'var(--surface2)',
+          border: room.assigned_staff_name ? '1px solid rgba(5,150,105,.12)' : 'var(--bdr2)',
         }}>
           <span style={{ fontSize:14, flexShrink:0 }}>{room.assigned_staff_name ? '👷' : '👤'}</span>
           <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ fontSize:9, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:.8 }}>Assigned Staff</div>
-            <div style={{ fontSize:12, fontWeight:700, color: room.assigned_staff_name ? 'var(--green)' : 'var(--cream4)',
+            <div style={{ fontSize:9, color:'var(--text3)', textTransform:'uppercase', letterSpacing:.8 }}>Assigned Staff</div>
+            <div style={{ fontSize:12, fontWeight:700, color: room.assigned_staff_name ? 'var(--green)' : 'var(--text3)',
               overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
               {room.assigned_staff_name || 'Not Assigned'}
             </div>
@@ -803,7 +803,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
           {isAdmin && (
             <button onClick={onAssign} style={{
               padding:'3px 8px', borderRadius:6, fontSize:10, fontWeight:700, flexShrink:0,
-              background:'transparent', border:'var(--border2)', color:'var(--cream4)',
+              background:'transparent', border:'var(--bdr2)', color:'var(--text3)',
               cursor:'pointer', fontFamily:'inherit',
             }}>
               {room.assigned_staff_name ? '↺' : '+ Assign'}
@@ -857,13 +857,13 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
           {isOccupied && isAdmin && (
             <button onClick={onEditGuest} style={{
               width:'100%', padding:'7px 0', borderRadius:'var(--r-md)', cursor:'pointer',
-              background:'rgba(201,147,58,.08)', border:'1px solid rgba(201,147,58,.2)',
-              color:'var(--gold-lt)', fontSize:11, fontWeight:700, fontFamily:'inherit',
+              background:'rgba(0,87,255,.06)', border:'1px solid rgba(0,87,255,.18)',
+              color:'var(--blue-ult)', fontSize:11, fontWeight:700, fontFamily:'inherit',
               display:'flex', alignItems:'center', justifyContent:'center', gap:5,
               whiteSpace:'nowrap', transition:'all .15s',
             }}
-              onMouseEnter={e=>e.currentTarget.style.background='rgba(201,147,58,.16)'}
-              onMouseLeave={e=>e.currentTarget.style.background='rgba(201,147,58,.08)'}>
+              onMouseEnter={e=>e.currentTarget.style.background='rgba(0,87,255,.12)'}
+              onMouseLeave={e=>e.currentTarget.style.background='rgba(0,87,255,.06)'}>
               ✎ Edit Guest Info
             </button>
           )}
@@ -882,7 +882,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
           {/* Maintenance / Cleaning */}
           {isOccupied && isAdmin && (
             <button className="btn btn-ghost btn-sm" onClick={onSetCleaning}
-              style={{ width:'100%', justifyContent:'center', color:'#5b9cf6' }}>
+              style={{ width:'100%', justifyContent:'center', color:'#3B82F6' }}>
               🧹 Set Cleaning
             </button>
           )}
@@ -897,16 +897,16 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
           <div style={{ display:'flex', gap:6 }}>
             <button onClick={onRequests} style={{
               flex:1, padding:'6px 0', borderRadius:'var(--r-md)', cursor:'pointer', minWidth:0,
-              background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
-              color:'var(--gold-lt)', fontSize:10, fontWeight:700, fontFamily:'inherit',
+              background:'rgba(0,87,255,.12)', border:'1px solid rgba(0,87,255,.30)',
+              color:'var(--blue-ult)', fontSize:10, fontWeight:700, fontFamily:'inherit',
               display:'flex', alignItems:'center', justifyContent:'center', gap:4, whiteSpace:'nowrap',
             }}>🔔 Requests</button>
 
             {isAdmin && (
               <button onClick={onOpenComments} style={{
                 flex:1, padding:'6px 0', borderRadius:'var(--r-md)', cursor:'pointer', minWidth:0,
-                background:'var(--card3)', border:'var(--border2)',
-                color:'var(--cream4)', fontSize:10, fontWeight:700, fontFamily:'inherit',
+                background:'var(--surface2)', border:'var(--bdr2)',
+                color:'var(--text3)', fontSize:10, fontWeight:700, fontFamily:'inherit',
                 display:'flex', alignItems:'center', justifyContent:'center', gap:4, whiteSpace:'nowrap',
               }}>💬 Notes</button>
             )}
@@ -921,7 +921,7 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
                 msg.textContent = '📋 QR URL copied!';
                 Object.assign(msg.style, {
                   position:'fixed', bottom:'80px', left:'50%', transform:'translateX(-50%)',
-                  background:'#2a2218', border:'1px solid rgba(201,147,58,.3)', color:'#e8b860',
+                  background:'#2a2218', border:'1px solid rgba(0,87,255,.25)', color:'#0057FF',
                   padding:'8px 18px', borderRadius:'8px', fontSize:'12px', fontWeight:'700',
                   zIndex:'99999', pointerEvents:'none', fontFamily:'Lato,sans-serif',
                 });
@@ -930,8 +930,8 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
                 navigator.clipboard?.writeText(roomQrUrl).catch(()=>{});
               }} style={{
                 padding:'6px 10px', borderRadius:'var(--r-md)', cursor:'pointer', flexShrink:0,
-                background:'var(--card3)', border:'var(--border2)',
-                color:'var(--cream4)', fontSize:10, fontWeight:700, fontFamily:'inherit', whiteSpace:'nowrap',
+                background:'var(--surface2)', border:'var(--bdr2)',
+                color:'var(--text3)', fontSize:10, fontWeight:700, fontFamily:'inherit', whiteSpace:'nowrap',
               }}>📲</button>
             )}
           </div>
@@ -1007,9 +1007,9 @@ function RequestsModal({ room, currentUser, onClose }) {
         {[{k:'',label:'All',count:requests.length},{k:'open',label:'Open',count:requests.filter(r=>r.status==='open').length},{k:'in_progress',label:'In Progress',count:requests.filter(r=>r.status==='in_progress').length},{k:'resolved',label:'Resolved',count:requests.filter(r=>r.status==='resolved').length}].map(f=>(
           <button key={f.k} onClick={()=>setFilterSt(f.k)} style={{
             padding:'5px 12px', borderRadius:99, fontFamily:'inherit', fontSize:11, fontWeight:700, cursor:'pointer',
-            background:filterSt===f.k?'var(--gold-glow)':'transparent',
-            border:filterSt===f.k?'1px solid var(--gold-rim)':'1px solid rgba(255,248,230,.08)',
-            color:filterSt===f.k?'var(--gold-lt)':'var(--cream4)',
+            background:filterSt===f.k?'rgba(0,87,255,.12)':'transparent',
+            border:filterSt===f.k?'1px solid rgba(0,87,255,.30)':'1px solid rgba(0,87,255,.06)',
+            color:filterSt===f.k?'var(--blue-ult)':'var(--text3)',
           }}>{f.label}{f.count>0&&<span style={{marginLeft:5,opacity:.7}}>({f.count})</span>}</button>
         ))}
         <button onClick={()=>setShowForm(v=>!v)} className="btn btn-primary btn-sm" style={{marginLeft:'auto'}}>
@@ -1018,30 +1018,30 @@ function RequestsModal({ room, currentUser, onClose }) {
       </div>
 
       {showForm && (
-        <div style={{background:'var(--card3)',borderRadius:'var(--r-lg)',padding:16,marginBottom:16,border:'1px solid var(--gold-rim)'}}>
-          <div style={{fontSize:12,fontWeight:700,color:'var(--gold-lt)',marginBottom:12}}>🔔 Raise New Request</div>
+        <div style={{background:'var(--surface2)',borderRadius:'var(--r-lg)',padding:16,marginBottom:16,border:'1px solid rgba(0,87,255,.30)'}}>
+          <div style={{fontSize:12,fontWeight:700,color:'var(--blue-ult)',marginBottom:12}}>🔔 Raise New Request</div>
           <div style={{marginBottom:12}}>
-            <div style={{fontSize:10,color:'var(--cream4)',marginBottom:6,textTransform:'uppercase',letterSpacing:.8}}>Category</div>
+            <div style={{fontSize:10,color:'var(--text3)',marginBottom:6,textTransform:'uppercase',letterSpacing:.8}}>Category</div>
             <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
               {REQ_CATEGORIES.map(c=>(
                 <button key={c.k} onClick={()=>setForm(f=>({...f,category:c.k}))} style={{
                   padding:'5px 10px',borderRadius:99,fontSize:11,fontWeight:600,cursor:'pointer',fontFamily:'inherit',
-                  background:form.category===c.k?'var(--gold-glow)':'transparent',
-                  border:form.category===c.k?'1px solid var(--gold-rim)':'1px solid rgba(255,248,230,.08)',
-                  color:form.category===c.k?'var(--gold-lt)':'var(--cream4)',
+                  background:form.category===c.k?'rgba(0,87,255,.12)':'transparent',
+                  border:form.category===c.k?'1px solid rgba(0,87,255,.30)':'1px solid rgba(0,87,255,.06)',
+                  color:form.category===c.k?'var(--blue-ult)':'var(--text3)',
                 }}>{c.icon} {c.label}</button>
               ))}
             </div>
           </div>
           <div style={{marginBottom:12}}>
-            <div style={{fontSize:10,color:'var(--cream4)',marginBottom:6,textTransform:'uppercase',letterSpacing:.8}}>Priority</div>
+            <div style={{fontSize:10,color:'var(--text3)',marginBottom:6,textTransform:'uppercase',letterSpacing:.8}}>Priority</div>
             <div style={{display:'flex',gap:6}}>
               {REQ_PRIORITY.map(p=>(
                 <button key={p.k} onClick={()=>setForm(f=>({...f,priority:p.k}))} style={{
                   flex:1,padding:'6px 0',borderRadius:8,fontSize:11,fontWeight:700,cursor:'pointer',fontFamily:'inherit',textAlign:'center',
                   background:form.priority===p.k?p.color+'22':'transparent',
-                  border:form.priority===p.k?`1px solid ${p.color}`:'1px solid rgba(255,248,230,.08)',
-                  color:form.priority===p.k?p.color:'var(--cream4)',
+                  border:form.priority===p.k?`1px solid ${p.color}`:'1px solid rgba(0,87,255,.06)',
+                  color:form.priority===p.k?p.color:'var(--text3)',
                 }}>{p.label}</button>
               ))}
             </div>
@@ -1065,17 +1065,17 @@ function RequestsModal({ room, currentUser, onClose }) {
             {shown.map(req=>{
               const cat=catInfo(req.category); const pri=priInfo(req.priority); const st=stInfo(req.status);
               return (
-                <div key={req.id} style={{background:'var(--card3)',borderRadius:'var(--r-lg)',border:'1px solid rgba(255,248,230,.07)',borderLeft:`3px solid ${st.color}`,padding:'12px 14px'}}>
+                <div key={req.id} style={{background:'var(--surface2)',borderRadius:'var(--r-lg)',border:'1px solid rgba(0,87,255,.06)',borderLeft:`3px solid ${st.color}`,padding:'12px 14px'}}>
                   <div style={{display:'flex',alignItems:'flex-start',gap:8,marginBottom:8}}>
                     <span style={{fontSize:18,flexShrink:0}}>{cat.icon}</span>
                     <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontWeight:700,fontSize:13,color:'var(--cream)',marginBottom:2}}>{req.title}</div>
-                      {req.description&&<div style={{fontSize:11,color:'var(--cream4)',lineHeight:1.45,marginBottom:4}}>{req.description}</div>}
+                      <div style={{fontWeight:700,fontSize:13,color:'var(--text)',marginBottom:2}}>{req.title}</div>
+                      {req.description&&<div style={{fontSize:11,color:'var(--text3)',lineHeight:1.45,marginBottom:4}}>{req.description}</div>}
                       <div style={{display:'flex',gap:6,flexWrap:'wrap',alignItems:'center'}}>
                         <span style={{background:st.bg,color:st.color,fontSize:9,fontWeight:800,padding:'2px 8px',borderRadius:99,textTransform:'uppercase',letterSpacing:.5}}>{st.label}</span>
                         <span style={{fontSize:9,color:pri.color,fontWeight:700}}>{req.priority==='urgent'?'🔴':req.priority==='high'?'🟠':req.priority==='low'?'🔵':'⚪'} {pri.label}</span>
                         {req.assigned_staff_name&&<span style={{fontSize:9,color:'var(--green)',fontWeight:700}}>👷 {req.assigned_staff_name}</span>}
-                        <span style={{fontSize:9,color:'var(--cream4)',marginLeft:'auto'}}>{new Date(req.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} {new Date(req.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
+                        <span style={{fontSize:9,color:'var(--text3)',marginLeft:'auto'}}>{new Date(req.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} {new Date(req.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
                       </div>
                     </div>
                   </div>
@@ -1086,14 +1086,14 @@ function RequestsModal({ room, currentUser, onClose }) {
                   )}
                   {req.status!=='resolved'&&(
                     <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-                      {req.status==='open'&&<button onClick={()=>handleStatus(req.id,'in_progress')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--gold-glow)',border:'1px solid var(--gold-rim)',color:'var(--gold-lt)',cursor:'pointer',fontFamily:'inherit'}}>▶ Start</button>}
-                      {req.status==='in_progress'&&<button onClick={()=>handleStatus(req.id,'open')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'transparent',border:'1px solid rgba(255,248,230,.1)',color:'var(--cream4)',cursor:'pointer',fontFamily:'inherit'}}>◀ Re-open</button>}
-                      <button onClick={()=>handleStatus(req.id,'resolved')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--green-s)',border:'1px solid rgba(76,175,130,.3)',color:'var(--green)',cursor:'pointer',fontFamily:'inherit'}}>✓ Resolve</button>
-                      {['admin','manager'].includes(currentUser?.role)&&<button onClick={()=>handleDelete(req.id)} style={{marginLeft:'auto',padding:'5px 10px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--red-s)',border:'1px solid rgba(224,85,85,.3)',color:'var(--red)',cursor:'pointer',fontFamily:'inherit'}}>🗑</button>}
+                      {req.status==='open'&&<button onClick={()=>handleStatus(req.id,'in_progress')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'rgba(0,87,255,.12)',border:'1px solid rgba(0,87,255,.30)',color:'var(--blue-ult)',cursor:'pointer',fontFamily:'inherit'}}>▶ Start</button>}
+                      {req.status==='in_progress'&&<button onClick={()=>handleStatus(req.id,'open')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'transparent',border:'1px solid rgba(0,87,255,.07)',color:'var(--text3)',cursor:'pointer',fontFamily:'inherit'}}>◀ Re-open</button>}
+                      <button onClick={()=>handleStatus(req.id,'resolved')} style={{padding:'5px 12px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--green-s)',border:'1px solid rgba(5,150,105,.24)',color:'var(--green)',cursor:'pointer',fontFamily:'inherit'}}>✓ Resolve</button>
+                      {['admin','manager'].includes(currentUser?.role)&&<button onClick={()=>handleDelete(req.id)} style={{marginLeft:'auto',padding:'5px 10px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--red-s)',border:'1px solid rgba(220,38,38,.22)',color:'var(--red)',cursor:'pointer',fontFamily:'inherit'}}>🗑</button>}
                     </div>
                   )}
                   {req.status==='resolved'&&['admin','manager'].includes(currentUser?.role)&&(
-                    <button onClick={()=>handleDelete(req.id)} style={{padding:'4px 10px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--red-s)',border:'1px solid rgba(224,85,85,.3)',color:'var(--red)',cursor:'pointer',fontFamily:'inherit'}}>🗑 Delete</button>
+                    <button onClick={()=>handleDelete(req.id)} style={{padding:'4px 10px',borderRadius:99,fontSize:10,fontWeight:700,background:'var(--red-s)',border:'1px solid rgba(220,38,38,.22)',color:'var(--red)',cursor:'pointer',fontFamily:'inherit'}}>🗑 Delete</button>
                   )}
                 </div>
               );
@@ -1103,13 +1103,13 @@ function RequestsModal({ room, currentUser, onClose }) {
       <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
 
       {deleteReqId && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
           zIndex:9100, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.22)',
             borderRadius:16, padding:28, maxWidth:340, width:'100%', textAlign:'center' }}>
             <div style={{ fontSize:36, marginBottom:12 }}>🗑️</div>
-            <div style={{ fontSize:15, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>Delete this request?</div>
-            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22 }}>This cannot be undone.</div>
+            <div style={{ fontSize:15, fontWeight:800, color:'var(--text)', marginBottom:8 }}>Delete this request?</div>
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22 }}>This cannot be undone.</div>
             <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
               <button className="btn btn-ghost" onClick={() => setDeleteReqId(null)}>Cancel</button>
               <button className="btn btn-danger" onClick={confirmDeleteReq}>Delete</button>
@@ -1177,17 +1177,17 @@ function CheckinModal({ room, onClose, onDone }) {
 
       {/* Estimated bill preview */}
       {estimatedTotal > 0 && (
-        <div style={{ background:'rgba(91,156,246,.08)', border:'1px solid rgba(91,156,246,.2)',
+        <div style={{ background:'rgba(0,87,255,.06)', border:'1px solid rgba(8,145,178,.16)',
           borderRadius:9, padding:'10px 13px', marginBottom:12 }}>
-          <div style={{ fontSize:11, color:'#5b9cf6', fontWeight:700, marginBottom:4 }}>📅 Estimated Stay</div>
-          <div style={{ fontSize:12, color:'var(--cream3)' }}>
-            {nights} night{nights!==1?'s':''} × {INR(room.rate_per_night)} = <strong style={{ color:'var(--cream)' }}>{INR(estimatedTotal)}</strong>
+          <div style={{ fontSize:11, color:'#3B82F6', fontWeight:700, marginBottom:4 }}>📅 Estimated Stay</div>
+          <div style={{ fontSize:12, color:'var(--text2)' }}>
+            {nights} night{nights!==1?'s':''} × {INR(room.rate_per_night)} = <strong style={{ color:'var(--text)' }}>{INR(estimatedTotal)}</strong>
           </div>
         </div>
       )}
 
       {/* Advance Payment section */}
-      <div style={{ background:'rgba(76,175,130,.06)', border:'1px solid rgba(76,175,130,.2)',
+      <div style={{ background:'rgba(5,150,105,.05)', border:'1px solid rgba(5,150,105,.16)',
         borderRadius:10, padding:'12px 14px', marginBottom:16 }}>
         <div style={{ fontSize:12, fontWeight:800, color:'var(--green)', marginBottom:10 }}>
           💵 Advance Payment (Optional)
@@ -1203,9 +1203,9 @@ function CheckinModal({ room, onClose, onDone }) {
               <button key={k} onClick={()=>setF('advance_payment_mode',k)} style={{
                 flex:1, padding:'7px 4px', borderRadius:8, fontSize:11, fontWeight:700,
                 cursor:'pointer', fontFamily:'inherit', textAlign:'center',
-                background: form.advance_payment_mode===k?'var(--gold-glow)':'var(--card3)',
-                border: form.advance_payment_mode===k?'1px solid var(--gold-rim)':'var(--border2)',
-                color: form.advance_payment_mode===k?'var(--gold-lt)':'var(--cream4)',
+                background: form.advance_payment_mode===k?'rgba(0,87,255,.12)':'var(--surface2)',
+                border: form.advance_payment_mode===k?'1px solid rgba(0,87,255,.30)':'var(--bdr2)',
+                color: form.advance_payment_mode===k?'var(--blue-ult)':'var(--text3)',
               }}>{lb}</button>
             ))}
           </div>
@@ -1215,8 +1215,8 @@ function CheckinModal({ room, onClose, onDone }) {
           </Field>
         </>)}
         {advance > 0 && estimatedTotal > 0 && (
-          <div style={{ fontSize:11, color:'var(--cream3)', marginTop:8,
-            padding:'7px 10px', background:'var(--card3)', borderRadius:7 }}>
+          <div style={{ fontSize:11, color:'var(--text2)', marginTop:8,
+            padding:'7px 10px', background:'var(--surface2)', borderRadius:7 }}>
             Advance: <strong style={{ color:'var(--green)' }}>{INR(advance)}</strong>
             {' '}· Balance at checkout: <strong style={{ color: balanceAtCheckout>0?'var(--amber)':'var(--green)' }}>{INR(balanceAtCheckout)}</strong>
           </div>
@@ -1244,26 +1244,26 @@ function LedgerModal({ room, onClose }) {
       {!loading&&!err&&data&&(
         <>
           {/* Stay summary */}
-          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
+          <div style={{background:'var(--surface2)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
             <div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
-              <span style={{color:'var(--cream4)'}}>Guest</span>
+              <span style={{color:'var(--text3)'}}>Guest</span>
               <span style={{fontWeight:700}}>{data.room?.guest_name||'—'}</span>
             </div>
             {data.room?.check_in_date&&<div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
-              <span style={{color:'var(--cream4)'}}>Check-in</span>
+              <span style={{color:'var(--text3)'}}>Check-in</span>
               <span>{new Date(data.room.check_in_date).toLocaleDateString('en-IN')}</span>
             </div>}
             {data.room?.check_out_date&&<div style={{display:'flex',justifyContent:'space-between',marginBottom:5,fontSize:12}}>
-              <span style={{color:'var(--cream4)'}}>Expected checkout</span>
+              <span style={{color:'var(--text3)'}}>Expected checkout</span>
               <span>{new Date(data.room.check_out_date).toLocaleDateString('en-IN')}</span>
             </div>}
           </div>
 
           {/* Bill breakdown */}
-          <div style={{background:'var(--card3)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
-            <div style={{fontSize:11,fontWeight:700,color:'var(--cream4)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>Bill Breakdown</div>
+          <div style={{background:'var(--surface2)',borderRadius:'var(--r-md)',padding:14,marginBottom:12}}>
+            <div style={{fontSize:11,fontWeight:700,color:'var(--text3)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>Bill Breakdown</div>
             {data.nights>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
-              <span style={{color:'var(--cream3)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
+              <span style={{color:'var(--text2)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
               <span style={{fontWeight:700}}>{INR(data.gross_due||data.room_rent||0)}</span>
             </div>}
             {data.advance_payment>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
@@ -1271,7 +1271,7 @@ function LedgerModal({ room, onClose }) {
               <span style={{fontWeight:700,color:'var(--green)'}}>− {INR(data.advance_payment)}</span>
             </div>}
             <div style={{display:'flex',justifyContent:'space-between',fontSize:16,fontWeight:900,
-              borderTop:'var(--border)',paddingTop:10,marginTop:4}}>
+              borderTop:'var(--bdr-solid)',paddingTop:10,marginTop:4}}>
               <span>Balance Due</span>
               <span style={{color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
             </div>
@@ -1338,8 +1338,8 @@ function SettleModal({ room, onClose, onDone }) {
   }
 
   const inpSt = {
-    background: 'var(--card3)', border: '1px solid rgba(255,248,230,.12)',
-    borderRadius: 8, padding: '8px 12px', color: 'var(--cream)',
+    background: 'var(--surface2)', border: '1px solid rgba(0,87,255,.08)',
+    borderRadius: 8, padding: '8px 12px', color: 'var(--text)',
     fontSize: 13, width: '100%', fontFamily: 'inherit',
   };
 
@@ -1349,20 +1349,20 @@ function SettleModal({ room, onClose, onDone }) {
 
       {/* ── Step indicators ── */}
       <div style={{ display:'flex', gap:0, marginBottom:20, borderRadius:10, overflow:'hidden',
-        border:'1px solid rgba(255,248,230,.1)' }}>
+        border:'1px solid rgba(0,87,255,.07)' }}>
         {[['1','Confirm Dates'],['2','Collect Payment']].map(([n, label], si) => (
           <div key={n} style={{
             flex:1, padding:'10px 0', textAlign:'center', fontSize:11, fontWeight:700,
-            background: step === si+1 ? 'rgba(201,147,58,.18)' : 'var(--card3)',
-            color: step === si+1 ? 'var(--gold-lt)' : 'var(--cream4)',
-            borderRight: si===0 ? '1px solid rgba(255,248,230,.1)' : 'none',
+            background: step === si+1 ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+            color: step === si+1 ? 'var(--blue-ult)' : 'var(--text3)',
+            borderRight: si===0 ? '1px solid rgba(0,87,255,.07)' : 'none',
             cursor: si+1 < step ? 'pointer' : 'default',
             transition: 'all .15s',
           }} onClick={() => { if (si+1 < step) setStep(si+1); }}>
             <span style={{ display:'inline-flex', alignItems:'center', justifyContent:'center',
               width:18, height:18, borderRadius:'50%', fontSize:10, fontWeight:900, marginRight:6,
-              background: step > si+1 ? 'var(--green)' : step===si+1 ? 'var(--gold-lt)' : 'rgba(255,248,230,.12)',
-              color: step >= si+1 ? 'var(--card)' : 'var(--cream4)',
+              background: step > si+1 ? 'var(--green)' : step===si+1 ? 'var(--blue-ult)' : 'rgba(0,87,255,.08)',
+              color: step >= si+1 ? 'var(--surface)' : 'var(--text3)',
             }}>{step > si+1 ? '✓' : n}</span>
             {label}
           </div>
@@ -1372,20 +1372,20 @@ function SettleModal({ room, onClose, onDone }) {
       {/* ── STEP 1: Confirm Dates ── */}
       {step === 1 && (
         <>
-          <div style={{ background:'rgba(201,147,58,.07)', border:'1px solid rgba(201,147,58,.18)',
-            borderRadius:10, padding:'12px 14px', marginBottom:16, fontSize:12, color:'var(--gold-lt)' }}>
+          <div style={{ background:'rgba(0,87,255,.05)', border:'1px solid rgba(0,87,255,.12)',
+            borderRadius:10, padding:'12px 14px', marginBottom:16, fontSize:12, color:'var(--blue-ult)' }}>
             📅 Verify check-in and check-out dates before collecting payment.
             Edit if the guest stayed longer or shorter.
           </div>
 
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:14 }}>
             <div>
-              <label style={{ fontSize:10, color:'var(--cream4)', display:'block', marginBottom:5,
+              <label style={{ fontSize:10, color:'var(--text3)', display:'block', marginBottom:5,
                 textTransform:'uppercase', letterSpacing:.8 }}>Check-in Date</label>
               <input type="date" value={checkIn} onChange={e => setCheckIn(e.target.value)} style={inpSt} />
             </div>
             <div>
-              <label style={{ fontSize:10, color:'var(--cream4)', display:'block', marginBottom:5,
+              <label style={{ fontSize:10, color:'var(--text3)', display:'block', marginBottom:5,
                 textTransform:'uppercase', letterSpacing:.8 }}>Check-out Date</label>
               <input type="date" value={checkOut} min={checkIn}
                 onChange={e => setCheckOut(e.target.value)} style={inpSt} />
@@ -1396,23 +1396,23 @@ function SettleModal({ room, onClose, onDone }) {
           {dataLoading
             ? <div style={{ textAlign:'center', padding:20 }}><Spinner size={22}/></div>
             : (
-              <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
-                <div style={{ fontSize:10, fontWeight:800, color:'var(--cream4)',
+              <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
+                <div style={{ fontSize:10, fontWeight:800, color:'var(--text3)',
                   textTransform:'uppercase', letterSpacing:.8, marginBottom:10 }}>Bill Preview</div>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
-                  <span style={{ color:'var(--cream4)' }}>
+                  <span style={{ color:'var(--text3)' }}>
                     Rate / night
                   </span>
                   <span>{INR(ratePerNight)}</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
-                  <span style={{ color:'var(--cream4)' }}>
+                  <span style={{ color:'var(--text3)' }}>
                     Nights ({checkIn || '?'} → {checkOut || '?'})
                   </span>
                   <span style={{ fontWeight:700 }}>{confirmedNights}</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:6 }}>
-                  <span style={{ color:'var(--cream4)' }}>Gross room rent</span>
+                  <span style={{ color:'var(--text3)' }}>Gross room rent</span>
                   <span style={{ fontWeight:700 }}>{INR(grossRent)}</span>
                 </div>
                 {advancePaid > 0 && (
@@ -1424,7 +1424,7 @@ function SettleModal({ room, onClose, onDone }) {
                   </div>
                 )}
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:18, fontWeight:900,
-                  borderTop:'var(--border)', paddingTop:10, marginTop:4 }}>
+                  borderTop:'var(--bdr-solid)', paddingTop:10, marginTop:4 }}>
                   <span>Balance Due</span>
                   <span style={{ color: balanceDue > 0 ? 'var(--red)' : 'var(--green)' }}>
                     {INR(balanceDue)}
@@ -1458,9 +1458,9 @@ function SettleModal({ room, onClose, onDone }) {
       {step === 2 && (
         <>
           {/* Summary strip */}
-          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 14px',
+          <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'10px 14px',
             marginBottom:14, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-            <div style={{ fontSize:12, color:'var(--cream4)' }}>
+            <div style={{ fontSize:12, color:'var(--text3)' }}>
               {confirmedNights} night{confirmedNights!==1?'s':''} ·
               Advance {INR(advancePaid)} paid
             </div>
@@ -1483,9 +1483,9 @@ function SettleModal({ room, onClose, onDone }) {
                   {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['bank_transfer','🏦','Bank']].map(([k,ic,lb]) => (
                     <button key={k} onClick={() => setMode(k)} className="btn btn-sm"
                       style={{ justifyContent:'center', minHeight:44,
-                        background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
-                        border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
-                        color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+                        background: mode===k ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+                        border:     mode===k ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
+                        color:      mode===k ? 'var(--blue-ult)' : 'var(--text3)',
                       }}>{ic} {lb}</button>
                   ))}
                 </div>
@@ -1590,19 +1590,19 @@ function RoomHistoryTab() {
   }
 
   const inputSt = {
-    background:'var(--card3)', border:'1px solid rgba(255,248,230,.1)',
-    borderRadius:7, padding:'5px 10px', color:'var(--cream)', fontSize:12, fontFamily:'inherit',
+    background:'var(--surface2)', border:'1px solid rgba(0,87,255,.07)',
+    borderRadius:7, padding:'5px 10px', color:'var(--text)', fontSize:12, fontFamily:'inherit',
   };
 
   const STATUS_C = {
-    occupied:'#e0a030', checked_out:'#4caf82', vacant:'#4caf82',
-    maintenance:'#e05555', cleaning:'#5b9cf6',
+    occupied:'#e0a030', checked_out:'#059669', vacant:'#059669',
+    maintenance:'#DC2626', cleaning:'#3B82F6',
   };
 
   const thSt = { padding:'9px 12px', textAlign:'left', fontWeight:700, fontSize:10,
-    textTransform:'uppercase', letterSpacing:.8, color:'var(--gold)', whiteSpace:'nowrap',
-    cursor:'pointer', userSelect:'none', borderBottom:'1px solid rgba(201,147,58,.15)',
-    background:'rgba(201,147,58,.08)' };
+    textTransform:'uppercase', letterSpacing:.8, color:'var(--blue)', whiteSpace:'nowrap',
+    cursor:'pointer', userSelect:'none', borderBottom:'1px solid rgba(0,87,255,.10)',
+    background:'rgba(0,87,255,.06)' };
 
   const tdSt = { padding:'8px 10px', verticalAlign:'middle' };
 
@@ -1632,11 +1632,11 @@ function RoomHistoryTab() {
             style={{ fontSize:11 }}>{p.label}</button>
         ))}
         <input type="date" value={from} onChange={e=>setFrom(e.target.value)} style={inputSt} max={today} />
-        <span style={{ color:'var(--cream4)', fontSize:12 }}>→</span>
+        <span style={{ color:'var(--text3)', fontSize:12 }}>→</span>
         <input type="date" value={to}   onChange={e=>setTo(e.target.value)}   style={inputSt} max={today} />
         <input placeholder="🔍 Room, guest, phone…" value={search} onChange={e=>setSearch(e.target.value)}
           style={{ ...inputSt, minWidth:180 }} />
-        <span style={{ fontSize:12, color:'var(--cream4)', marginLeft:'auto' }}>
+        <span style={{ fontSize:12, color:'var(--text3)', marginLeft:'auto' }}>
           {filtered.length} record{filtered.length!==1?'s':''}
         </span>
         <button className="btn btn-ghost btn-sm" onClick={exportCSV} style={{ fontSize:11, color:'var(--green)' }}>⬇ CSV</button>
@@ -1644,14 +1644,14 @@ function RoomHistoryTab() {
       </div>
 
       {/* ── Legend ── */}
-      <div style={{ display:'flex', gap:12, marginBottom:10, fontSize:11, color:'var(--cream4)' }}>
-        <span style={{ color:'#4caf82' }}>● Checked Out</span>
+      <div style={{ display:'flex', gap:12, marginBottom:10, fontSize:11, color:'var(--text3)' }}>
+        <span style={{ color:'#059669' }}>● Checked Out</span>
         <span style={{ color:'#e0a030' }}>● Currently Occupied</span>
         <span style={{ fontSize:10, opacity:.6 }}>History is permanently preserved — survives checkout &amp; settle.</span>
       </div>
 
       {/* ── Table ── */}
-      <div style={{ overflowX:'auto', borderRadius:10, border:'1px solid rgba(255,248,230,.07)' }}>
+      <div style={{ overflowX:'auto', borderRadius:10, border:'1px solid rgba(0,87,255,.06)' }}>
         <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
           <thead>
             <tr>
@@ -1666,22 +1666,22 @@ function RoomHistoryTab() {
             {loading ? (
               <tr><td colSpan={cols.length} style={{ padding:40, textAlign:'center' }}><Spinner size={28}/></td></tr>
             ) : visible.length === 0 ? (
-              <tr><td colSpan={cols.length} style={{ padding:40, textAlign:'center', color:'var(--cream4)', fontSize:13 }}>
+              <tr><td colSpan={cols.length} style={{ padding:40, textAlign:'center', color:'var(--text3)', fontSize:13 }}>
                 No room activity for this period
               </td></tr>
             ) : visible.map((r, i) => {
               const isLive = r.status === 'occupied';
-              const sc     = isLive ? '#e0a030' : '#4caf82';
+              const sc     = isLive ? '#e0a030' : '#059669';
               return (
                 <tr key={(r.room_number||'')+i} style={{
                   background: i%2===0 ? 'transparent' : 'rgba(255,248,230,.02)',
-                  borderBottom:'1px solid rgba(255,248,230,.04)',
+                  borderBottom:'1px solid rgba(0,87,255,.03)',
                 }}
-                  onMouseEnter={e => e.currentTarget.style.background='rgba(201,147,58,.06)'}
+                  onMouseEnter={e => e.currentTarget.style.background='rgba(0,87,255,.05)'}
                   onMouseLeave={e => e.currentTarget.style.background=i%2===0?'transparent':'rgba(255,248,230,.02)'}>
 
                   {/* Room # */}
-                  <td style={{ ...tdSt, fontWeight:700, color:'var(--gold)' }}>{r.room_number}</td>
+                  <td style={{ ...tdSt, fontWeight:700, color:'var(--blue)' }}>{r.room_number}</td>
 
                   {/* Status badge */}
                   <td style={tdSt}>
@@ -1694,31 +1694,31 @@ function RoomHistoryTab() {
 
                   {/* Guest */}
                   <td style={tdSt}>
-                    <div style={{ fontWeight:600, color:'var(--cream)' }}>{r.guest_name||'—'}</div>
-                    {r.guest_phone && <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.guest_phone}</div>}
+                    <div style={{ fontWeight:600, color:'var(--text)' }}>{r.guest_name||'—'}</div>
+                    {r.guest_phone && <div style={{ fontSize:10, color:'var(--text3)' }}>{r.guest_phone}</div>}
                   </td>
 
                   {/* Check-in */}
-                  <td style={{ ...tdSt, color:'var(--cream3)', whiteSpace:'nowrap' }}>{fmtDate(r.check_in_date)}</td>
+                  <td style={{ ...tdSt, color:'var(--text2)', whiteSpace:'nowrap' }}>{fmtDate(r.check_in_date)}</td>
 
                   {/* Checked-out timestamp */}
                   <td style={{ ...tdSt, whiteSpace:'nowrap' }}>
                     {isLive
                       ? <span style={{ color:'var(--amber)', fontWeight:600 }}>Still in</span>
                       : <div>
-                          <div style={{ color:'var(--cream3)' }}>{fmtDate(r.actual_checkout_at)}</div>
-                          <div style={{ fontSize:10, color:'var(--cream4)' }}>{fmtTime(r.actual_checkout_at)}</div>
+                          <div style={{ color:'var(--text2)' }}>{fmtDate(r.actual_checkout_at)}</div>
+                          <div style={{ fontSize:10, color:'var(--text3)' }}>{fmtTime(r.actual_checkout_at)}</div>
                         </div>
                     }
                   </td>
 
                   {/* Nights */}
-                  <td style={{ ...tdSt, color:'var(--cream4)', textAlign:'center' }}>
+                  <td style={{ ...tdSt, color:'var(--text3)', textAlign:'center' }}>
                     {r.nights_stayed || '—'}
                   </td>
 
                   {/* Total paid */}
-                  <td style={{ ...tdSt, fontWeight:700, color: r.total_collected > 0 ? 'var(--green)' : 'var(--cream4)' }}>
+                  <td style={{ ...tdSt, fontWeight:700, color: r.total_collected > 0 ? 'var(--green)' : 'var(--text3)' }}>
                     {isLive ? '—' : INRfmt(r.total_collected)}
                   </td>
 
@@ -1727,12 +1727,12 @@ function RoomHistoryTab() {
                     {r.checkout_type === 'settle'
                       ? <span style={{ color:'var(--green)', fontWeight:700 }}>💳 Settle</span>
                       : r.checkout_type === 'direct'
-                        ? <span style={{ color:'var(--cream4)' }}>🚪 Direct</span>
-                        : <span style={{ color:'var(--cream4)' }}>—</span>}
+                        ? <span style={{ color:'var(--text3)' }}>🚪 Direct</span>
+                        : <span style={{ color:'var(--text3)' }}>—</span>}
                   </td>
 
                   {/* Notes */}
-                  <td style={{ ...tdSt, color:'var(--cream4)', fontSize:11, maxWidth:160, whiteSpace:'normal' }}>
+                  <td style={{ ...tdSt, color:'var(--text3)', fontSize:11, maxWidth:160, whiteSpace:'normal' }}>
                     {r.notes||'—'}
                   </td>
                 </tr>
@@ -1747,7 +1747,7 @@ function RoomHistoryTab() {
         <div style={{ display:'flex', justifyContent:'center', gap:4, marginTop:12 }}>
           <button className="btn btn-ghost btn-sm" onClick={()=>setPage(1)} disabled={pg===1}>«</button>
           <button className="btn btn-ghost btn-sm" onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={pg===1}>‹</button>
-          <span style={{ fontSize:12, padding:'5px 10px', color:'var(--cream3)' }}>Page {pg} / {totalPages}</span>
+          <span style={{ fontSize:12, padding:'5px 10px', color:'var(--text2)' }}>Page {pg} / {totalPages}</span>
           <button className="btn btn-ghost btn-sm" onClick={()=>setPage(p=>Math.min(totalPages,p+1))} disabled={pg===totalPages}>›</button>
           <button className="btn btn-ghost btn-sm" onClick={()=>setPage(totalPages)} disabled={pg===totalPages}>»</button>
         </div>

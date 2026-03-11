@@ -12,7 +12,7 @@ async function login(req, res) {
       const r = await query(
         `SELECT u.id,u.name,u.email,u.password,u.role,u.is_active,u.tenant_id,u.assigned_floor,
                 t.name AS tenant_name, t.slug AS tenant_slug, t.is_active AS tenant_active, t.plan,
-                t.plan_expires_at, t.feature_rooms, t.feature_orders, t.feature_reports
+                t.plan_expires_at, t.feature_rooms, t.feature_orders, t.feature_reports, t.theme
          FROM users u
          JOIN tenants t ON t.id = u.tenant_id
          WHERE LOWER(u.email) = LOWER($1)`, [email]
@@ -42,11 +42,12 @@ async function login(req, res) {
     logger.info(`Login: ${user.email} (${user.role}) tenant=${effectiveTenantId}`);
     res.json({ success:true, token, user:{
       id:user.id, name:user.name, email:user.email, role:user.role,
-      // tenant_id:effectiveTenantId, tenant_name:user.tenant_name,
-      // tenant_slug:user.tenant_slug,
-      // assigned_floor: user.assigned_floor,
-      // plan:user.plan, plan_expires_at:user.plan_expires_at,
-      // features:{ rooms:user.feature_rooms, orders:user.feature_orders, reports:user.feature_reports },
+      tenant_id:effectiveTenantId,
+      tenant_name:user.tenant_name,
+      assigned_floor:user.assigned_floor,
+      plan:user.plan, plan_expires_at:user.plan_expires_at,
+      features:{ rooms:user.feature_rooms, orders:user.feature_orders, reports:user.feature_reports },
+      theme: user.theme || null,
     }});
   } catch (err) {
     logger.error('Login error:', err);
@@ -77,6 +78,7 @@ async function getMe(req, res) {
     tenant_id:req.user.tenant_id, assigned_floor:req.user.assigned_floor,
     plan:req.user.plan, plan_expires_at:req.user.plan_expires_at,
     features:{ rooms:req.user.feature_rooms, orders:req.user.feature_orders, reports:req.user.feature_reports },
+    theme: req.user.theme || null,
   }});
 }
 

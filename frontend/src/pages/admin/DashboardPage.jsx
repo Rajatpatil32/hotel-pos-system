@@ -55,7 +55,7 @@ export default function DashboardPage({ features = {}, onNavigate }) {
     <div style={{ display:'flex', alignItems:'center', justifyContent:'center',
       height:'100%', gap:12 }}>
       <Spinner size={32} />
-      <span style={{ color:'var(--cream4)', fontSize:12 }}>Loading dashboard…</span>
+      <span style={{ color:'var(--text3)', fontSize:12 }}>Loading dashboard…</span>
     </div>
   );
 
@@ -97,7 +97,7 @@ export default function DashboardPage({ features = {}, onNavigate }) {
             onClick={() => onNavigate?.('reports')} />
         </>}
         {!showOrders && !showReports && (
-          <div style={{ gridColumn:'1/-1', textAlign:'center', padding:20, color:'var(--cream4)' }}>
+          <div style={{ gridColumn:'1/-1', textAlign:'center', padding:20, color:'var(--text3)' }}>
             {lang==='hi' ? 'होटल POS में आपका स्वागत है' : 'Welcome to Hotel POS'}
           </div>
         )}
@@ -137,12 +137,12 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                         <div style={{fontWeight:700,fontSize:12}}>
                           {o.guest_name || (o.room_number ? `Room ${o.room_number}` : `Table ${o.table_number || ''}`)}
                         </div>
-                        <div style={{fontSize:10,color:'var(--cream4)'}}>{o.created_by_name}</div>
+                        <div style={{fontSize:10,color:'var(--text3)'}}>{o.created_by_name}</div>
                       </td>
                       <td><Badge status={o.order_type} /></td>
-                      <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(o.total_amount)}</td>
+                      <td style={{fontWeight:700,color:'var(--blue-ult)'}}>{INR(o.total_amount)}</td>
                       <td><Badge status={o.status} /></td>
-                      <td style={{fontSize:10,color:'var(--cream4)'}}>
+                      <td style={{fontSize:10,color:'var(--text3)'}}>
                         {new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
                       </td>
                     </tr>
@@ -161,16 +161,16 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                 <div className="card-hd">🏨 Room Pending Dues</div>
                 <div style={{ padding:'8px 14px' }}>
                   {roomDues.length === 0 ? (
-                    <div style={{fontSize:12,color:'var(--cream4)',padding:'8px 0'}}>No pending dues</div>
+                    <div style={{fontSize:12,color:'var(--text3)',padding:'8px 0'}}>No pending dues</div>
                   ) : roomDues.map(r => (
                     <div key={r.id || r.room_number}
-                      style={{ padding:'8px 0', fontSize:12, borderBottom:'var(--border2)' }}>
+                      style={{ padding:'8px 0', fontSize:12, borderBottom:'var(--bdr2)' }}>
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
                         <div>
                           <span style={{ fontWeight:700 }}>Room {r.room_number}</span>
-                          {r.guest_name && <div style={{ fontSize:10, color:'var(--cream4)' }}>{r.guest_name}</div>}
+                          {r.guest_name && <div style={{ fontSize:10, color:'var(--text3)' }}>{r.guest_name}</div>}
                           {r.nights_stayed > 0 && (
-                            <div style={{ fontSize:10, color:'var(--cream4)' }}>
+                            <div style={{ fontSize:10, color:'var(--text3)' }}>
                               {r.nights_stayed} night{r.nights_stayed!==1?'s':''}
                               {parseFloat(r.advance_payment||0)>0 && <span style={{ color:'var(--green)', marginLeft:4 }}>· Adv. {INR(r.advance_payment)}</span>}
                             </div>
@@ -180,7 +180,7 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                           <div style={{ color: parseFloat(r.total_due)>0 ? 'var(--red)' : 'var(--green)', fontWeight:700 }}>
                             {INR(r.total_due)}
                           </div>
-                          <div style={{ fontSize:10, color:'var(--cream4)' }}>balance due</div>
+                          <div style={{ fontSize:10, color:'var(--text3)' }}>balance due</div>
                         </div>
                       </div>
                     </div>
@@ -194,10 +194,10 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                 <div className="card-hd">⚠️ Low Stock Items</div>
                 <div style={{ padding:'8px 14px' }}>
                   {lowStock.length === 0 ? (
-                    <div style={{fontSize:12,color:'var(--cream4)',padding:'8px 0'}}>All stock healthy</div>
+                    <div style={{fontSize:12,color:'var(--text3)',padding:'8px 0'}}>All stock healthy</div>
                   ) : lowStock.map(i => (
                     <div key={i.id} style={{ display:'flex',justifyContent:'space-between',
-                      padding:'5px 0',fontSize:12,borderBottom:'var(--border2)' }}>
+                      padding:'5px 0',fontSize:12,borderBottom:'var(--bdr2)' }}>
                       <span className="truncate" style={{ maxWidth:130 }}>{i.name}</span>
                       <span style={{ color: i.stock_quantity===0?'var(--red)':'var(--amber)', fontWeight:700 }}>
                         {i.stock_quantity} left
@@ -222,7 +222,7 @@ export default function DashboardPage({ features = {}, onNavigate }) {
                 <tr key={p.payment_mode}>
                   <td><span style={{textTransform:'capitalize'}}>{p.payment_mode.replace('_',' ')}</span></td>
                   <td>{p.transactions}</td>
-                  <td style={{fontWeight:700,color:'var(--gold-lt)'}}>{INR(p.total)}</td>
+                  <td style={{fontWeight:700,color:'var(--blue-ult)'}}>{INR(p.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -243,7 +243,7 @@ function StatCard({ color, icon, val, label, sub, onClick }) {
       <div className="stat-ico">{icon}</div>
       <div className="stat-val">{val}</div>
       <div className="stat-lbl">{label}</div>
-      {sub && <div style={{ fontSize:9, color:'var(--cream4)', marginTop:2, letterSpacing:.5 }}>{sub}</div>}
+      {sub && <div style={{ fontSize:9, color:'var(--text3)', marginTop:2, letterSpacing:.5 }}>{sub}</div>}
     </div>
   );
 }

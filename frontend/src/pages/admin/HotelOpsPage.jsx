@@ -30,16 +30,16 @@ function exportCSV(rows, filename) {
 
 /* ── Status badge ────────────────────────────────────────── */
 const STATUS_COLORS = {
-  occupied: '#e0a030', vacant: '#4caf82', maintenance: '#e05555', cleaning: '#5b9cf6',
-  pending: '#e0a030', paid: '#4caf82', refunded: '#5b9cf6', cancelled: '#e05555',
-  completed: '#4caf82', 'in_progress': '#5b9cf6', open: '#e05555', resolved: '#4caf82',
-  new: '#c9933a', preparing: '#e0a030', ready: '#5b9cf6', delivered: '#4caf82',
-  low: '#4caf82', normal: '#5b9cf6', high: '#e0a030', urgent: '#e05555',
-  cash: '#4caf82', card: '#5b9cf6', upi: '#c9933a', room_charge: '#a89070',
-  'checked-in': '#4caf82', 'checked-out': '#a89070', booked: '#5b9cf6',
+  occupied: '#e0a030', vacant: '#059669', maintenance: '#DC2626', cleaning: '#3B82F6',
+  pending: '#e0a030', paid: '#059669', refunded: '#3B82F6', cancelled: '#DC2626',
+  completed: '#059669', 'in_progress': '#3B82F6', open: '#DC2626', resolved: '#059669',
+  new: '#0057FF', preparing: '#e0a030', ready: '#3B82F6', delivered: '#059669',
+  low: '#059669', normal: '#3B82F6', high: '#e0a030', urgent: '#DC2626',
+  cash: '#059669', card: '#3B82F6', upi: '#0057FF', room_charge: '#7B8BB5',
+  'checked-in': '#059669', 'checked-out': '#7B8BB5', booked: '#3B82F6',
 };
 function Badge({ v }) {
-  const color = STATUS_COLORS[String(v).toLowerCase().replace(/ /g,'_')] || '#a89070';
+  const color = STATUS_COLORS[String(v).toLowerCase().replace(/ /g,'_')] || '#7B8BB5';
   return (
     <span style={{
       display: 'inline-block', padding: '2px 8px', borderRadius: 99,
@@ -65,7 +65,7 @@ function DateRange({ from, to, onChange }) {
       ))}
       <input type="date" value={from} onChange={e => onChange(e.target.value, to)}
         style={inputStyle} max={today()} />
-      <span style={{ color: 'var(--cream4)', fontSize: 12 }}>→</span>
+      <span style={{ color: 'var(--text3)', fontSize: 12 }}>→</span>
       <input type="date" value={to} onChange={e => onChange(from, e.target.value)}
         style={inputStyle} max={today()} />
     </div>
@@ -73,8 +73,8 @@ function DateRange({ from, to, onChange }) {
 }
 
 const inputStyle = {
-  background: 'var(--card3)', border: '1px solid rgba(255,248,230,.1)',
-  borderRadius: 7, padding: '5px 10px', color: 'var(--cream)', fontSize: 12,
+  background: 'var(--surface2)', border: '1px solid rgba(0,87,255,.07)',
+  borderRadius: 7, padding: '5px 10px', color: 'var(--text)', fontSize: 12,
 };
 
 /* ── Search + Sort + Paginate Table ──────────────────────── */
@@ -123,7 +123,7 @@ function OpsTable({ columns, data, loading, filename, searchKeys = [] }) {
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <input placeholder="🔍 Search…" value={search} onChange={e => setSearch(e.target.value)}
           style={{ ...inputStyle, flex: 1, minWidth: 180, maxWidth: 280 }} />
-        <span style={{ fontSize: 12, color: 'var(--cream4)', marginLeft: 'auto' }}>
+        <span style={{ fontSize: 12, color: 'var(--text3)', marginLeft: 'auto' }}>
           {filtered.length} row{filtered.length !== 1 ? 's' : ''}
         </span>
         <button className="btn btn-ghost btn-sm" onClick={() => exportCSV(exportRows, filename)}
@@ -133,17 +133,17 @@ function OpsTable({ columns, data, loading, filename, searchKeys = [] }) {
       </div>
 
       {/* Table */}
-      <div style={{ overflowX: 'auto', borderRadius: 10, border: '1px solid rgba(255,248,230,.07)' }}>
+      <div style={{ overflowX: 'auto', borderRadius: 10, border: '1px solid rgba(0,87,255,.06)' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
-            <tr style={{ background: 'rgba(201,147,58,.08)', position: 'sticky', top: 0, zIndex: 2 }}>
+            <tr style={{ background: 'rgba(0,87,255,.06)', position: 'sticky', top: 0, zIndex: 2 }}>
               {columns.map(c => (
                 <th key={c.key} onClick={() => handleSort(c.key)}
                   style={{
                     padding: '9px 12px', textAlign: 'left', fontWeight: 700, fontSize: 10,
-                    textTransform: 'uppercase', letterSpacing: .8, color: 'var(--gold)',
+                    textTransform: 'uppercase', letterSpacing: .8, color: 'var(--blue)',
                     whiteSpace: 'nowrap', cursor: 'pointer', userSelect: 'none',
-                    borderBottom: '1px solid rgba(201,147,58,.15)',
+                    borderBottom: '1px solid rgba(0,87,255,.10)',
                   }}>
                   {c.label}
                   {sortCol === c.key && <span style={{ marginLeft: 4 }}>{sortDir === 'asc' ? '↑' : '↓'}</span>}
@@ -157,19 +157,19 @@ function OpsTable({ columns, data, loading, filename, searchKeys = [] }) {
                 <Spinner />
               </td></tr>
             ) : visible.length === 0 ? (
-              <tr><td colSpan={columns.length} style={{ padding: 40, textAlign: 'center', color: 'var(--cream4)', fontSize: 13 }}>
+              <tr><td colSpan={columns.length} style={{ padding: 40, textAlign: 'center', color: 'var(--text3)', fontSize: 13 }}>
                 No data for this period
               </td></tr>
             ) : visible.map((row, i) => (
               <tr key={i} style={{
                 background: i % 2 === 0 ? 'transparent' : 'rgba(255,248,230,.02)',
-                borderBottom: '1px solid rgba(255,248,230,.04)',
+                borderBottom: '1px solid rgba(0,87,255,.03)',
                 transition: 'background .1s',
               }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(201,147,58,.06)'}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(0,87,255,.05)'}
                 onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? 'transparent' : 'rgba(255,248,230,.02)'}>
                 {columns.map(c => (
-                  <td key={c.key} style={{ padding: '8px 12px', color: 'var(--cream2)', whiteSpace: c.wrap ? 'normal' : 'nowrap' }}>
+                  <td key={c.key} style={{ padding: '8px 12px', color: 'var(--text2)', whiteSpace: c.wrap ? 'normal' : 'nowrap' }}>
                     {c.render ? c.render(row) : fmt(row[c.key])}
                   </td>
                 ))}
@@ -184,7 +184,7 @@ function OpsTable({ columns, data, loading, filename, searchKeys = [] }) {
         <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 12 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setPage(1)} disabled={pg === 1}>«</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={pg === 1}>‹</button>
-          <span style={{ fontSize: 12, padding: '5px 10px', color: 'var(--cream3)' }}>
+          <span style={{ fontSize: 12, padding: '5px 10px', color: 'var(--text2)' }}>
             Page {pg} / {totalPages}
           </span>
           <button className="btn btn-ghost btn-sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={pg === totalPages}>›</button>
@@ -217,13 +217,13 @@ function RoomOccupancyTable() {
     { key: 'room_number',  label: 'Room No.' },
     { key: 'room_type',    label: 'Room Type',    render: r => <span style={{ textTransform: 'capitalize' }}>{r.room_type || '—'}</span> },
     { key: 'floor',        label: 'Floor',        render: r => r.floor ? `Floor ${r.floor}` : '—' },
-    { key: 'guest_name',   label: 'Guest Name',   render: r => <span style={{ color: 'var(--cream)', fontWeight: 600 }}>{r.guest_name || '—'}</span> },
+    { key: 'guest_name',   label: 'Guest Name',   render: r => <span style={{ color: 'var(--text)', fontWeight: 600 }}>{r.guest_name || '—'}</span> },
     { key: 'guest_phone',  label: 'Phone' },
     { key: 'check_in_date', label: 'Check-In',    render: r => fmtDate(r.check_in_date) },
     { key: 'check_out_date',label: 'Check-Out',   render: r => fmtDate(r.check_out_date) },
     { key: 'status',       label: 'Room Status',  render: r => <Badge v={r.status} /> },
-    { key: 'assigned_staff_name', label: 'Staff', render: r => r.assigned_staff_name ? <span style={{ color: 'var(--blue)' }}>👷 {r.assigned_staff_name}</span> : '—' },
-    { key: 'notes',        label: 'Notes',        wrap: true, render: r => <span style={{ color: 'var(--cream4)', fontSize: 11 }}>{r.notes || '—'}</span> },
+    { key: 'assigned_staff_name', label: 'Staff', render: r => r.assigned_staff_name ? <span style={{ color: 'var(--cyan)' }}>👷 {r.assigned_staff_name}</span> : '—' },
+    { key: 'notes',        label: 'Notes',        wrap: true, render: r => <span style={{ color: 'var(--text3)', fontSize: 11 }}>{r.notes || '—'}</span> },
   ];
 
   return (
@@ -257,20 +257,20 @@ function RoomServiceTable() {
 
   const columns = [
     { key: 'created_at',   label: 'Date/Time',    render: r => fmtDT(r.created_at) },
-    { key: 'order_number', label: 'Order ID',     render: r => <code style={{ color: 'var(--gold)', fontSize: 11 }}>{r.order_number}</code> },
+    { key: 'order_number', label: 'Order ID',     render: r => <code style={{ color: 'var(--blue)', fontSize: 11 }}>{r.order_number}</code> },
     { key: 'room_number',  label: 'Room No.' },
     { key: 'guest_name',   label: 'Guest Name',   render: r => <span style={{ fontWeight: 600 }}>{r.guest_name || '—'}</span> },
     { key: 'items',        label: 'Items',        wrap: true, render: r => {
       const items = typeof r.items === 'string' ? JSON.parse(r.items) : (r.items || []);
       const valid = items.filter(i => i.name);
       if (!valid.length) return '—';
-      return <span style={{ color: 'var(--cream3)', fontSize: 11 }}>{valid.map(i => `${i.name} ×${i.qty}`).join(', ')}</span>;
+      return <span style={{ color: 'var(--text2)', fontSize: 11 }}>{valid.map(i => `${i.name} ×${i.qty}`).join(', ')}</span>;
     }},
     { key: 'total_amount', label: 'Total',        render: r => <span style={{ color: 'var(--green)', fontWeight: 700 }}>{fmtAmt(r.total_amount)}</span> },
     { key: 'status',       label: 'Order Status', render: r => <Badge v={r.status} /> },
     { key: 'payment_status', label: 'Payment',    render: r => <Badge v={r.payment_status} /> },
     { key: 'assigned_staff_name', label: 'Staff', render: r => r.assigned_staff_name ? `👷 ${r.assigned_staff_name}` : '—' },
-    { key: 'notes',        label: 'Notes',        wrap: true, render: r => <span style={{ color: 'var(--cream4)', fontSize: 11 }}>{r.notes || '—'}</span> },
+    { key: 'notes',        label: 'Notes',        wrap: true, render: r => <span style={{ color: 'var(--text3)', fontSize: 11 }}>{r.notes || '—'}</span> },
   ];
 
   return (
@@ -311,16 +311,16 @@ function PaymentsTable() {
 
   const columns = [
     { key: 'paid_at',      label: 'Date/Time',      render: r => fmtDT(r.paid_at) },
-    { key: 'id',           label: 'Payment ID',     render: r => <code style={{ fontSize: 10, color: 'var(--cream4)' }}>{String(r.id).slice(0,8)}…</code> },
+    { key: 'id',           label: 'Payment ID',     render: r => <code style={{ fontSize: 10, color: 'var(--text3)' }}>{String(r.id).slice(0,8)}…</code> },
     { key: 'guest_name',   label: 'Guest Name',     render: r => <span style={{ fontWeight: 600 }}>{r.guest_name || '—'}</span> },
     { key: 'room_number',  label: 'Room',           render: r => r.room_number || (r.table_number ? `Tbl ${r.table_number}` : '—') },
-    { key: 'order_number', label: 'Reference',      render: r => <code style={{ color: 'var(--gold)', fontSize: 11 }}>{r.order_number}</code> },
+    { key: 'order_number', label: 'Reference',      render: r => <code style={{ color: 'var(--blue)', fontSize: 11 }}>{r.order_number}</code> },
     { key: 'order_type',   label: 'Type',           render: r => <Badge v={r.order_type} /> },
     { key: 'amount',       label: 'Amount',         render: r => <span style={{ color: 'var(--green)', fontWeight: 700 }}>{fmtAmt(r.amount)}</span> },
     { key: 'payment_mode', label: 'Method',         render: r => <Badge v={r.payment_mode} /> },
     { key: 'payment_status',label:'Status',         render: r => <Badge v={r.payment_status} /> },
     { key: 'collected_by', label: 'Collected By',   render: r => r.collected_by || '—' },
-    { key: 'transaction_reference', label: 'Ref #', render: r => <span style={{ fontSize: 11, color: 'var(--cream4)' }}>{r.transaction_reference || '—'}</span> },
+    { key: 'transaction_reference', label: 'Ref #', render: r => <span style={{ fontSize: 11, color: 'var(--text3)' }}>{r.transaction_reference || '—'}</span> },
   ];
 
   return (
@@ -337,13 +337,13 @@ function PaymentsTable() {
       </div>
       {data.length > 0 && (
         <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-          <div style={{ background: 'rgba(76,175,130,.1)', border: '1px solid rgba(76,175,130,.2)', borderRadius: 8, padding: '8px 16px', fontSize: 12 }}>
-            <span style={{ color: 'var(--cream4)' }}>Total Collected: </span>
+          <div style={{ background: 'rgba(5,150,105,.08)', border: '1px solid rgba(5,150,105,.16)', borderRadius: 8, padding: '8px 16px', fontSize: 12 }}>
+            <span style={{ color: 'var(--text3)' }}>Total Collected: </span>
             <span style={{ color: 'var(--green)', fontWeight: 700, fontSize: 14 }}>{fmtAmt(total)}</span>
           </div>
-          <div style={{ background: 'rgba(201,147,58,.1)', border: '1px solid rgba(201,147,58,.2)', borderRadius: 8, padding: '8px 16px', fontSize: 12 }}>
-            <span style={{ color: 'var(--cream4)' }}>Transactions: </span>
-            <span style={{ color: 'var(--gold)', fontWeight: 700, fontSize: 14 }}>{data.length}</span>
+          <div style={{ background: 'rgba(0,87,255,.08)', border: '1px solid rgba(0,87,255,.18)', borderRadius: 8, padding: '8px 16px', fontSize: 12 }}>
+            <span style={{ color: 'var(--text3)' }}>Transactions: </span>
+            <span style={{ color: 'var(--blue)', fontWeight: 700, fontSize: 14 }}>{data.length}</span>
           </div>
         </div>
       )}
@@ -382,14 +382,14 @@ function DailyRevenueTable() {
   }), { food: 0, other: 0, cash: 0, card: 0, upi: 0, pending: 0, total: 0 });
 
   const columns = [
-    { key: 'date',             label: 'Date',              render: r => <span style={{ fontWeight: 700, color: 'var(--cream)' }}>{fmtDate(r.date)}</span> },
+    { key: 'date',             label: 'Date',              render: r => <span style={{ fontWeight: 700, color: 'var(--text)' }}>{fmtDate(r.date)}</span> },
     { key: 'food_revenue',     label: 'Room Svc Revenue',  render: r => fmtAmt(r.food_revenue) },
     { key: 'other_revenue',    label: 'Other Revenue',     render: r => fmtAmt(r.other_revenue) },
     { key: 'total_revenue',    label: 'Total Revenue',     render: r => <span style={{ color: 'var(--green)', fontWeight: 700 }}>{fmtAmt(r.total_revenue)}</span> },
     { key: 'cash_payments',    label: 'Cash',              render: r => fmtAmt(r.cash_payments) },
     { key: 'card_payments',    label: 'Card',              render: r => fmtAmt(r.card_payments) },
     { key: 'upi_payments',     label: 'UPI',               render: r => fmtAmt(r.upi_payments) },
-    { key: 'pending_payments', label: 'Pending',           render: r => <span style={{ color: parseFloat(r.pending_payments) > 0 ? 'var(--amber)' : 'var(--cream4)' }}>{fmtAmt(r.pending_payments)}</span> },
+    { key: 'pending_payments', label: 'Pending',           render: r => <span style={{ color: parseFloat(r.pending_payments) > 0 ? 'var(--amber)' : 'var(--text3)' }}>{fmtAmt(r.pending_payments)}</span> },
   ];
 
   return (
@@ -402,12 +402,12 @@ function DailyRevenueTable() {
           {[
             { label: 'Total Revenue', val: totals.total, color: 'var(--green)' },
             { label: 'Cash', val: totals.cash, color: 'var(--green)' },
-            { label: 'Card', val: totals.card, color: 'var(--blue)' },
-            { label: 'UPI', val: totals.upi, color: 'var(--gold)' },
+            { label: 'Card', val: totals.card, color: 'var(--cyan)' },
+            { label: 'UPI', val: totals.upi, color: 'var(--blue)' },
             { label: 'Pending', val: totals.pending, color: 'var(--amber)' },
           ].map(s => (
-            <div key={s.label} style={{ background: 'var(--card3)', borderRadius: 8, padding: '10px 14px', border: '1px solid rgba(255,248,230,.07)' }}>
-              <div style={{ fontSize: 10, color: 'var(--cream4)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: .5 }}>{s.label}</div>
+            <div key={s.label} style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', border: '1px solid rgba(0,87,255,.06)' }}>
+              <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: .5 }}>{s.label}</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: s.color }}>{fmtAmt(s.val)}</div>
             </div>
           ))}
@@ -445,14 +445,14 @@ function HousekeepingTable() {
   const columns = [
     { key: 'created_at',   label: 'Date',           render: r => fmtDate(r.created_at) },
     { key: 'room_number',  label: 'Room No.' },
-    { key: 'title',        label: 'Task',           render: r => <span style={{ color: 'var(--cream)', fontWeight: 600 }}>{r.title || '—'}</span> },
+    { key: 'title',        label: 'Task',           render: r => <span style={{ color: 'var(--text)', fontWeight: 600 }}>{r.title || '—'}</span> },
     { key: 'task_type',    label: 'Type',           render: r => <Badge v={r.task_type} /> },
     { key: 'status',       label: 'Status',         render: r => <Badge v={r.status} /> },
     { key: 'priority',     label: 'Priority',       render: r => <Badge v={r.priority} /> },
-    { key: 'staff_name',   label: 'Staff Assigned', render: r => r.staff_name ? <span style={{ color: 'var(--blue)' }}>👷 {r.staff_name}</span> : <span style={{ color: 'var(--amber)' }}>⚠ Unassigned</span> },
+    { key: 'staff_name',   label: 'Staff Assigned', render: r => r.staff_name ? <span style={{ color: 'var(--cyan)' }}>👷 {r.staff_name}</span> : <span style={{ color: 'var(--amber)' }}>⚠ Unassigned</span> },
     { key: 'started_at',   label: 'Start Time',     render: r => fmtDT(r.started_at) },
     { key: 'completed_at', label: 'End Time',       render: r => fmtDT(r.completed_at) },
-    { key: 'description',  label: 'Notes',          wrap: true, render: r => <span style={{ color: 'var(--cream4)', fontSize: 11 }}>{r.description || '—'}</span> },
+    { key: 'description',  label: 'Notes',          wrap: true, render: r => <span style={{ color: 'var(--text3)', fontSize: 11 }}>{r.description || '—'}</span> },
   ];
 
   return (
@@ -493,15 +493,15 @@ function GuestStayTable() {
 
   const columns = [
     { key: 'check_in_date', label: 'Check-In',     render: r => fmtDate(r.check_in_date) },
-    { key: 'guest_name',    label: 'Guest Name',   render: r => <span style={{ fontWeight: 700, color: 'var(--cream)' }}>{r.guest_name || '—'}</span> },
+    { key: 'guest_name',    label: 'Guest Name',   render: r => <span style={{ fontWeight: 700, color: 'var(--text)' }}>{r.guest_name || '—'}</span> },
     { key: 'guest_phone',   label: 'Phone' },
     { key: 'room_number',   label: 'Room No.' },
     { key: 'room_type',     label: 'Room Type',    render: r => <span style={{ textTransform: 'capitalize' }}>{r.room_type || '—'}</span> },
     { key: 'check_out_date',label: 'Check-Out',    render: r => fmtDate(r.check_out_date) },
-    { key: 'stay_days',     label: 'Stay (Days)',  render: r => r.stay_days != null ? <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{r.stay_days}d</span> : '—' },
+    { key: 'stay_days',     label: 'Stay (Days)',  render: r => r.stay_days != null ? <span style={{ color: 'var(--blue)', fontWeight: 700 }}>{r.stay_days}d</span> : '—' },
     { key: 'status',        label: 'Status',       render: r => <Badge v={r.status} /> },
     { key: 'pending_amount',label: 'Dues',         render: r => r.pending_amount > 0 ? <span style={{ color: 'var(--red)', fontWeight: 700 }}>{fmtAmt(r.pending_amount)}</span> : <span style={{ color: 'var(--green)' }}>✓ Clear</span> },
-    { key: 'notes',         label: 'Special Req.', wrap: true, render: r => <span style={{ color: 'var(--cream4)', fontSize: 11 }}>{r.notes || '—'}</span> },
+    { key: 'notes',         label: 'Special Req.', wrap: true, render: r => <span style={{ color: 'var(--text3)', fontSize: 11 }}>{r.notes || '—'}</span> },
   ];
 
   return (
@@ -541,11 +541,11 @@ function MaintenanceTable() {
   const columns = [
     { key: 'created_at',   label: 'Date',           render: r => fmtDate(r.created_at) },
     { key: 'room_number',  label: 'Room No.' },
-    { key: 'title',        label: 'Issue',          render: r => <span style={{ fontWeight: 600, color: 'var(--cream)' }}>{r.title || '—'}</span> },
-    { key: 'description',  label: 'Description',    wrap: true, render: r => <span style={{ color: 'var(--cream3)', fontSize: 11 }}>{r.description || '—'}</span> },
+    { key: 'title',        label: 'Issue',          render: r => <span style={{ fontWeight: 600, color: 'var(--text)' }}>{r.title || '—'}</span> },
+    { key: 'description',  label: 'Description',    wrap: true, render: r => <span style={{ color: 'var(--text2)', fontSize: 11 }}>{r.description || '—'}</span> },
     { key: 'priority',     label: 'Priority',       render: r => <Badge v={r.priority} /> },
     { key: 'status',       label: 'Status',         render: r => <Badge v={r.status} /> },
-    { key: 'staff_name',   label: 'Assigned Staff', render: r => r.staff_name ? <span style={{ color: 'var(--blue)' }}>👷 {r.staff_name}</span> : <span style={{ color: 'var(--amber)' }}>⚠ Unassigned</span> },
+    { key: 'staff_name',   label: 'Assigned Staff', render: r => r.staff_name ? <span style={{ color: 'var(--cyan)' }}>👷 {r.staff_name}</span> : <span style={{ color: 'var(--amber)' }}>⚠ Unassigned</span> },
     { key: 'completed_at', label: 'Resolved Date',  render: r => fmtDT(r.completed_at) },
   ];
 
@@ -602,12 +602,12 @@ export default function HotelOpsPage() {
       {/* Active tab description */}
       {active && (
         <div style={{
-          marginBottom: 16, fontSize: 12, color: 'var(--cream4)',
+          marginBottom: 16, fontSize: 12, color: 'var(--text3)',
           padding: '8px 12px', background: 'var(--glass)',
-          borderRadius: 8, border: '1px solid rgba(255,248,230,.06)',
+          borderRadius: 8, border: '1px solid rgba(0,87,255,.05)',
           display: 'flex', alignItems: 'center', gap: 8,
         }}>
-          <span style={{ color: 'var(--gold)' }}>📋</span>
+          <span style={{ color: 'var(--blue)' }}>📋</span>
           <span>{active.desc}</span>
           <span style={{ marginLeft: 'auto', fontSize: 10, color: 'rgba(255,248,230,.2)', fontStyle: 'italic' }}>View-only • Export available</span>
         </div>
@@ -615,8 +615,8 @@ export default function HotelOpsPage() {
 
       {/* Table content */}
       <div style={{
-        background: 'var(--card2)', borderRadius: 12,
-        border: '1px solid rgba(255,248,230,.07)', padding: '16px',
+        background: 'var(--surface)', borderRadius: 12,
+        border: '1px solid rgba(0,87,255,.06)', padding: '16px',
         minHeight: 400,
       }}>
         {tab === 'occupancy'    && <RoomOccupancyTable />}

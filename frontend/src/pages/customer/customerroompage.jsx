@@ -52,7 +52,7 @@ const ORDER_STATUS = {
   new:       { label:'Order Received', color:'#e0a030', icon:'📥', pct:20  },
   preparing: { label:'Being Prepared', color:'#5b9cf6', icon:'👨‍🍳', pct:55  },
   ready:     { label:'Ready!',         color:'#4caf82', icon:'🔔', pct:80  },
-  delivered: { label:'On the Way!',    color:'#c9933a', icon:'🛎️', pct:95  },
+  delivered: { label:'On the Way!',    color:'#00d4c8', icon:'🛎️', pct:95  },
   completed: { label:'Delivered ✓',    color:'#4caf82', icon:'✅', pct:100 },
   cancelled: { label:'Cancelled',      color:'#e05555', icon:'❌', pct:0   },
 };
@@ -82,14 +82,14 @@ export default function CustomerRoomPage() {
   return (
     <Page>
       {/* Header */}
-      <div style={{ textAlign:'center', padding:'28px 20px 16px', borderBottom:'1px solid rgba(255,248,230,.06)', background:'rgba(201,147,58,.04)' }}>
+      <div style={{ textAlign:'center', padding:'28px 20px 16px', borderBottom:'1px solid rgba(255,248,230,.06)', background:'rgba(0,212,200,.04)' }}>
         <div style={{ fontSize:26, marginBottom:4 }}>🏨</div>
-        <div style={{ fontSize:18, fontWeight:800, color:'#c9933a' }}>{roomInfo?.hotel_name || 'Hotel'}</div>
+        <div style={{ fontSize:18, fontWeight:800, color:'#00d4c8' }}>{roomInfo?.hotel_name || 'Hotel'}</div>
         <div style={{ fontSize:13, color:'#a89070', marginTop:3 }}>
           Room {roomInfo?.room_number} · {roomInfo?.room_type} · Floor {roomInfo?.floor}
         </div>
         {roomInfo?.guest_name && (
-          <div style={{ fontSize:12, color:'#c9933a', marginTop:4 }}>Welcome, {roomInfo.guest_name}! 👋</div>
+          <div style={{ fontSize:12, color:'#00d4c8', marginTop:4 }}>Welcome, {roomInfo.guest_name}! 👋</div>
         )}
       </div>
 
@@ -103,7 +103,7 @@ export default function CustomerRoomPage() {
           <button key={t.k} onClick={() => setTab(t.k)} style={{
             flex:1, padding:'12px 4px', background:'none', border:'none', cursor:'pointer',
             borderBottom: tab===t.k ? '2px solid #c9933a' : '2px solid transparent',
-            color: tab===t.k ? '#c9933a' : '#6b5c44',
+            color: tab===t.k ? '#00d4c8' : '#6b5c44',
             fontSize:11, fontWeight:700, fontFamily:'inherit',
             display:'flex', flexDirection:'column', alignItems:'center', gap:3,
           }}>
@@ -214,16 +214,16 @@ function FoodOrderTab({ qrToken, roomInfo }) {
             <div key={idx} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0',
               borderBottom:'1px solid rgba(255,248,230,.05)', fontSize:13, color:'#f5ede0' }}>
               <span>{i.item_name} <span style={{ color:'#6b5c44' }}>×{i.quantity}</span></span>
-              <span style={{ color:'#c9933a', fontWeight:700 }}>{INR((parseFloat(i.subtotal)||0)+(parseFloat(i.tax_amount)||0))}</span>
+              <span style={{ color:'#00d4c8', fontWeight:700 }}>{INR((parseFloat(i.subtotal)||0)+(parseFloat(i.tax_amount)||0))}</span>
             </div>
           ))}
-          <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:15, marginTop:10, color:'#c9933a' }}>
+          <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:15, marginTop:10, color:'#00d4c8' }}>
             <span>Total</span><span>{INR(order.total_amount)}</span>
           </div>
         </div>
         <button onClick={() => { setView('menu'); setOrder(null); }}
-          style={{ width:'100%', padding:12, borderRadius:10, background:'rgba(201,147,58,.15)',
-            border:'1px solid rgba(201,147,58,.3)', color:'#c9933a', fontWeight:700,
+          style={{ width:'100%', padding:12, borderRadius:10, background:'rgba(0,212,200,.15)',
+            border:'1px solid rgba(0,212,200,.3)', color:'#00d4c8', fontWeight:700,
             fontSize:13, cursor:'pointer', fontFamily:'inherit' }}>
           + Order More Items
         </button>
@@ -255,12 +255,12 @@ function FoodOrderTab({ qrToken, roomInfo }) {
                 borderRadius:12, padding:12, marginBottom:8 }}>
                 <div style={{ flex:1 }}>
                   <div style={{ fontWeight:700, fontSize:13, color:'#f5ede0' }}>{item.name}</div>
-                  <div style={{ fontSize:11, color:'#a89070' }}>{INR(item.price)} × {item.qty} = <strong style={{ color:'#c9933a' }}>{INR(item.price*item.qty)}</strong></div>
+                  <div style={{ fontSize:11, color:'#a89070' }}>{INR(item.price)} × {item.qty} = <strong style={{ color:'#00d4c8' }}>{INR(item.price*item.qty)}</strong></div>
                 </div>
                 <div style={{ display:'flex', gap:8, alignItems:'center' }}>
                   <button onClick={() => setQty(item.id, item.qty-1)} style={styles.qtyBtn}>−</button>
                   <span style={{ fontWeight:700, color:'#f5ede0', minWidth:18, textAlign:'center' }}>{item.qty}</span>
-                  <button onClick={() => setQty(item.id, item.qty+1)} style={{ ...styles.qtyBtn, color:'#c9933a', borderColor:'rgba(201,147,58,.4)' }}>+</button>
+                  <button onClick={() => setQty(item.id, item.qty+1)} style={{ ...styles.qtyBtn, color:'#00d4c8', borderColor:'rgba(0,212,200,.4)' }}>+</button>
                 </div>
               </div>
             ))}
@@ -278,7 +278,7 @@ function FoodOrderTab({ qrToken, roomInfo }) {
                 <span>GST</span><span>{INR(tax)}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', fontWeight:900, fontSize:17,
-                borderTop:'1px solid rgba(255,248,230,.07)', paddingTop:10, color:'#c9933a' }}>
+                borderTop:'1px solid rgba(255,248,230,.07)', paddingTop:10, color:'#00d4c8' }}>
                 <span>Total</span><span>{INR(total)}</span>
               </div>
             </div>
@@ -335,16 +335,16 @@ function FoodOrderTab({ qrToken, roomInfo }) {
                         <div style={{ fontSize:10, color:'#6b5c44', marginTop:2 }}>GST {item.gst_percentage}%</div>
                       </div>
                       <div style={{ textAlign:'right', flexShrink:0 }}>
-                        <div style={{ fontWeight:700, color:'#c9933a', fontSize:14 }}>{INR(item.price)}</div>
+                        <div style={{ fontWeight:700, color:'#00d4c8', fontSize:14 }}>{INR(item.price)}</div>
                         {qty > 0 ? (
                           <div style={{ display:'flex', gap:6, alignItems:'center', marginTop:6, justifyContent:'flex-end' }}>
                             <button onClick={e=>{e.stopPropagation();setQty(item.id,qty-1)}} style={styles.qtyBtn}>−</button>
                             <span style={{ fontWeight:700, color:'#f5ede0', minWidth:16, textAlign:'center' }}>{qty}</span>
-                            <button onClick={e=>{e.stopPropagation();setQty(item.id,qty+1)}} style={{ ...styles.qtyBtn, color:'#c9933a', borderColor:'rgba(201,147,58,.4)' }}>+</button>
+                            <button onClick={e=>{e.stopPropagation();setQty(item.id,qty+1)}} style={{ ...styles.qtyBtn, color:'#00d4c8', borderColor:'rgba(0,212,200,.4)' }}>+</button>
                           </div>
                         ) : (
-                          <div style={{ marginTop:6, fontSize:11, fontWeight:700, color:'#c9933a',
-                            background:'rgba(201,147,58,.15)', border:'1px solid rgba(201,147,58,.3)',
+                          <div style={{ marginTop:6, fontSize:11, fontWeight:700, color:'#00d4c8',
+                            background:'rgba(0,212,200,.15)', border:'1px solid rgba(0,212,200,.3)',
                             borderRadius:99, padding:'3px 10px' }}>+ Add</div>
                         )}
                       </div>
@@ -357,7 +357,7 @@ function FoodOrderTab({ qrToken, roomInfo }) {
                     borderRadius:12, padding:'12px 14px', marginBottom:8, opacity:.4, cursor:'not-allowed' }}>
                     <div style={{ fontSize:13, color:'#f5ede0' }}>{item.name}</div>
                     <div style={{ textAlign:'right' }}>
-                      <div style={{ color:'#c9933a', fontSize:13 }}>{INR(item.price)}</div>
+                      <div style={{ color:'#00d4c8', fontSize:13 }}>{INR(item.price)}</div>
                       <div style={{ fontSize:10, color:'#e05555', marginTop:2 }}>Out of stock</div>
                     </div>
                   </div>
@@ -372,9 +372,9 @@ function FoodOrderTab({ qrToken, roomInfo }) {
       {cartCount > 0 && (
         <button onClick={() => setView('cart')} style={{
           position:'fixed', bottom:24, right:20, width:60, height:60, borderRadius:'50%',
-          background:'#c9933a', border:'none', cursor:'pointer',
+          background:'#00d4c8', border:'none', cursor:'pointer',
           display:'flex', alignItems:'center', justifyContent:'center',
-          boxShadow:'0 4px 20px rgba(201,147,58,.5)', zIndex:100,
+          boxShadow:'0 4px 20px rgba(0,212,200,.5)', zIndex:100,
         }}>
           <span style={{ fontSize:24 }}>🛒</span>
           <span style={{ position:'absolute', top:4, right:4, background:'#e05555', color:'#fff',
@@ -427,9 +427,9 @@ function RequestsTab({ qrToken, roomInfo }) {
           {REQ_CATEGORIES.map(c => (
             <button key={c.k} onClick={() => setForm(f=>({...f,category:c.k}))}
               style={{ padding:'10px 8px', borderRadius:10, cursor:'pointer', fontFamily:'inherit',
-                background: form.category===c.k ? 'rgba(201,147,58,.2)' : 'rgba(36,30,22,.8)',
-                border: form.category===c.k ? '1px solid rgba(201,147,58,.5)' : '1px solid rgba(255,248,230,.07)',
-                color: form.category===c.k ? '#c9933a' : '#a89070', textAlign:'center' }}>
+                background: form.category===c.k ? 'rgba(0,212,200,.2)' : 'rgba(36,30,22,.8)',
+                border: form.category===c.k ? '1px solid rgba(0,212,200,.5)' : '1px solid rgba(255,248,230,.07)',
+                color: form.category===c.k ? '#00d4c8' : '#a89070', textAlign:'center' }}>
               <div style={{ fontSize:18 }}>{c.icon}</div>
               <div style={{ fontSize:11, fontWeight:700 }}>{c.label}</div>
             </button>
@@ -533,7 +533,7 @@ function Page({ children }) {
   );
 }
 function Center({ children }) { return <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'60px 20px' }}>{children}</div>; }
-function Spinner() { return <div style={{ width:28, height:28, borderRadius:'50%', border:'3px solid rgba(201,147,58,.2)', borderTop:'3px solid #c9933a', animation:'spin .6s linear infinite' }} />; }
+function Spinner() { return <div style={{ width:28, height:28, borderRadius:'50%', border:'3px solid rgba(0,212,200,.2)', borderTop:'3px solid #c9933a', animation:'spin .6s linear infinite' }} />; }
 function ErrCard({ msg }) {
   return (
     <div style={{ background:'rgba(28,24,18,.95)', border:'1px solid rgba(255,248,230,.07)', borderRadius:16,
@@ -550,9 +550,9 @@ const styles = {
   backBtn: { background:'rgba(255,248,230,.06)', border:'1px solid rgba(255,248,230,.08)', borderRadius:8, padding:'6px 12px', color:'#a89070', fontSize:12, fontWeight:700, cursor:'pointer', fontFamily:'inherit' },
   label:   { display:'block', fontSize:10, fontWeight:700, color:'#6b5c44', textTransform:'uppercase', letterSpacing:.8, marginBottom:5 },
   input:   { width:'100%', padding:'11px 14px', borderRadius:10, fontSize:13, background:'rgba(36,30,22,1)', border:'1px solid rgba(255,248,230,.08)', color:'#f5ede0', fontFamily:'inherit', outline:'none', boxSizing:'border-box' },
-  btnPrimary: { width:'100%', padding:14, borderRadius:12, fontSize:14, fontWeight:700, background:'#c9933a', color:'#1a0e00', border:'none', cursor:'pointer', fontFamily:'inherit' },
+  btnPrimary: { width:'100%', padding:14, borderRadius:12, fontSize:14, fontWeight:700, background:'#00d4c8', color:'#1a0e00', border:'none', cursor:'pointer', fontFamily:'inherit' },
   qtyBtn:  { width:28, height:28, borderRadius:'50%', background:'rgba(36,30,22,.8)', border:'1px solid rgba(255,248,230,.08)', color:'#a89070', cursor:'pointer', fontSize:16, display:'flex', alignItems:'center', justifyContent:'center' },
   catPill: { padding:'5px 12px', borderRadius:99, fontSize:11, fontWeight:700, cursor:'pointer', fontFamily:'inherit', background:'rgba(36,30,22,.8)', border:'1px solid rgba(255,248,230,.08)', color:'#a89070', whiteSpace:'nowrap' },
-  catPillActive: { background:'rgba(201,147,58,.2)', border:'1px solid rgba(201,147,58,.5)', color:'#c9933a' },
-  errBox:  { background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.3)', borderRadius:10, padding:12, fontSize:12, color:'#e05555' },
+  catPillActive: { background:'rgba(0,212,200,.2)', border:'1px solid rgba(0,212,200,.5)', color:'#00d4c8' },
+  errBox:  { background:'rgba(255,94,122,.1)', border:'1px solid rgba(255,94,122,.3)', borderRadius:10, padding:12, fontSize:12, color:'#e05555' },
 };

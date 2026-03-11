@@ -104,10 +104,10 @@ export function ToastProvider({ children }) {
 
   const ICONS = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
   const COLORS = {
-    success: { bg: 'rgba(76,175,130,.15)', border: 'rgba(76,175,130,.3)', icon: '#4caf82' },
-    error:   { bg: 'rgba(224,85,85,.15)',  border: 'rgba(224,85,85,.3)',  icon: '#e05555' },
+    success: { bg: 'rgba(5,150,105,.10)', border: 'rgba(5,150,105,.25)', icon: '#059669' },
+    error:   { bg: 'rgba(220,38,38,.10)',  border: 'rgba(220,38,38,.25)',  icon: '#DC2626' },
     warning: { bg: 'rgba(224,160,48,.15)', border: 'rgba(224,160,48,.3)', icon: '#e0a030' },
-    info:    { bg: 'rgba(91,156,246,.12)', border: 'rgba(91,156,246,.3)', icon: '#5b9cf6' },
+    info:    { bg: 'rgba(0,87,255,.08)', border: 'rgba(0,87,255,.25)', icon: '#3B82F6' },
   };
 
   return (

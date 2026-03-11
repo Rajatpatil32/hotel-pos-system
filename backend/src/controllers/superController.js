@@ -140,6 +140,7 @@ async function updateTenant(req, res) {
     const {
       name, email, phone, address, gst_no, plan, plan_expires_at,
       feature_rooms, feature_orders, feature_reports,
+      theme,
     } = req.body;
 
     const sets = ['updated_at=NOW()'];
@@ -156,6 +157,7 @@ async function updateTenant(req, res) {
     if (feature_rooms   !== undefined) push('feature_rooms', feature_rooms);
     if (feature_orders  !== undefined) push('feature_orders', feature_orders);
     if (feature_reports !== undefined) push('feature_reports', feature_reports);
+    if (theme           !== undefined) push('theme', JSON.stringify(theme));
 
     const r = await query(
       `UPDATE tenants SET ${sets.join(',')} WHERE id=$1 RETURNING *`, p
@@ -163,6 +165,7 @@ async function updateTenant(req, res) {
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Tenant not found' });
     res.json({ success:true, data:r.rows[0] });
   } catch (err) {
+    logger.error('Update tenant:', err);
     res.status(500).json({ success:false, error:'Failed to update tenant' });
   }
 }

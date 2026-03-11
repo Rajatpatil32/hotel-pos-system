@@ -3,11 +3,11 @@ import { api } from '../../utils/api';
 import { useToast } from '../../context/ToastContext';
 
 const AVATAR_COLORS = [
-  ['#c9933a','rgba(201,147,58,.18)'],
-  ['#4caf82','rgba(76,175,130,.18)'],
+  ['#0057FF','rgba(0,87,255,.12)'],
+  ['#059669','rgba(5,150,105,.12)'],
   ['#5b8dd9','rgba(91,141,217,.18)'],
   ['#d96b8a','rgba(217,107,138,.18)'],
-  ['#9b6dd9','rgba(155,109,217,.18)'],
+  ['#7C3AED','rgba(124,58,237,.13)'],
   ['#d9a03a','rgba(217,160,58,.18)'],
 ];
 function getAvatarColor(name='') {
@@ -85,20 +85,20 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
 
   return (
     <div style={{ display:'flex', flexDirection:'column', marginTop:12,
-      borderTop:'1px solid rgba(255,248,230,.07)', paddingTop:12}}>
+      borderTop:'1px solid rgba(0,87,255,.06)', paddingTop:12}}>
 
       {/* Header */}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10 }}>
-        <span style={{ fontSize:11, fontWeight:700, color:'var(--cream3)', display:'flex', alignItems:'center', gap:6 }}>
+        <span style={{ fontSize:11, fontWeight:700, color:'var(--text2)', display:'flex', alignItems:'center', gap:6 }}>
           <span style={{ fontSize:14 }}>💬</span>
           Staff Notes
           {comments.length > 0 && (
-            <span style={{ background:'var(--gold-glow)', color:'var(--gold-lt)', border:'1px solid var(--gold-rim)',
+            <span style={{ background:'rgba(0,87,255,.12)', color:'var(--blue-ult)', border:'1px solid rgba(0,87,255,.30)',
               borderRadius:99, padding:'0 7px', fontSize:9, fontWeight:900 }}>{comments.length}</span>
           )}
         </span>
         <button onClick={load} title="Refresh"
-          style={{ background:'none', border:'none', color:'var(--cream4)', fontSize:13, cursor:'pointer', padding:2 }}>↻</button>
+          style={{ background:'none', border:'none', color:'var(--text3)', fontSize:13, cursor:'pointer', padding:2 }}>↻</button>
       </div>
 
       {error && (
@@ -110,9 +110,9 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
       <div ref={feedRef} style={{ maxHeight:220, overflowY:'auto', WebkitOverflowScrolling:'touch',
         display:'flex', flexDirection:'column', gap:8, marginBottom:12, paddingRight:2 }}>
         {loading ? (
-          <div style={{ fontSize:11, color:'var(--cream4)', textAlign:'center', padding:'12px 0' }}>Loading…</div>
+          <div style={{ fontSize:11, color:'var(--text3)', textAlign:'center', padding:'12px 0' }}>Loading…</div>
         ) : !error && comments.length === 0 ? (
-          <div style={{ textAlign:'center', padding:'14px 0', color:'var(--cream4)', fontSize:11 }}>
+          <div style={{ textAlign:'center', padding:'14px 0', color:'var(--text3)', fontSize:11 }}>
             <div style={{ fontSize:22, marginBottom:5, opacity:.3 }}>💬</div>No notes yet
           </div>
         ) : comments.map((c, i) => {
@@ -133,10 +133,10 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
                 alignItems: mine?'flex-end':'flex-start' }}>
                 {!prevSame && (
                   <div style={{ display:'flex', gap:5, alignItems:'center', flexDirection: mine?'row-reverse':'row' }}>
-                    <span style={{ fontSize:10, fontWeight:700, color: mine?'var(--gold-lt)':'var(--cream3)' }}>
+                    <span style={{ fontSize:10, fontWeight:700, color: mine?'var(--blue-ult)':'var(--text2)' }}>
                       {mine ? 'You' : c.user_name}
                     </span>
-                    <span style={{ fontSize:9, color:'var(--cream4)' }}>{relTime(c.created_at)}</span>
+                    <span style={{ fontSize:9, color:'var(--text3)' }}>{relTime(c.created_at)}</span>
                   </div>
                 )}
 
@@ -144,13 +144,13 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
                 <div style={{ position:'relative', group:'bubble' }}>
                   <div style={{
                     padding:'8px 11px', wordBreak:'break-word', lineHeight:1.55,
-                    fontSize:12, color:'var(--cream)', letterSpacing:.1,
+                    fontSize:12, color:'var(--text)', letterSpacing:.1,
                     borderRadius: mine?'13px 13px 3px 13px':'13px 13px 13px 3px',
                     background: mine
-                      ? 'linear-gradient(135deg, rgba(201,147,58,.26), rgba(201,147,58,.12))'
+                      ? 'linear-gradient(135deg, rgba(0,87,255,.15), rgba(0,87,255,.08))'
                       : 'rgba(40,34,24,1)',
-                    border: mine ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.07)',
-                    boxShadow: mine ? '0 2px 10px rgba(201,147,58,.12)' : '0 1px 6px rgba(0,0,0,.2)',
+                    border: mine ? '1px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.06)',
+                    boxShadow: mine ? '0 2px 10px rgba(0,87,255,.08)' : '0 1px 6px rgba(0,0,0,.2)',
                   }}>
                     {c.body}
                   </div>
@@ -160,7 +160,7 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
                       className="bubble-del"
                       style={{ position:'absolute', top:-5, right: mine?'auto':-5, left: mine?-5:'auto',
                         width:16, height:16, borderRadius:'50%', background:'var(--red-s)',
-                        border:'1px solid rgba(224,85,85,.4)', color:'var(--red)',
+                        border:'1px solid rgba(220,38,38,.30)', color:'var(--red)',
                         fontSize:8, cursor:'pointer', fontWeight:900,
                         display:'none', alignItems:'center', justifyContent:'center', lineHeight:1 }}>
                       ✕
@@ -169,7 +169,7 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
                 </div>
 
                 {prevSame && (
-                  <span style={{ fontSize:9, color:'var(--cream4)' }}>{relTime(c.created_at)}</span>
+                  <span style={{ fontSize:9, color:'var(--text3)' }}>{relTime(c.created_at)}</span>
                 )}
               </div>
             </div>
@@ -180,10 +180,10 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
       {/* Input */}
       {!error && (
         <div style={{ display:'flex', gap:7, alignItems:'flex-end', background:'rgba(40,34,24,1)',
-          borderRadius:14, border:'1px solid rgba(255,248,230,.07)', padding:'7px 7px 7px 11px',
+          borderRadius:14, border:'1px solid rgba(0,87,255,.06)', padding:'7px 7px 7px 11px',
           transition:'border-color .15s' }}
-          onFocusCapture={e => e.currentTarget.style.borderColor='var(--gold-rim)'}
-          onBlurCapture={e  => e.currentTarget.style.borderColor='rgba(255,248,230,.07)'}>
+          onFocusCapture={e => e.currentTarget.style.borderColor='rgba(0,87,255,.30)'}
+          onBlurCapture={e  => e.currentTarget.style.borderColor='rgba(0,87,255,.06)'}>
           {/* Own avatar */}
           {currentUser && (() => {
             const [fg, bg] = getAvatarColor(currentUser.name||'');
@@ -208,13 +208,13 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); post(); }
             }}
             style={{ flex:1, resize:'none', fontFamily:'inherit', outline:'none', background:'transparent',
-              border:'none', color:'var(--cream)', fontSize:12, lineHeight:1.5,
+              border:'none', color:'var(--text)', fontSize:12, lineHeight:1.5,
               height:28, minHeight:28, maxHeight:88, overflow:'hidden' }} />
 
           <button onClick={post} disabled={posting || !text.trim()} title="Send"
             style={{ width:30, height:30, borderRadius:9, flexShrink:0, border:'none',
-              background: text.trim() ? 'var(--gold)' : 'transparent',
-              color: text.trim() ? '#1a0e00' : 'var(--cream4)',
+              background: text.trim() ? 'var(--blue)' : 'transparent',
+              color: text.trim() ? '#1a0e00' : 'var(--text3)',
               fontSize:14, fontWeight:900, cursor: text.trim()?'pointer':'default',
               display:'flex', alignItems:'center', justifyContent:'center',
               transition:'all .15s', transform: text.trim()?'scale(1)':'scale(.8)' }}>
@@ -228,13 +228,13 @@ export default function CommentsPanel({ entityType, entityId, currentUser }) {
       `}</style>
 
       {deleteId && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
           zIndex:9200, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.22)',
             borderRadius:16, padding:24, maxWidth:320, width:'100%', textAlign:'center' }}>
             <div style={{ fontSize:32, marginBottom:10 }}>🗑️</div>
-            <div style={{ fontSize:14, fontWeight:800, color:'var(--cream)', marginBottom:6 }}>Delete note?</div>
-            <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:18 }}>This cannot be undone.</div>
+            <div style={{ fontSize:14, fontWeight:800, color:'var(--text)', marginBottom:6 }}>Delete note?</div>
+            <div style={{ fontSize:11, color:'var(--text3)', marginBottom:18 }}>This cannot be undone.</div>
             <div style={{ display:'flex', gap:8, justifyContent:'center' }}>
               <button className="btn btn-ghost" style={{ fontSize:12 }} onClick={() => setDeleteId(null)}>Cancel</button>
               <button className="btn btn-danger" style={{ fontSize:12 }} onClick={confirmRemove}>Delete</button>

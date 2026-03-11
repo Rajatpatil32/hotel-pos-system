@@ -46,11 +46,11 @@ function normaliseItem(item) {
 const STATUS_META = {
   awaiting_payment: { label: 'Awaiting Payment', color: '#c06ef0', icon: '💳', pct: 5 },
   new: { label: 'Order Received', color: '#e0a030', icon: '📥', pct: 20 },
-  preparing: { label: 'Being Prepared', color: '#5b9cf6', icon: '👨‍🍳', pct: 55 },
-  ready: { label: 'Ready to Serve', color: '#4caf82', icon: '🔔', pct: 80 },
+  preparing: { label: 'Being Prepared', color: '#3B82F6', icon: '👨‍🍳', pct: 55 },
+  ready: { label: 'Ready to Serve', color: '#059669', icon: '🔔', pct: 80 },
   delivered: { label: 'On the Way!', color: '#7fffd4', icon: '🛎️', pct: 95 },
-  completed: { label: 'Delivered ✓', color: '#4caf82', icon: '✅', pct: 100 },
-  cancelled: { label: 'Cancelled', color: '#e05555', icon: '❌', pct: 0 },
+  completed: { label: 'Delivered ✓', color: '#059669', icon: '✅', pct: 100 },
+  cancelled: { label: 'Cancelled', color: '#DC2626', icon: '❌', pct: 0 },
 };
 
 function getSlug() {
@@ -81,11 +81,11 @@ function useToast() {
         <div key={t.id} style={{
           padding: '10px 16px', borderRadius: 12, fontSize: 13, fontWeight: 600,
           display: 'flex', alignItems: 'center', gap: 8,
-          background: t.type === 'error' ? 'rgba(224,85,85,.95)' :
-                      t.type === 'success' ? 'rgba(76,175,130,.95)' : 'rgba(30,24,16,.95)',
+          background: t.type === 'error' ? 'rgba(220,38,38,.95)' :
+                      t.type === 'success' ? 'rgba(5,150,105,.95)' : 'rgba(10,18,37,.95)',
           border: t.type === 'error' ? '1px solid rgba(255,100,100,.4)' :
-                  t.type === 'success' ? '1px solid rgba(76,175,130,.4)' : '1px solid rgba(201,147,58,.3)',
-          color: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,.5)',
+                  t.type === 'success' ? '1px solid rgba(5,150,105,.35)' : '1px solid rgba(0,87,255,.25)',
+          color: '#fff', boxShadow: '0 4px 20px rgba(10,18,37,.35)',
           animation: 'slideUp .2s ease',
         }}>
           <span>{t.type === 'error' ? '⚠️' : t.type === 'success' ? '✅' : 'ℹ️'}</span>
@@ -371,11 +371,11 @@ export default function CustomerMenuPage() {
 
   const qtyBtn = (accent) => ({
     width: 30, height: 30, borderRadius: '50%', border: 'none',
-    background: accent ? 'var(--gold-glow)' : 'var(--card3)',
-    color: accent ? 'var(--gold-lt)' : 'var(--cream)',
+    background: accent ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+    color: accent ? 'var(--blue-ult)' : 'var(--text)',
     fontSize: 18, cursor: 'pointer', display: 'flex',
     alignItems: 'center', justifyContent: 'center',
-    outline: accent ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.08)',
+    outline: accent ? '1px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.06)',
     fontFamily: 'inherit', transition: 'all .12s',
   });
 
@@ -396,10 +396,10 @@ export default function CustomerMenuPage() {
 
       {/* ── Loading ── */}
       {view === 'loading' && (
-        <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--cream4)' }}>
+        <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--text3)' }}>
           <div style={{
-            width: 52, height: 52, border: '3px solid rgba(201,147,58,.2)',
-            borderTop: '3px solid var(--gold)', borderRadius: '50%',
+            width: 52, height: 52, border: '3px solid rgba(0,87,255,.18)',
+            borderTop: '3px solid var(--blue)', borderRadius: '50%',
             animation: 'spin 1s linear infinite', margin: '0 auto 20px',
           }} />
           <div style={{ fontSize: 13 }}>Loading your experience…</div>
@@ -437,15 +437,15 @@ export default function CustomerMenuPage() {
       {view === 'details' && (
         <div style={{ padding: '24px 20px', maxWidth: 420, margin: '0 auto' }}>
           <div style={{
-            background: 'linear-gradient(135deg,rgba(201,147,58,.12),rgba(201,147,58,.05))',
-            border: '1px solid rgba(201,147,58,.22)', borderRadius: 18, padding: '22px 20px',
+            background: 'linear-gradient(135deg,rgba(0,87,255,.08),rgba(0,87,255,.04))',
+            border: '1px solid rgba(0,87,255,.18)', borderRadius: 18, padding: '22px 20px',
             marginBottom: 22,
           }}>
             <div style={{
-              fontSize: 24, fontFamily: 'Playfair Display,serif', fontWeight: 700,
-              color: 'var(--gold-lt)', marginBottom: 8
+              fontSize: 24, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 700,
+              color: 'var(--blue-ult)', marginBottom: 8
             }}>Welcome! 👋</div>
-            <div style={{ fontSize: 13, color: 'var(--cream3)', lineHeight: 1.7 }}>
+            <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>
               Please share your details so we can keep you updated on your order.
             </div>
           </div>
@@ -453,7 +453,7 @@ export default function CustomerMenuPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={{
-                fontSize: 11, color: 'var(--cream4)', display: 'block',
+                fontSize: 11, color: 'var(--text3)', display: 'block',
                 marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
               }}>Your Name *</label>
               <input
@@ -468,7 +468,7 @@ export default function CustomerMenuPage() {
             </div>
             <div>
               <label style={{
-                fontSize: 11, color: 'var(--cream4)', display: 'block',
+                fontSize: 11, color: 'var(--text3)', display: 'block',
                 marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
               }}>WhatsApp Number *</label>
               <input
@@ -489,7 +489,7 @@ export default function CustomerMenuPage() {
                   <span>⚠</span> {phoneError}
                 </div>
               )}
-              <div style={{ fontSize: 10, color: 'var(--cream4)', marginTop: 5 }}>
+              <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 5 }}>
                 📲 Order updates will be sent to this number
               </div>
             </div>
@@ -506,7 +506,7 @@ export default function CustomerMenuPage() {
             }}
             style={{
               width: '100%', marginTop: 22, padding: '15px', borderRadius: 14,
-              background: 'linear-gradient(135deg,var(--gold),var(--gold-dk))',
+              background: 'linear-gradient(135deg,var(--blue),var(--blue-dk))',
               border: 'none', color: '#0c0a07', fontWeight: 900, fontSize: 16,
               cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '.3px',
               transition: 'transform .1s, box-shadow .1s',
@@ -529,7 +529,7 @@ export default function CustomerMenuPage() {
           <div style={{ padding: '10px 16px 0', position: 'relative' }}>
             <span style={{
               position: 'absolute', left: 28, top: '50%', transform: 'translateY(-20%)',
-              fontSize: 14, color: 'var(--cream4)', pointerEvents: 'none',
+              fontSize: 14, color: 'var(--text3)', pointerEvents: 'none',
             }}>🔍</span>
             <input className="search-bar" placeholder="Search menu…" value={search}
               onChange={e => setSearch(e.target.value)}
@@ -554,10 +554,10 @@ export default function CustomerMenuPage() {
           <div className="cust-items">
             {error && <div className="alert alert-warn">{error}</div>}
             {!menuLoaded && (
-              <div style={{ textAlign: 'center', padding: 48, color: 'var(--cream4)' }}>
+              <div style={{ textAlign: 'center', padding: 48, color: 'var(--text3)' }}>
                 <div style={{
-                  width: 36, height: 36, border: '3px solid rgba(201,147,58,.2)',
-                  borderTop: '3px solid var(--gold)', borderRadius: '50%',
+                  width: 36, height: 36, border: '3px solid rgba(0,87,255,.18)',
+                  borderTop: '3px solid var(--blue)', borderRadius: '50%',
                   animation: 'spin 1s linear infinite', margin: '0 auto 16px',
                 }} />
                 <div>Loading menu…</div>
@@ -595,7 +595,7 @@ export default function CustomerMenuPage() {
                 ))
               ) : (
                 filteredItems.length === 0 ? (
-                  <div style={{ textAlign: 'center', color: 'var(--cream4)', padding: 40 }}>
+                  <div style={{ textAlign: 'center', color: 'var(--text3)', padding: 40 }}>
                     <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
                     <div>No items found</div>
                   </div>
@@ -617,10 +617,10 @@ export default function CustomerMenuPage() {
       {view === 'cart' && (
         <div style={{ padding: 16, maxWidth: 520, margin: '0 auto' }}>
           {cart.length === 0 ? (
-            <div style={{ textAlign: 'center', color: 'var(--cream4)', padding: 56 }}>
+            <div style={{ textAlign: 'center', color: 'var(--text3)', padding: 56 }}>
               <div style={{ fontSize: 56, marginBottom: 20 }}>🛒</div>
               <div style={{ fontSize: 16, marginBottom: 8 }}>Your cart is empty</div>
-              <div style={{ fontSize: 12, marginBottom: 24, color: 'var(--cream4)' }}>
+              <div style={{ fontSize: 12, marginBottom: 24, color: 'var(--text3)' }}>
                 Browse our menu and add items to get started
               </div>
               <button className="btn btn-primary" style={{ padding: '12px 28px' }}
@@ -631,13 +631,13 @@ export default function CustomerMenuPage() {
               {/* Customer info pill */}
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 8,
-                background: 'rgba(76,175,130,.08)', border: '1px solid rgba(76,175,130,.2)',
+                background: 'rgba(5,150,105,.06)', border: '1px solid rgba(5,150,105,.16)',
                 borderRadius: 10, padding: '8px 12px', marginBottom: 14, fontSize: 12
               }}>
                 <span>👤</span>
-                <span style={{ color: 'var(--cream3)' }}>
+                <span style={{ color: 'var(--text2)' }}>
                   <strong>{customer.name}</strong>
-                  {customer.phone && <span style={{ color: 'var(--cream4)' }}> · 📱 {customer.phone}</span>}
+                  {customer.phone && <span style={{ color: 'var(--text3)' }}> · 📱 {customer.phone}</span>}
                 </span>
                 <button onClick={() => setView('details')}
                   style={{
@@ -652,15 +652,15 @@ export default function CustomerMenuPage() {
                 {cart.map(item => (
                   <div key={item.id} style={{
                     display: 'flex', alignItems: 'center', gap: 12,
-                    background: 'var(--card)', border: 'var(--border)',
+                    background: 'var(--surface)', border: 'var(--bdr-solid)',
                     borderRadius: 'var(--r-lg)', padding: 14, marginBottom: 9,
                   }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14, fontFamily: 'Playfair Display,serif' }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, fontFamily: 'Space Grotesk,sans-serif' }}>
                         {item.name}
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--cream4)', marginTop: 2 }}>
-                        {INR(item.price)} × {item.qty} = <span style={{ color: 'var(--gold-lt)', fontWeight: 700 }}>{INR(item.price * item.qty)}</span>
+                      <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>
+                        {INR(item.price)} × {item.qty} = <span style={{ color: 'var(--blue-ult)', fontWeight: 700 }}>{INR(item.price * item.qty)}</span>
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
@@ -675,7 +675,7 @@ export default function CustomerMenuPage() {
               {/* Order Notes */}
               <div style={{ marginBottom: 14 }}>
                 <label style={{
-                  fontSize: 11, color: 'var(--cream4)', display: 'block',
+                  fontSize: 11, color: 'var(--text3)', display: 'block',
                   marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
                 }}>
                   Special Instructions
@@ -686,21 +686,21 @@ export default function CustomerMenuPage() {
 
               {/* Bill Summary */}
               <div style={{
-                background: 'var(--card)', border: 'var(--border)',
+                background: 'var(--surface)', border: 'var(--bdr-solid)',
                 borderRadius: 'var(--r-lg)', padding: 16, marginBottom: 16
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 7 }}>
-                  <span style={{ color: 'var(--cream4)' }}>Subtotal</span><span>{INR(subtotal)}</span>
+                  <span style={{ color: 'var(--text3)' }}>Subtotal</span><span>{INR(subtotal)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 11 }}>
-                  <span style={{ color: 'var(--cream4)' }}>GST</span><span>{INR(tax)}</span>
+                  <span style={{ color: 'var(--text3)' }}>GST</span><span>{INR(tax)}</span>
                 </div>
                 <div style={{
                   display: 'flex', justifyContent: 'space-between',
-                  fontWeight: 900, fontSize: 19, borderTop: 'var(--border)', paddingTop: 11
+                  fontWeight: 900, fontSize: 19, borderTop: 'var(--bdr-solid)', paddingTop: 11
                 }}>
                   <span>Total</span>
-                  <span style={{ color: 'var(--gold-lt)' }}>{INR(total)}</span>
+                  <span style={{ color: 'var(--blue-ult)' }}>{INR(total)}</span>
                 </div>
               </div>
 
@@ -713,7 +713,7 @@ export default function CustomerMenuPage() {
                 disabled={placing}
                 style={{
                   width: '100%', padding: '16px', borderRadius: 'var(--r-lg)',
-                  background: placing ? 'rgba(201,147,58,.4)' : 'linear-gradient(135deg,var(--gold),var(--gold-dk))',
+                  background: placing ? 'rgba(0,87,255,.35)' : 'linear-gradient(135deg,var(--blue),var(--blue-dk))',
                   border: 'none', color: '#0c0a07', fontWeight: 900, fontSize: 16,
                   cursor: placing ? 'wait' : 'pointer',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
@@ -731,7 +731,7 @@ export default function CustomerMenuPage() {
                 ) : `Place Order — ${INR(total)}`}
               </button>
 
-              <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--cream4)', marginTop: 10 }}>
+              <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--text3)', marginTop: 10 }}>
                 Payment at the counter or to your server
               </div>
             </>
@@ -752,7 +752,7 @@ export default function CustomerMenuPage() {
               <div style={{ fontSize: 22, fontWeight: 900, color: '#c06ef0', marginBottom: 10 }}>
                 Payment Required
               </div>
-              <div style={{ fontSize: 13, color: 'var(--cream3)', lineHeight: 1.8, marginBottom: 22 }}>
+              <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.8, marginBottom: 22 }}>
                 Your order has been received but needs payment before it goes to the kitchen.
                 Please show this screen or pay at the counter.
               </div>
@@ -768,15 +768,15 @@ export default function CustomerMenuPage() {
                 <div style={{ fontSize: 42, fontWeight: 900, color: '#c06ef0' }}>
                   ₹{Number(parseFloat(order.total_amount || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--cream4)', marginTop: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
                   Order #{order.order_number}
                 </div>
               </div>
 
               <div style={{
-                background: 'rgba(76,175,130,.08)', border: '1px solid rgba(76,175,130,.2)',
+                background: 'rgba(5,150,105,.06)', border: '1px solid rgba(5,150,105,.16)',
                 borderRadius: 12, padding: '14px 18px', marginBottom: 20,
-                fontSize: 12, color: 'var(--cream3)', lineHeight: 1.8, textAlign: 'left',
+                fontSize: 12, color: 'var(--text2)', lineHeight: 1.8, textAlign: 'left',
               }}>
                 <strong style={{ color: 'var(--green)' }}>What happens next?</strong><br />
                 1. Pay at the counter (cash / card / UPI)<br />
@@ -784,7 +784,7 @@ export default function CustomerMenuPage() {
                 3. Your order will immediately go to the kitchen 🍳
               </div>
 
-              <div style={{ fontSize: 11, color: 'var(--cream4)', marginTop: 10, animation: 'pulse 2s ease infinite' }}>
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 10, animation: 'pulse 2s ease infinite' }}>
                 ⟳ Auto-refreshing… page will update when payment is confirmed
               </div>
             </div>
@@ -800,13 +800,13 @@ export default function CustomerMenuPage() {
                     disabled={cancelling}
                     style={{
                       padding: '9px 22px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                      background: 'rgba(224,85,85,.1)', border: '1px solid rgba(224,85,85,.3)',
+                      background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.22)',
                       color: 'var(--red)', cursor: cancelling ? 'wait' : 'pointer',
                       fontFamily: 'inherit', transition: 'all .15s',
                     }}>
                     {cancelling ? 'Cancelling…' : '✕ Cancel Order'}
                   </button>
-                  <div style={{ fontSize: 10, color: 'var(--cream4)', marginTop: 5 }}>
+                  <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 5 }}>
                     Can only cancel before order is ready
                   </div>
                 </div>
@@ -816,18 +816,18 @@ export default function CustomerMenuPage() {
 
           {/* Customer ↔ Staff notes */}
           <div style={{
-            marginTop: 22, background: 'var(--card2)', borderRadius: 14,
-            border: '1px solid rgba(255,248,230,.07)', padding: 16
+            marginTop: 22, background: 'var(--surface)', borderRadius: 14,
+            border: '1px solid rgba(0,87,255,.06)', padding: 16
           }}>
             <div style={{
-              fontSize: 12, fontWeight: 700, color: 'var(--cream3)', marginBottom: 12,
+              fontSize: 12, fontWeight: 700, color: 'var(--text2)', marginBottom: 12,
               display: 'flex', alignItems: 'center', gap: 6
             }}>
               <span>💬</span> Notes / Requests
               {custComments.length > 0 && (
                 <span style={{
-                  background: 'var(--gold-glow)', color: 'var(--gold-lt)',
-                  border: '1px solid var(--gold-rim)', borderRadius: 99,
+                  background: 'rgba(0,87,255,.12)', color: 'var(--blue-ult)',
+                  border: '1px solid rgba(0,87,255,.30)', borderRadius: 99,
                   padding: '1px 7px', fontSize: 10
                 }}>{custComments.length}</span>
               )}
@@ -837,21 +837,21 @@ export default function CustomerMenuPage() {
               flexDirection: 'column', gap: 8, marginBottom: 12
             }}>
               {custComments.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--cream4)', fontSize: 12, padding: '14px 0' }}>
+                <div style={{ textAlign: 'center', color: 'var(--text3)', fontSize: 12, padding: '14px 0' }}>
                   Have a special request? Write us a note!
                 </div>
               ) : custComments.map(cc => (
                 <div key={cc.id} style={{
                   padding: '8px 12px', borderRadius: 10, fontSize: 12,
-                  background: cc.is_customer ? 'linear-gradient(135deg,rgba(201,147,58,.18),rgba(201,147,58,.08))' : 'var(--card3)',
-                  border: cc.is_customer ? '1px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.07)',
+                  background: cc.is_customer ? 'linear-gradient(135deg,rgba(0,87,255,.12),rgba(0,87,255,.06))' : 'var(--surface2)',
+                  border: cc.is_customer ? '1px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.06)',
                   alignSelf: cc.is_customer ? 'flex-end' : 'flex-start',
                   maxWidth: '85%',
                 }}>
-                  <div style={{ fontSize: 9, color: 'var(--cream4)', marginBottom: 3 }}>
+                  <div style={{ fontSize: 9, color: 'var(--text3)', marginBottom: 3 }}>
                     {cc.is_customer ? `👤 ${customer.name || 'You'}` : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </div>
-                  <div style={{ color: 'var(--cream)', lineHeight: 1.5 }}>{cc.body}</div>
+                  <div style={{ color: 'var(--text)', lineHeight: 1.5 }}>{cc.body}</div>
                 </div>
               ))}
             </div>
@@ -863,15 +863,15 @@ export default function CustomerMenuPage() {
                 placeholder="Type a request or note…"
                 style={{
                   flex: 1, padding: '9px 12px', borderRadius: 10,
-                  background: 'var(--card3)', border: '1px solid rgba(255,248,230,.08)',
-                  color: 'var(--cream)', fontSize: 12, fontFamily: 'inherit', outline: 'none',
+                  background: 'var(--surface2)', border: '1px solid rgba(0,87,255,.06)',
+                  color: 'var(--text)', fontSize: 12, fontFamily: 'inherit', outline: 'none',
                 }}
               />
               <button onClick={sendNote} disabled={!custNote.trim() || sendingNote}
                 style={{
                   padding: '9px 14px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                  background: custNote.trim() ? 'var(--gold)' : 'var(--card4)',
-                  color: custNote.trim() ? '#1a0e00' : 'var(--cream4)',
+                  background: custNote.trim() ? 'var(--blue)' : 'var(--surface3)',
+                  color: custNote.trim() ? '#1a0e00' : 'var(--text3)',
                   border: 'none', cursor: custNote.trim() ? 'pointer' : 'default',
                   transition: 'all .15s', fontFamily: 'inherit',
                 }}>
@@ -901,7 +901,7 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
       <div className="cust-item-info">
         <div className="cust-item-name">{item.name}</div>
         {item.description && <div className="cust-item-desc">{item.description}</div>}
-        <div style={{ fontSize: 10, color: 'var(--cream4)', marginTop: 3 }}>GST {item.gst_percentage}%</div>
+        <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 3 }}>GST {item.gst_percentage}%</div>
       </div>
       <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 12 }}>
         <div className="cust-item-price">{INR(item.price)}</div>
@@ -909,16 +909,16 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
           <div style={{ display: 'flex', gap: 7, alignItems: 'center', marginTop: 8, justifyContent: 'flex-end' }}>
             <button onClick={e => { e.stopPropagation(); onSetQty(qty - 1); }}
               style={{
-                width: 30, height: 30, borderRadius: '50%', background: 'var(--card3)',
-                border: 'var(--border)', color: 'var(--cream)', cursor: 'pointer', fontSize: 17,
+                width: 30, height: 30, borderRadius: '50%', background: 'var(--surface2)',
+                border: 'var(--bdr-solid)', color: 'var(--text)', cursor: 'pointer', fontSize: 17,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 transition: 'background .1s',
               }}>−</button>
             <span style={{ fontWeight: 700, fontSize: 14, minWidth: 18, textAlign: 'center' }}>{qty}</span>
             <button onClick={e => { e.stopPropagation(); onSetQty(qty + 1); }}
               style={{
-                width: 30, height: 30, borderRadius: '50%', background: 'var(--gold-glow)',
-                border: '1px solid var(--gold-rim)', color: 'var(--gold-lt)', cursor: 'pointer', fontSize: 17,
+                width: 30, height: 30, borderRadius: '50%', background: 'rgba(0,87,255,.12)',
+                border: '1px solid rgba(0,87,255,.30)', color: 'var(--blue-ult)', cursor: 'pointer', fontSize: 17,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 transition: 'background .1s',
               }}>+</button>
@@ -926,8 +926,8 @@ function MenuItem({ item, qty, onAdd, onSetQty }) {
         ) : (
           <div style={{
             marginTop: 8, fontSize: 12, fontWeight: 700,
-            color: 'var(--gold-lt)', background: 'var(--gold-glow)',
-            border: '1px solid var(--gold-rim)', borderRadius: 'var(--r-full)',
+            color: 'var(--blue-ult)', background: 'rgba(0,87,255,.12)',
+            border: '1px solid rgba(0,87,255,.30)', borderRadius: 'var(--r-full)',
             padding: '4px 12px', display: 'inline-block',
           }}>+ Add</div>
         )}
@@ -946,26 +946,26 @@ function OrderStatusCard({ order }) {
       <div style={{
         fontSize: 68, marginBottom: 18,
         animation: order.status === 'preparing' ? 'pulse 2s ease infinite' : 'none',
-        filter: 'drop-shadow(0 0 16px rgba(201,147,58,.3))',
+        filter: 'drop-shadow(0 0 16px rgba(0,87,255,.25))',
       }}>
         {meta.icon}
       </div>
       <div style={{
         fontSize: 24, fontWeight: 700,
-        fontFamily: 'Playfair Display,serif',
+        fontFamily: 'Space Grotesk,sans-serif',
         color: meta.color, marginBottom: 6,
       }}>
         {meta.label}
       </div>
-      <div style={{ fontSize: 13, color: 'var(--cream4)', marginBottom: 24 }}>
+      <div style={{ fontSize: 13, color: 'var(--text3)', marginBottom: 24 }}>
         Order {order.order_number} · {elapsed < 1 ? 'just now' : `${elapsed}m ago`}
       </div>
 
       {/* Progress bar */}
-      <div style={{ background: 'var(--card3)', borderRadius: 'var(--r-full)', height: 8, marginBottom: 28, overflow: 'hidden' }}>
+      <div style={{ background: 'var(--surface2)', borderRadius: 'var(--r-full)', height: 8, marginBottom: 28, overflow: 'hidden' }}>
         <div style={{
           height: '100%', borderRadius: 'var(--r-full)',
-          background: `linear-gradient(90deg,var(--gold),${meta.color})`,
+          background: `linear-gradient(90deg,var(--blue),${meta.color})`,
           width: `${meta.pct}%`,
           transition: 'width 1.5s ease',
           boxShadow: `0 0 8px ${meta.color}60`,
@@ -973,33 +973,33 @@ function OrderStatusCard({ order }) {
       </div>
 
       <div style={{
-        background: 'var(--card)', border: 'var(--border)',
+        background: 'var(--surface)', border: 'var(--bdr-solid)',
         borderRadius: 'var(--r-lg)', padding: 16, textAlign: 'left'
       }}>
-        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '2px', color: 'var(--cream4)', marginBottom: 10 }}>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '2px', color: 'var(--text3)', marginBottom: 10 }}>
           Your Order
         </div>
         {(order.items || []).map((i, idx) => (
           <div key={idx} style={{
             display: 'flex', justifyContent: 'space-between', padding: '6px 0',
-            borderBottom: 'var(--border2)', fontSize: 13
+            borderBottom: 'var(--bdr2)', fontSize: 13
           }}>
-            <span>{i.item_name} <span style={{ color: 'var(--cream4)' }}>×{i.quantity}</span></span>
-            <span style={{ color: 'var(--gold-lt)', fontWeight: 700 }}>
+            <span>{i.item_name} <span style={{ color: 'var(--text3)' }}>×{i.quantity}</span></span>
+            <span style={{ color: 'var(--blue-ult)', fontWeight: 700 }}>
               {INR((parseFloat(i.subtotal) || 0) + (parseFloat(i.tax_amount) || 0))}
             </span>
           </div>
         ))}
         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900, fontSize: 16, marginTop: 10 }}>
           <span>Total</span>
-          <span style={{ color: 'var(--gold-lt)' }}>{INR(order.total_amount)}</span>
+          <span style={{ color: 'var(--blue-ult)' }}>{INR(order.total_amount)}</span>
         </div>
       </div>
 
       {order.status === 'completed' && (
         <div className="alert" style={{
           marginTop: 16, background: 'var(--green-s)',
-          border: '1px solid rgba(76,175,130,.2)', color: 'var(--green)', justifyContent: 'center'
+          border: '1px solid rgba(5,150,105,.16)', color: 'var(--green)', justifyContent: 'center'
         }}>
           ✅ Thank you! Enjoy your meal.
         </div>
@@ -1009,7 +1009,7 @@ function OrderStatusCard({ order }) {
           This order was cancelled. Please contact staff.
         </div>
       )}
-      <div style={{ fontSize: 11, color: 'var(--cream4)', marginTop: 20, lineHeight: 1.9 }}>
+      <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 20, lineHeight: 1.9 }}>
         {order.status !== 'completed' && order.status !== 'cancelled' && (
           <>⟳ Auto-refreshing every 5s<br /></>
         )}

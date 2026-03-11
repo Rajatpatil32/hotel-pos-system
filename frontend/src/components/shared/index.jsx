@@ -18,7 +18,7 @@ function ensureSpinStyle() {
   spinStyleInjected = true;
 }
 
-export function Spinner({ size = 32, color = '#c9933a' }) {
+export function Spinner({ size = 32, color = '#0057FF' }) {
   useEffect(() => { ensureSpinStyle(); }, []);
   const r  = Math.round(size * 0.4);
   const cx = size / 2;
@@ -30,7 +30,7 @@ export function Spinner({ size = 32, color = '#c9933a' }) {
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}
         style={{ position:'absolute', top:0, left:0 }}>
         <circle cx={cx} cy={cx} r={r} fill="none"
-          stroke="rgba(201,147,58,0.15)" strokeWidth={Math.max(2, size*0.08)} />
+          stroke="rgba(0,87,255,0.12)" strokeWidth={Math.max(2, size*0.08)} />
       </svg>
       {/* Spinning arc — animate the SVG wrapper, not the circle */}
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}
@@ -51,7 +51,7 @@ export function PageLoader({ message = 'Loading…' }) {
     <div style={{ display:'flex', flexDirection:'column', alignItems:'center',
       justifyContent:'center', minHeight:200, gap:14, padding:32 }}>
       <Spinner size={40} />
-      <span style={{ color:'var(--cream4)', fontSize:11, letterSpacing:2,
+      <span style={{ color:'var(--text3)', fontSize:11, letterSpacing:2,
         textTransform:'uppercase', fontWeight:700 }}>{message}</span>
     </div>
   );
@@ -71,7 +71,7 @@ export function Modal({ title, subtitle, onClose, children, maxWidth = 480 }) {
     <div className="modal-ov" onClick={e => e.target === e.currentTarget && onClose?.()}>
       <div className="modal-box" style={{ maxWidth }} role="dialog" aria-modal="true">
         {(title || onClose) && (
-          <div className="modal-header">
+          <div className="modal-header" style={{ flexShrink:0 }}>
             <div>
               {title    && <div className="modal-title">{title}</div>}
               {subtitle && <div className="modal-sub">{subtitle}</div>}
@@ -90,7 +90,7 @@ export function Modal({ title, subtitle, onClose, children, maxWidth = 480 }) {
 export function ConfirmModal({ title, message, onConfirm, onCancel, danger = false, confirmLabel = 'Confirm' }) {
   return (
     <Modal title={title} onClose={onCancel} maxWidth={380}>
-      <p style={{ fontSize:13, color:'var(--cream3)', lineHeight:1.7 }}>{message}</p>
+      <p style={{ fontSize:13, color:'var(--text2)', lineHeight:1.7 }}>{message}</p>
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onCancel}>Cancel</button>
         <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={onConfirm}>
@@ -180,7 +180,7 @@ export function StatCard({ color = 'gold', icon, val, label, sub, onClick }) {
       <div className="stat-val">{val}</div>
       <div className="stat-lbl">{label}</div>
       {sub && (
-        <div style={{ fontSize:9, color:'var(--cream4)', marginTop:2, letterSpacing:.4 }}>{sub}</div>
+        <div style={{ fontSize:9, color:'var(--text3)', marginTop:2, letterSpacing:.4 }}>{sub}</div>
       )}
     </div>
   );
@@ -197,8 +197,8 @@ export function Toggle({ checked, onChange, label, disabled }) {
         onKeyDown={e => e.key === ' ' && !disabled && onChange(!checked)}
         style={{
           width:38, height:22, borderRadius:11, position:'relative', transition:'all .2s',
-          background: checked ? 'var(--green)' : 'rgba(255,255,255,.1)',
-          border: `1px solid ${checked ? 'rgba(76,175,130,.4)' : 'rgba(255,255,255,.1)'}`,
+          background: checked ? 'var(--blue)' : '#D4DBEF',
+          border: `1px solid ${checked ? 'rgba(0,87,255,.4)' : '#D4DBEF'}`,
           cursor: disabled ? 'default' : 'pointer', flexShrink:0,
         }}>
         <div style={{
@@ -207,7 +207,7 @@ export function Toggle({ checked, onChange, label, disabled }) {
           transition:'left .2s', boxShadow:'0 1px 4px rgba(0,0,0,.3)',
         }} />
       </div>
-      {label && <span style={{ fontSize:12, color:'var(--cream)' }}>{label}</span>}
+      {label && <span style={{ fontSize:12, color:'var(--text)' }}>{label}</span>}
     </label>
   );
 }
@@ -215,11 +215,11 @@ export function Toggle({ checked, onChange, label, disabled }) {
 /* ─── PRIORITY BADGE ─────────────────────────────────────── */
 export function PriorityBadge({ priority }) {
   const m = ({
-    low:    { color:'var(--cream4)', bg:'rgba(107,92,68,.15)',   label:'Low'     },
-    normal: { color:'var(--cream3)', bg:'rgba(168,144,112,.12)', label:'Normal'  },
+    low:    { color:'var(--text3)', bg:'rgba(107,92,68,.15)',   label:'Low'     },
+    normal: { color:'var(--text2)', bg:'rgba(168,144,112,.12)', label:'Normal'  },
     high:   { color:'var(--amber)', bg:'rgba(224,160,48,.12)',   label:'High'    },
-    urgent: { color:'var(--red)',   bg:'rgba(224,85,85,.12)',    label:'🚨 Urgent'},
-  })[priority] || { color:'var(--cream4)', bg:'transparent', label: priority };
+    urgent: { color:'var(--red)',   bg:'rgba(220,38,38,.09)',    label:'🚨 Urgent'},
+  })[priority] || { color:'var(--text3)', bg:'transparent', label: priority };
   return (
     <span style={{ display:'inline-block', padding:'1px 7px', borderRadius:99,
       fontSize:9, fontWeight:800, textTransform:'uppercase', letterSpacing:.5,
@@ -268,7 +268,7 @@ export function SkeletonTable({ rows = 8, cols = 5 }) {
 export function SkeletonRow({ cols = 4 }) {
   return (
     <div style={{ display: 'flex', gap: 10, padding: '10px 12px',
-      borderBottom: '1px solid rgba(255,248,230,.04)' }}>
+      borderBottom: '1px solid rgba(0,87,255,.03)' }}>
       {Array.from({ length: cols }).map((_, i) => (
         <div key={i} className="skel" style={{ height: 14, flex: 1, borderRadius: 4 }} />
       ))}

@@ -133,13 +133,13 @@ function DateRange({ from, to, onChange, single=false }) {
       </div>
       <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ display:'flex', gap:6, alignItems:'center' }}>
-          <label style={{ fontSize:11, color:'var(--cream4)' }}>{single?'Date':'From'}</label>
+          <label style={{ fontSize:11, color:'var(--text3)' }}>{single?'Date':'From'}</label>
           <input type="date" className="field-inp" style={{ width:'auto' }} value={from}
             onChange={e => onChange(e.target.value, single?e.target.value:to)} />
         </div>
         {!single && (
           <div style={{ display:'flex', gap:6, alignItems:'center' }}>
-            <label style={{ fontSize:11, color:'var(--cream4)' }}>To</label>
+            <label style={{ fontSize:11, color:'var(--text3)' }}>To</label>
             <input type="date" className="field-inp" style={{ width:'auto' }} value={to} min={from}
               onChange={e => onChange(from, e.target.value)} />
           </div>
@@ -155,7 +155,7 @@ function StatCard({ color, icon, val, label, sub }) {
       <div className="stat-ico">{icon}</div>
       <div className="stat-val">{val}</div>
       <div className="stat-lbl">{label}</div>
-      {sub && <div style={{ fontSize:10, color:'var(--cream4)', marginTop:2 }}>{sub}</div>}
+      {sub && <div style={{ fontSize:10, color:'var(--text3)', marginTop:2 }}>{sub}</div>}
     </div>
   );
 }
@@ -201,18 +201,18 @@ function SettingsPanel() {
         <div className="card-hd">🏨 Hotel Info</div>
         <div style={{ padding:'16px 18px', display:'flex', flexDirection:'column', gap:14 }}>
           <div>
-            <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:'1px' }}>Hotel Name</label>
+            <label style={{ fontSize:11, color:'var(--text3)', display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:'1px' }}>Hotel Name</label>
             <input className="field-inp" value={form.hotel_name}
               onChange={e => setForm(f=>({...f,hotel_name:e.target.value}))} placeholder="e.g. Grand Palace Hotel"/>
           </div>
           <div>
-            <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:'1px' }}>GSTIN</label>
+            <label style={{ fontSize:11, color:'var(--text3)', display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:'1px' }}>GSTIN</label>
             <input className="field-inp" value={form.hotel_gst_number}
               onChange={e => setForm(f=>({...f,hotel_gst_number:e.target.value.toUpperCase()}))}
               placeholder="e.g. 27AABCU9603R1ZX" maxLength={15}
               style={{ fontFamily:'monospace', letterSpacing:'2px', borderColor:!gstValid?'var(--red)':undefined }}/>
             {!gstValid && <div style={{ fontSize:10, color:'var(--red)', marginTop:4 }}>⚠️ Invalid format. 15 chars, e.g. 27AABCU9603R1ZX. First 2 digits = state code.</div>}
-            <div style={{ fontSize:10, color:'var(--cream4)', marginTop:4 }}>Used on GST reports and GSTR-1 export.</div>
+            <div style={{ fontSize:10, color:'var(--text3)', marginTop:4 }}>Used on GST reports and GSTR-1 export.</div>
           </div>
         </div>
       </div>
@@ -220,7 +220,7 @@ function SettingsPanel() {
       <div className="card">
         <div className="card-hd">🧾 Default GST Rate for New Menu Items</div>
         <div style={{ padding:'14px 18px' }}>
-          <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:12, lineHeight:1.6 }}>
+          <div style={{ fontSize:12, color:'var(--text3)', marginBottom:12, lineHeight:1.6 }}>
             Pre-selected rate when adding a new menu item. Override per item anytime.
           </div>
           <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
@@ -228,16 +228,16 @@ function SettingsPanel() {
               <button key={rate} onClick={() => setForm(f=>({...f,default_gst_rate:rate}))}
                 style={{
                   padding:'8px 18px', borderRadius:8, fontSize:13, fontWeight:700, cursor:'pointer', fontFamily:'inherit', transition:'all .12s',
-                  background: form.default_gst_rate===rate ? 'var(--gold-glow)' : 'var(--card3)',
-                  border: form.default_gst_rate===rate ? '1.5px solid var(--gold-rim)' : '1px solid rgba(255,248,230,.1)',
-                  color: form.default_gst_rate===rate ? 'var(--gold-lt)' : 'var(--cream3)',
+                  background: form.default_gst_rate===rate ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+                  border: form.default_gst_rate===rate ? '1.5px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.07)',
+                  color: form.default_gst_rate===rate ? 'var(--blue-ult)' : 'var(--text2)',
                 }}>
                 {rate}%
               </button>
             ))}
           </div>
-          <div style={{ marginTop:10, fontSize:11, color:'var(--cream4)' }}>
-            Selected: <strong style={{ color:'var(--gold-lt)' }}>{form.default_gst_rate}%</strong>
+          <div style={{ marginTop:10, fontSize:11, color:'var(--text3)' }}>
+            Selected: <strong style={{ color:'var(--blue-ult)' }}>{form.default_gst_rate}%</strong>
             {form.default_gst_rate==='18' && ' — Standard restaurant rate'}
             {form.default_gst_rate==='5'  && ' — AC restaurant / takeaway'}
             {form.default_gst_rate==='12' && ' — Non-AC restaurant'}
@@ -249,7 +249,7 @@ function SettingsPanel() {
       <div className="card">
         <div className="card-hd">📱 QR Ordering — Payment Mode</div>
         <div style={{ padding:'14px 18px' }}>
-          <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:14, lineHeight:1.6 }}>
+          <div style={{ fontSize:12, color:'var(--text3)', marginBottom:14, lineHeight:1.6 }}>
             Controls what happens when a customer scans a table QR code.
           </div>
           <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
@@ -257,18 +257,18 @@ function SettingsPanel() {
               <div key={m.k} onClick={() => setForm(f=>({...f,qr_payment_mode:m.k}))}
                 style={{
                   display:'flex', gap:12, alignItems:'flex-start', padding:'13px 14px', borderRadius:10, cursor:'pointer',
-                  background: form.qr_payment_mode===m.k ? 'rgba(201,147,58,.12)' : 'var(--card3)',
-                  border: form.qr_payment_mode===m.k ? '1.5px solid rgba(201,147,58,.4)' : '1px solid rgba(255,248,230,.07)',
+                  background: form.qr_payment_mode===m.k ? 'rgba(0,87,255,.08)' : 'var(--surface2)',
+                  border: form.qr_payment_mode===m.k ? '1.5px solid rgba(0,87,255,.35)' : '1px solid rgba(0,87,255,.06)',
                   transition:'all .15s',
                 }}>
-                <div style={{ width:36, height:36, borderRadius:10, flexShrink:0, fontSize:18, display:'flex', alignItems:'center', justifyContent:'center', background: form.qr_payment_mode===m.k?'rgba(201,147,58,.18)':'rgba(255,248,230,.05)' }}>{m.icon}</div>
+                <div style={{ width:36, height:36, borderRadius:10, flexShrink:0, fontSize:18, display:'flex', alignItems:'center', justifyContent:'center', background: form.qr_payment_mode===m.k?'rgba(0,87,255,.12)':'rgba(0,87,255,.04)' }}>{m.icon}</div>
                 <div style={{ flex:1 }}>
-                  <div style={{ fontSize:13, fontWeight:700, color:form.qr_payment_mode===m.k?'var(--gold-lt)':'var(--cream)', marginBottom:3 }}>{m.label}</div>
-                  <div style={{ fontSize:11, color:'var(--cream4)', lineHeight:1.5 }}>{m.desc}</div>
+                  <div style={{ fontSize:13, fontWeight:700, color:form.qr_payment_mode===m.k?'var(--blue-ult)':'var(--text)', marginBottom:3 }}>{m.label}</div>
+                  <div style={{ fontSize:11, color:'var(--text3)', lineHeight:1.5 }}>{m.desc}</div>
                 </div>
                 <div style={{ flexShrink:0, marginTop:2 }}>
-                  <div style={{ width:18, height:18, borderRadius:'50%', border: form.qr_payment_mode===m.k?'2px solid var(--gold-lt)':'2px solid rgba(255,248,230,.2)', background:form.qr_payment_mode===m.k?'var(--gold-lt)':'transparent', display:'flex', alignItems:'center', justifyContent:'center' }}>
-                    {form.qr_payment_mode===m.k && <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--card)' }}/>}
+                  <div style={{ width:18, height:18, borderRadius:'50%', border: form.qr_payment_mode===m.k?'2px solid var(--blue-ult)':'2px solid rgba(255,248,230,.2)', background:form.qr_payment_mode===m.k?'var(--blue-ult)':'transparent', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                    {form.qr_payment_mode===m.k && <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--surface)' }}/>}
                   </div>
                 </div>
               </div>
@@ -313,7 +313,7 @@ function DailyReport() {
             <StatCard color="amber" icon="🧾" val={INR(s.total_tax||0)}   label="GST Collected"/>
           </div>
           {s.total_orders===0 && (
-            <div style={{ textAlign:'center', padding:'32px 0', color:'var(--cream4)' }}>
+            <div style={{ textAlign:'center', padding:'32px 0', color:'var(--text3)' }}>
               <div style={{ fontSize:36, marginBottom:8 }}>📭</div>
               <div style={{ fontSize:14 }}>No orders on {fmtDate(date)}</div>
             </div>
@@ -324,7 +324,7 @@ function DailyReport() {
                 <div className="card-hd">Order Type Breakdown</div>
                 <div style={{ padding:'10px 14px' }}>
                   {[{ label:'Dine-in',val:s.dine_in_count,icon:'🪑' },{ label:'Room Service',val:s.room_service_count,icon:'🛎' },{ label:'Takeaway',val:s.takeaway_count,icon:'🥡' }].map(r => (
-                    <div key={r.label} style={{ display:'flex', justifyContent:'space-between', padding:'7px 0', borderBottom:'var(--border2)', fontSize:13 }}>
+                    <div key={r.label} style={{ display:'flex', justifyContent:'space-between', padding:'7px 0', borderBottom:'var(--bdr2)', fontSize:13 }}>
                       <span>{r.icon} {r.label}</span>
                       <span style={{ fontWeight:700 }}>{r.val||0} orders</span>
                     </div>
@@ -341,7 +341,7 @@ function DailyReport() {
                         <tr key={p.payment_mode}>
                           <td style={{ textTransform:'capitalize' }}>{p.payment_mode.replace('_',' ')}</td>
                           <td>{p.transactions}</td>
-                          <td style={{ fontWeight:700, color:'var(--gold-lt)' }}>{INR(p.total)}</td>
+                          <td style={{ fontWeight:700, color:'var(--blue-ult)' }}>{INR(p.total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -391,8 +391,8 @@ function ItemReport() {
         <>
           {data.length>0 && (
             <div style={{ display:'flex', gap:10, flexWrap:'wrap', marginBottom:12 }}>
-              {[{ label:'Unique items',val:data.length,c:'var(--blue)' },{ label:'Total qty',val:totalQty,c:'var(--green)' },{ label:'Revenue',val:INR(totalRev),c:'var(--gold-lt)' },{ label:'Tax',val:INR(totalTax),c:'var(--amber)' }].map(p=>(
-                <div key={p.label} style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)', color:p.c }}>
+              {[{ label:'Unique items',val:data.length,c:'var(--cyan)' },{ label:'Total qty',val:totalQty,c:'var(--green)' },{ label:'Revenue',val:INR(totalRev),c:'var(--blue-ult)' },{ label:'Tax',val:INR(totalTax),c:'var(--amber)' }].map(p=>(
+                <div key={p.label} style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'var(--surface2)', border:'1px solid rgba(0,87,255,.06)', color:p.c }}>
                   {p.label}: <strong>{p.val}</strong>
                 </div>
               ))}
@@ -416,13 +416,13 @@ function ItemReport() {
                 </tr></thead><tbody>
                   {sorted.map((i,idx)=>(
                     <tr key={idx}>
-                      <td style={{ fontSize:10, color:'var(--cream4)' }}>{idx+1}</td>
+                      <td style={{ fontSize:10, color:'var(--text3)' }}>{idx+1}</td>
                       <td style={{ fontWeight:700 }}>{i.item_name}</td>
                       <td style={{ fontSize:11 }}>{i.order_type==='dine-in'?'🪑':i.order_type==='room-service'?'🛎':'🥡'} {i.order_type}</td>
                       <td style={{ fontWeight:700 }}>{i.qty_sold}</td>
                       <td>{INR(i.avg_price)}</td>
-                      <td style={{ fontWeight:700, color:'var(--gold-lt)' }}>{INR(i.revenue)}</td>
-                      <td style={{ color:'var(--cream4)' }}>{INR(i.tax_collected)}</td>
+                      <td style={{ fontWeight:700, color:'var(--blue-ult)' }}>{INR(i.revenue)}</td>
+                      <td style={{ color:'var(--text3)' }}>{INR(i.tax_collected)}</td>
                     </tr>
                   ))}
                 </tbody></table></div>
@@ -481,17 +481,17 @@ function GSTReport() {
       {loading ? <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28}/></div> : data && (
         <>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:12, flexWrap:'wrap', gap:10 }}>
-            <div style={{ fontSize:12, color:'var(--cream4)', lineHeight:1.9 }}>
+            <div style={{ fontSize:12, color:'var(--text3)', lineHeight:1.9 }}>
               <div>GSTIN: {data.hotel_gst
-                ? <strong style={{ color:'var(--gold-lt)', fontFamily:'monospace', letterSpacing:'1px' }}>{data.hotel_gst}</strong>
+                ? <strong style={{ color:'var(--blue-ult)', fontFamily:'monospace', letterSpacing:'1px' }}>{data.hotel_gst}</strong>
                 : <span style={{ color:'var(--red)', fontWeight:700 }}>⚠️ NOT SET — go to ⚙️ Settings</span>}
               </div>
-              <div>Period: <strong style={{ color:'var(--cream3)' }}>{fmtDate(from)} – {fmtDate(to)}</strong></div>
+              <div>Period: <strong style={{ color:'var(--text2)' }}>{fmtDate(from)} – {fmtDate(to)}</strong></div>
             </div>
             <div style={{ display:'flex', gap:6, flexWrap:'wrap', alignItems:'center' }}>
               <button className={`btn btn-sm${view==='by_rate'?' btn-primary':' btn-ghost'}`} onClick={()=>setView('by_rate')}>By Rate</button>
               <button className={`btn btn-sm${view==='by_date'?' btn-primary':' btn-ghost'}`} onClick={()=>setView('by_date')}>By Date</button>
-              <div style={{ width:1, height:20, background:'rgba(255,248,230,.1)', margin:'0 2px' }}/>
+              <div style={{ width:1, height:20, background:'rgba(0,87,255,.07)', margin:'0 2px' }}/>
               <button className="btn btn-sm btn-ghost" onClick={exportSummaryCSV} title="Summary CSV">📥 Summary CSV</button>
               <button className="btn btn-sm btn-primary" onClick={exportGSTR1} disabled={gstr1Loading} title="GSTR-1 invoice-level CSV">
                 {gstr1Loading?'⏳…':'🧾 GSTR-1 CSV'}
@@ -509,21 +509,21 @@ function GSTReport() {
                   </tr></thead><tbody>
                     {data.by_rate.map(r=>(
                       <tr key={r.gst_rate}>
-                        <td><span style={{ fontWeight:700, background:'var(--card3)', padding:'2px 8px', borderRadius:99, fontSize:11 }}>{r.gst_rate}%</span></td>
+                        <td><span style={{ fontWeight:700, background:'var(--surface2)', padding:'2px 8px', borderRadius:99, fontSize:11 }}>{r.gst_rate}%</span></td>
                         <td>{INR(r.taxable_value)}</td>
                         <td>{INR(r.tax_amount/2)}</td>
                         <td>{INR(r.tax_amount/2)}</td>
                         <td style={{ fontWeight:700, color:'var(--amber)' }}>{INR(r.tax_amount)}</td>
-                        <td style={{ fontWeight:700, color:'var(--gold-lt)' }}>{INR(r.total)}</td>
+                        <td style={{ fontWeight:700, color:'var(--blue-ult)' }}>{INR(r.total)}</td>
                       </tr>
                     ))}
-                    <tr style={{ background:'rgba(201,147,58,.06)', fontWeight:900, borderTop:'2px solid rgba(201,147,58,.2)' }}>
-                      <td style={{ color:'var(--gold-lt)' }}>TOTAL</td>
+                    <tr style={{ background:'rgba(0,87,255,.05)', fontWeight:900, borderTop:'2px solid rgba(0,87,255,.18)' }}>
+                      <td style={{ color:'var(--blue-ult)' }}>TOTAL</td>
                       <td>{INR(data.totals.taxable_value)}</td>
                       <td>{INR(data.totals.tax_amount/2)}</td>
                       <td>{INR(data.totals.tax_amount/2)}</td>
                       <td style={{ color:'var(--amber)' }}>{INR(data.totals.tax_amount)}</td>
-                      <td style={{ color:'var(--gold-lt)' }}>{INR(data.totals.total)}</td>
+                      <td style={{ color:'var(--blue-ult)' }}>{INR(data.totals.total)}</td>
                     </tr>
                   </tbody></table></div>
               }
@@ -540,8 +540,8 @@ function GSTReport() {
                   </tr></thead><tbody>
                     {data.by_date.map((r,idx)=>(
                       <tr key={idx}>
-                        <td style={{ fontSize:11, whiteSpace:'nowrap', color:'var(--cream4)' }}>{fmtDate(r.date)}</td>
-                        <td><span style={{ fontWeight:700, background:'var(--card3)', padding:'2px 8px', borderRadius:99, fontSize:11 }}>{r.gst_rate}%</span></td>
+                        <td style={{ fontSize:11, whiteSpace:'nowrap', color:'var(--text3)' }}>{fmtDate(r.date)}</td>
+                        <td><span style={{ fontWeight:700, background:'var(--surface2)', padding:'2px 8px', borderRadius:99, fontSize:11 }}>{r.gst_rate}%</span></td>
                         <td style={{ textAlign:'center' }}>{r.order_count}</td>
                         <td>{INR(r.taxable_value)}</td>
                         <td>{INR(r.tax_amount/2)}</td>
@@ -554,7 +554,7 @@ function GSTReport() {
             </div>
           )}
 
-          <div style={{ marginTop:10, fontSize:11, color:'var(--cream4)', lineHeight:1.8 }}>
+          <div style={{ marginTop:10, fontSize:11, color:'var(--text3)', lineHeight:1.8 }}>
             * CGST & SGST are 50% each (intra-state). IGST applies to inter-state.
             <br/>* GSTR-1 CSV has invoice-level detail for GST filing. Click the <strong>🧾 GSTR-1 CSV</strong> button above.
           </div>
@@ -573,34 +573,34 @@ function GSTR1PreviewModal({ data, from, to, onClose }) {
   const noGST = !seller_gstin || seller_gstin==='NOT SET';
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.88)', zIndex:9000, display:'flex', alignItems:'flex-start', justifyContent:'center', padding:'24px 16px', overflowY:'auto' }}>
-      <div style={{ background:'var(--card2)', border:'1px solid rgba(201,147,58,.25)', borderRadius:16, width:'100%', maxWidth:780, boxShadow:'0 24px 64px rgba(0,0,0,.7)' }}>
-        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'18px 22px', borderBottom:'1px solid rgba(255,248,230,.07)' }}>
+      <div style={{ background:'var(--surface)', border:'1px solid rgba(0,87,255,.20)', borderRadius:16, width:'100%', maxWidth:780, boxShadow:'0 24px 64px rgba(0,0,0,.7)' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'18px 22px', borderBottom:'1px solid rgba(0,87,255,.06)' }}>
           <div>
-            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)' }}>🧾 GSTR-1 Export Preview</div>
-            <div style={{ fontSize:11, color:'var(--cream4)', marginTop:2 }}>{invoices.length} invoices · {fmtDate(from)} to {fmtDate(to)}</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--text)' }}>🧾 GSTR-1 Export Preview</div>
+            <div style={{ fontSize:11, color:'var(--text3)', marginTop:2 }}>{invoices.length} invoices · {fmtDate(from)} to {fmtDate(to)}</div>
           </div>
-          <button onClick={onClose} style={{ background:'none', border:'none', color:'var(--cream4)', fontSize:22, cursor:'pointer', lineHeight:1 }}>✕</button>
+          <button onClick={onClose} style={{ background:'none', border:'none', color:'var(--text3)', fontSize:22, cursor:'pointer', lineHeight:1 }}>✕</button>
         </div>
 
-        <div style={{ padding:'14px 22px', background:'rgba(201,147,58,.05)', borderBottom:'1px solid rgba(255,248,230,.07)' }}>
+        <div style={{ padding:'14px 22px', background:'rgba(0,87,255,.04)', borderBottom:'1px solid rgba(0,87,255,.06)' }}>
           {noGST && (
-            <div style={{ marginBottom:10, padding:'8px 12px', borderRadius:8, background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.2)', fontSize:12, color:'var(--red)' }}>
+            <div style={{ marginBottom:10, padding:'8px 12px', borderRadius:8, background:'rgba(220,38,38,.08)', border:'1px solid rgba(220,38,38,.18)', fontSize:12, color:'var(--red)' }}>
               ⚠️ GSTIN not set — CSV will have blank Seller GSTIN. Fix in ⚙️ Settings before filing.
             </div>
           )}
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12, fontSize:12 }}>
             {[{ label:'Seller GSTIN',val:seller_gstin||'—' },{ label:'Seller Name',val:seller_name||'—' },{ label:'Return Period',val:return_period }].map(f=>(
               <div key={f.label}>
-                <div style={{ fontSize:10, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:'1px', marginBottom:3 }}>{f.label}</div>
-                <div style={{ fontWeight:700, color:'var(--gold-lt)', fontFamily:'monospace' }}>{f.val}</div>
+                <div style={{ fontSize:10, color:'var(--text3)', textTransform:'uppercase', letterSpacing:'1px', marginBottom:3 }}>{f.label}</div>
+                <div style={{ fontWeight:700, color:'var(--blue-ult)', fontFamily:'monospace' }}>{f.val}</div>
               </div>
             ))}
           </div>
         </div>
 
-        <div style={{ padding:'12px 22px', borderBottom:'1px solid rgba(255,248,230,.07)' }}>
-          <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:6, textTransform:'uppercase', letterSpacing:'1px' }}>CSV Format (first 5 rows)</div>
-          <pre style={{ fontSize:10, color:'var(--cream3)', background:'var(--card3)', padding:'10px 12px', borderRadius:8, overflowX:'auto', lineHeight:1.7, margin:0 }}>{`Seller GSTIN,${seller_gstin}
+        <div style={{ padding:'12px 22px', borderBottom:'1px solid rgba(0,87,255,.06)' }}>
+          <div style={{ fontSize:10, color:'var(--text3)', marginBottom:6, textTransform:'uppercase', letterSpacing:'1px' }}>CSV Format (first 5 rows)</div>
+          <pre style={{ fontSize:10, color:'var(--text2)', background:'var(--surface2)', padding:'10px 12px', borderRadius:8, overflowX:'auto', lineHeight:1.7, margin:0 }}>{`Seller GSTIN,${seller_gstin}
 Seller Name,${seller_name}
 Return Period,${return_period}
 
@@ -608,7 +608,7 @@ Invoice Number,Invoice Date,Customer Name,Customer GSTIN,Place Of Supply,Taxable
         </div>
 
         <div style={{ padding:'12px 22px', maxHeight:300, overflowY:'auto' }}>
-          <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:6, textTransform:'uppercase', letterSpacing:'1px' }}>Invoice Data ({invoices.length} rows)</div>
+          <div style={{ fontSize:10, color:'var(--text3)', marginBottom:6, textTransform:'uppercase', letterSpacing:'1px' }}>Invoice Data ({invoices.length} rows)</div>
           <div style={{ overflowX:'auto' }}>
             <table className="data-table" style={{ fontSize:11 }}>
               <thead><tr><th>Invoice No.</th><th>Date</th><th>Customer</th><th>GSTIN</th><th>POS</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Total</th></tr></thead>
@@ -616,15 +616,15 @@ Invoice Number,Invoice Date,Customer Name,Customer GSTIN,Place Of Supply,Taxable
                 {invoices.map((inv,idx)=>(
                   <tr key={idx}>
                     <td style={{ fontFamily:'monospace', fontSize:10 }}>{inv.invoice_number}</td>
-                    <td style={{ whiteSpace:'nowrap', color:'var(--cream4)' }}>{inv.invoice_date}</td>
+                    <td style={{ whiteSpace:'nowrap', color:'var(--text3)' }}>{inv.invoice_date}</td>
                     <td>{inv.customer_name}</td>
-                    <td style={{ fontFamily:'monospace', fontSize:10, color:'var(--cream4)' }}>{inv.customer_gstin||'—'}</td>
+                    <td style={{ fontFamily:'monospace', fontSize:10, color:'var(--text3)' }}>{inv.customer_gstin||'—'}</td>
                     <td style={{ textAlign:'center' }}>{inv.place_of_supply}</td>
                     <td>{inv.taxable_value}</td>
-                    <td style={{ color:parseFloat(inv.cgst)>0?'var(--green)':'var(--cream4)' }}>{inv.cgst}</td>
-                    <td style={{ color:parseFloat(inv.sgst)>0?'var(--green)':'var(--cream4)' }}>{inv.sgst}</td>
-                    <td style={{ color:parseFloat(inv.igst)>0?'var(--amber)':'var(--cream4)' }}>{inv.igst}</td>
-                    <td style={{ fontWeight:700, color:'var(--gold-lt)' }}>{inv.total}</td>
+                    <td style={{ color:parseFloat(inv.cgst)>0?'var(--green)':'var(--text3)' }}>{inv.cgst}</td>
+                    <td style={{ color:parseFloat(inv.sgst)>0?'var(--green)':'var(--text3)' }}>{inv.sgst}</td>
+                    <td style={{ color:parseFloat(inv.igst)>0?'var(--amber)':'var(--text3)' }}>{inv.igst}</td>
+                    <td style={{ fontWeight:700, color:'var(--blue-ult)' }}>{inv.total}</td>
                   </tr>
                 ))}
               </tbody>
@@ -632,7 +632,7 @@ Invoice Number,Invoice Date,Customer Name,Customer GSTIN,Place Of Supply,Taxable
           </div>
         </div>
 
-        <div style={{ display:'flex', gap:10, padding:'14px 22px', borderTop:'1px solid rgba(255,248,230,.07)', justifyContent:'flex-end' }}>
+        <div style={{ display:'flex', gap:10, padding:'14px 22px', borderTop:'1px solid rgba(0,87,255,.06)', justifyContent:'flex-end' }}>
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={()=>downloadGSTR1CSV(data,`GSTR1_${return_period}_${from}_${to}.csv`)}>
             📥 Download GSTR-1 CSV
@@ -667,11 +667,11 @@ function PaymentsReport() {
         <>
           {Object.keys(byMode).length>0 && (
             <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:12 }}>
-              <div style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'rgba(201,147,58,.12)', border:'1px solid rgba(201,147,58,.2)', color:'var(--gold-lt)' }}>
+              <div style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'rgba(0,87,255,.08)', border:'1px solid rgba(0,87,255,.18)', color:'var(--blue-ult)' }}>
                 Total: <strong>{INR(total)}</strong>
               </div>
               {Object.entries(byMode).map(([mode,amt])=>(
-                <div key={mode} style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)', color:'var(--cream3)' }}>
+                <div key={mode} style={{ padding:'6px 14px', borderRadius:99, fontSize:11, fontWeight:700, background:'var(--surface2)', border:'1px solid rgba(0,87,255,.06)', color:'var(--text2)' }}>
                   {ICONS[mode]||'💰'} {mode.replace('_',' ')}: <strong>{INR(amt)}</strong>
                 </div>
               ))}
@@ -689,13 +689,13 @@ function PaymentsReport() {
                 </thead><tbody>
                   {data.map((p,idx)=>(
                     <tr key={idx}>
-                      <td style={{ fontSize:11, color:'var(--cream4)', whiteSpace:'nowrap' }}>{fmtDate(p.date)}</td>
+                      <td style={{ fontSize:11, color:'var(--text3)', whiteSpace:'nowrap' }}>{fmtDate(p.date)}</td>
                       <td><span style={{ marginRight:5 }}>{ICONS[p.payment_mode]||'💰'}</span><span style={{ textTransform:'capitalize', fontWeight:700 }}>{p.payment_mode.replace('_',' ')}</span></td>
                       <td>{p.transactions}</td>
-                      <td style={{ color:'var(--cream4)' }}>{INR(p.min_txn)}</td>
-                      <td style={{ color:'var(--cream4)' }}>{INR(p.max_txn)}</td>
-                      <td style={{ color:'var(--cream4)' }}>{INR(p.avg_txn)}</td>
-                      <td style={{ fontWeight:700, color:'var(--gold-lt)' }}>{INR(p.total_amount)}</td>
+                      <td style={{ color:'var(--text3)' }}>{INR(p.min_txn)}</td>
+                      <td style={{ color:'var(--text3)' }}>{INR(p.max_txn)}</td>
+                      <td style={{ color:'var(--text3)' }}>{INR(p.avg_txn)}</td>
+                      <td style={{ fontWeight:700, color:'var(--blue-ult)' }}>{INR(p.total_amount)}</td>
                     </tr>
                   ))}
                 </tbody></table></div>
@@ -724,9 +724,9 @@ function InventoryReport() {
   return (
     <>
       <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:14 }}>
-        {[{ k:'all',l:'All Items',n:data.length,c:'var(--cream3)' },{ k:'out',l:'🚫 Out of Stock',n:counts.out,c:'var(--red)' },{ k:'low',l:'⚠️ Low Stock',n:counts.low,c:'var(--amber)' },{ k:'ok',l:'✅ Healthy',n:counts.ok,c:'var(--green)' }].map(s=>(
+        {[{ k:'all',l:'All Items',n:data.length,c:'var(--text2)' },{ k:'out',l:'🚫 Out of Stock',n:counts.out,c:'var(--red)' },{ k:'low',l:'⚠️ Low Stock',n:counts.low,c:'var(--amber)' },{ k:'ok',l:'✅ Healthy',n:counts.ok,c:'var(--green)' }].map(s=>(
           <button key={s.k} onClick={()=>setFilter(s.k)}
-            style={{ padding:'6px 14px', borderRadius:99, fontSize:12, fontWeight:700, cursor:'pointer', fontFamily:'inherit', transition:'all .12s', background:filter===s.k?'var(--card2)':'var(--card3)', border:filter===s.k?`1.5px solid ${s.c}`:'1px solid rgba(255,248,230,.08)', color:filter===s.k?s.c:'var(--cream4)' }}>
+            style={{ padding:'6px 14px', borderRadius:99, fontSize:12, fontWeight:700, cursor:'pointer', fontFamily:'inherit', transition:'all .12s', background:filter===s.k?'var(--surface)':'var(--surface2)', border:filter===s.k?`1.5px solid ${s.c}`:'1px solid rgba(0,87,255,.06)', color:filter===s.k?s.c:'var(--text3)' }}>
             {s.l} <span style={{ opacity:.7 }}>({s.n})</span>
           </button>
         ))}
@@ -748,10 +748,10 @@ function InventoryReport() {
                   return (
                     <tr key={i.name}>
                       <td style={{ fontWeight:700 }}>{i.name}</td>
-                      <td style={{ color:'var(--cream4)' }}>{i.category}</td>
+                      <td style={{ color:'var(--text3)' }}>{i.category}</td>
                       <td style={{ textAlign:'center' }}>{i.gst_percentage}%</td>
                       <td><span style={{ fontWeight:800, color:isOut?'var(--red)':isLow?'var(--amber)':'var(--green)' }}>{i.stock_quantity}</span></td>
-                      <td style={{ color:'var(--cream4)' }}>{i.today_sold||0}</td>
+                      <td style={{ color:'var(--text3)' }}>{i.today_sold||0}</td>
                       <td><span className={`mi-stock ${isOut?'out':isLow?'low':'ok'}`}>{isOut?'Out of Stock':isLow?'Low':'OK'}</span></td>
                     </tr>
                   );
@@ -778,9 +778,9 @@ function RoomDuesReport() {
     <>
       {!loading && total>0 && (
         <div style={{ display:'flex', gap:10, flexWrap:'wrap', marginBottom:14 }}>
-          <div style={{ padding:'8px 16px', borderRadius:99, fontSize:12, fontWeight:700, background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.2)', color:'var(--red)' }}>🏨 {data.length} room{data.length!==1?'s':''} with dues</div>
+          <div style={{ padding:'8px 16px', borderRadius:99, fontSize:12, fontWeight:700, background:'rgba(220,38,38,.08)', border:'1px solid rgba(220,38,38,.18)', color:'var(--red)' }}>🏨 {data.length} room{data.length!==1?'s':''} with dues</div>
           <div style={{ padding:'8px 16px', borderRadius:99, fontSize:12, fontWeight:700, background:'rgba(224,160,48,.1)', border:'1px solid rgba(224,160,48,.2)', color:'var(--amber)' }}>🍴 Food dues: <strong>{INR(totalFood)}</strong></div>
-          <div style={{ padding:'8px 16px', borderRadius:99, fontSize:12, fontWeight:700, background:'rgba(201,147,58,.12)', border:'1px solid rgba(201,147,58,.25)', color:'var(--gold-lt)' }}>Total: <strong>{INR(total)}</strong></div>
+          <div style={{ padding:'8px 16px', borderRadius:99, fontSize:12, fontWeight:700, background:'rgba(0,87,255,.08)', border:'1px solid rgba(0,87,255,.20)', color:'var(--blue-ult)' }}>Total: <strong>{INR(total)}</strong></div>
         </div>
       )}
       {loading ? <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28}/></div> : (
@@ -799,18 +799,18 @@ function RoomDuesReport() {
                   const bal=parseFloat(r.total_due||0)+parseFloat(r.food_due||0);
                   return (
                     <tr key={r.room_number}>
-                      <td style={{ fontWeight:700, fontFamily:'Playfair Display,serif', fontSize:15 }}>{r.room_number}</td>
+                      <td style={{ fontWeight:700, fontFamily:'Space Grotesk,sans-serif', fontSize:15 }}>{r.room_number}</td>
                       <td style={{ fontWeight:600 }}>{r.guest_name}</td>
-                      <td style={{ color:'var(--cream4)', fontSize:11 }}>{r.guest_phone||'—'}</td>
-                      <td style={{ fontSize:11, color:'var(--cream4)', whiteSpace:'nowrap' }}>{fmtDate(r.check_in_date)}</td>
-                      <td style={{ fontSize:11, color:'var(--cream4)', whiteSpace:'nowrap' }}>{r.check_out_date?fmtDate(r.check_out_date):'—'}</td>
+                      <td style={{ color:'var(--text3)', fontSize:11 }}>{r.guest_phone||'—'}</td>
+                      <td style={{ fontSize:11, color:'var(--text3)', whiteSpace:'nowrap' }}>{fmtDate(r.check_in_date)}</td>
+                      <td style={{ fontSize:11, color:'var(--text3)', whiteSpace:'nowrap' }}>{r.check_out_date?fmtDate(r.check_out_date):'—'}</td>
                       <td style={{ textAlign:'center' }}>{r.nights_stayed||1}</td>
-                      <td style={{ color:'var(--cream3)' }}>{INR(r.rate_per_night||0)}</td>
-                      <td style={{ color:'var(--cream3)' }}>{INR(r.room_rent||0)}</td>
-                      <td style={{ color:parseFloat(r.advance_payment||0)>0?'var(--green)':'var(--cream4)', fontWeight:parseFloat(r.advance_payment||0)>0?700:400 }}>
+                      <td style={{ color:'var(--text2)' }}>{INR(r.rate_per_night||0)}</td>
+                      <td style={{ color:'var(--text2)' }}>{INR(r.room_rent||0)}</td>
+                      <td style={{ color:parseFloat(r.advance_payment||0)>0?'var(--green)':'var(--text3)', fontWeight:parseFloat(r.advance_payment||0)>0?700:400 }}>
                         {parseFloat(r.advance_payment||0)>0?`${INR(r.advance_payment)} (${r.advance_payment_mode||'cash'})`:'—'}
                       </td>
-                      <td style={{ color:parseFloat(r.food_due||0)>0?'var(--amber)':'var(--cream4)' }}>{parseFloat(r.food_due||0)>0?INR(r.food_due):'—'}</td>
+                      <td style={{ color:parseFloat(r.food_due||0)>0?'var(--amber)':'var(--text3)' }}>{parseFloat(r.food_due||0)>0?INR(r.food_due):'—'}</td>
                       <td style={{ fontWeight:900, fontSize:14, color:bal>0?'var(--red)':'var(--green)' }}>{INR(bal)}</td>
                     </tr>
                   );

@@ -17,8 +17,8 @@ const TODAY = d.getFullYear() + '-' +
 
 const qtyBtn = {
   width:32, height:32, borderRadius:6, flexShrink:0,
-  background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)',
-  color:'var(--cream)', fontSize:16, fontWeight:700, cursor:'pointer',
+  background:'var(--surface2)', border:'1px solid rgba(0,87,255,.06)',
+  color:'var(--text)', fontSize:16, fontWeight:700, cursor:'pointer',
   display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'inherit',
 };
 
@@ -110,7 +110,7 @@ export default function OrdersPage({ createMode = false }) {
         {search && (
           <button onClick={() => setSearch('')} style={{
             position:'absolute', right:12, top:'50%', transform:'translateY(-50%)',
-            background:'none', border:'none', color:'var(--cream4)',
+            background:'none', border:'none', color:'var(--text3)',
             fontSize:13, cursor:'pointer', padding:4, lineHeight:1,
           }}>✕</button>
         )}
@@ -143,8 +143,8 @@ export default function OrdersPage({ createMode = false }) {
           {[
             { s:'new',       label:'New',      color:'#e0a030' },
             { s:'awaiting_payment', label:'⏳ Awaiting Pay', color:'#c06ef0' },
-            { s:'preparing', label:'Prep',     color:'#5b9cf6' },
-            { s:'ready',     label:'Ready',    color:'#4caf82' },
+            { s:'preparing', label:'Prep',     color:'#3B82F6' },
+            { s:'ready',     label:'Ready',    color:'#059669' },
             { s:'delivered', label:'Delivered',color:'#7fffd4' },
           ].map(({ s, label, color }) => {
             const n = shown.filter(o => o.status === s).length;
@@ -285,8 +285,8 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
           </div>
           <div style={{ textAlign:'right', flexShrink:0 }}>
             <div style={{ fontSize:11, fontWeight:700, color:tColor }}>{elapsed}m ago</div>
-            <div style={{ fontSize:16, fontWeight:700, color:'var(--gold-lt)' }}>{INR(o.total_amount)}</div>
-            <div style={{ fontSize:9, color:'var(--cream4)' }}>
+            <div style={{ fontSize:16, fontWeight:700, color:'var(--blue-ult)' }}>{INR(o.total_amount)}</div>
+            <div style={{ fontSize:9, color:'var(--text3)' }}>
               {new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
             </div>
           </div>
@@ -298,20 +298,20 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
           <div className="order-items-list">
             {(o.items||[]).map((i,idx) => <span key={idx} className="item-chip">{i.item_name} ×{i.quantity}</span>)}
           </div>
-          {o.notes && <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:8 }}>📝 {o.notes}</div>}
+          {o.notes && <div style={{ fontSize:11, color:'var(--text3)', marginBottom:8 }}>📝 {o.notes}</div>}
 
           {/* Assigned Staff row */}
           <div style={{
             display:'flex', alignItems:'center', gap:8, marginBottom:8,
             padding:'6px 10px', borderRadius:8,
-            background: o.assigned_staff_name ? 'rgba(76,175,130,.08)' : 'var(--card3)',
-            border: o.assigned_staff_name ? '1px solid rgba(76,175,130,.18)' : '1px solid rgba(255,248,230,.06)',
+            background: o.assigned_staff_name ? 'rgba(5,150,105,.06)' : 'var(--surface2)',
+            border: o.assigned_staff_name ? '1px solid rgba(5,150,105,.12)' : '1px solid rgba(0,87,255,.05)',
           }}>
             <span style={{ fontSize:13, flexShrink:0 }}>{o.assigned_staff_name ? '👷' : '👤'}</span>
             <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ fontSize:9, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:.8 }}>Staff</div>
+              <div style={{ fontSize:9, color:'var(--text3)', textTransform:'uppercase', letterSpacing:.8 }}>Staff</div>
               <div style={{ fontSize:11, fontWeight:700,
-                color: o.assigned_staff_name ? 'var(--green)' : 'var(--cream4)',
+                color: o.assigned_staff_name ? 'var(--green)' : 'var(--text3)',
                 overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
               }}>
                 {o.assigned_staff_name || 'Not Assigned'}
@@ -320,8 +320,8 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
             {['admin','manager'].includes(currentUser?.role) && (
               <button onClick={onAssign} style={{
                 padding:'3px 8px', borderRadius:6, fontSize:10, fontWeight:700, flexShrink:0,
-                background:'transparent', border:'1px solid rgba(255,248,230,.1)',
-                color:'var(--cream4)', cursor:'pointer', fontFamily:'inherit',
+                background:'transparent', border:'1px solid rgba(0,87,255,.07)',
+                color:'var(--text3)', cursor:'pointer', fontFamily:'inherit',
                 whiteSpace:'nowrap',
               }}>
                 {o.assigned_staff_name ? '↺ Change' : '+ Assign'}
@@ -352,8 +352,8 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
                 }}
                 style={{
                   width:'100%', padding:'7px', marginBottom:6, borderRadius:8,
-                  background:'linear-gradient(90deg,rgba(201,147,58,.25),rgba(201,147,58,.12))',
-                  border:'1px solid var(--gold-rim)', color:'var(--gold-lt)',
+                  background:'linear-gradient(90deg,rgba(0,87,255,.20),rgba(0,87,255,.08))',
+                  border:'1px solid rgba(0,87,255,.30)', color:'var(--blue-ult)',
                   fontSize:12, fontWeight:800, cursor:'pointer', fontFamily:'inherit',
                   opacity: advancing ? .7 : 1,
                 }}>
@@ -545,7 +545,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
         display:'flex', alignItems:'center', justifyContent:'center', padding:'0 16px',
       }}>
         <div style={{
-          background:'var(--card2)', border:'2px solid rgba(224,160,48,.45)',
+          background:'var(--surface)', border:'2px solid rgba(224,160,48,.45)',
           borderRadius:'var(--r-xl)', padding:'32px 28px', maxWidth:440, width:'100%',
           boxShadow:'0 24px 64px rgba(0,0,0,.7)', animation:'slideUp .25s ease',
         }}>
@@ -558,13 +558,13 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           </div>
 
           {/* Body */}
-          <div style={{ fontSize:13, color:'var(--cream3)', lineHeight:1.7, textAlign:'center', marginBottom:8 }}>
+          <div style={{ fontSize:13, color:'var(--text2)', lineHeight:1.7, textAlign:'center', marginBottom:8 }}>
             {t('staleWarnBody')}
           </div>
 
           {/* Order list */}
           <div style={{
-            background:'var(--card3)', borderRadius:'var(--r-md)',
+            background:'var(--surface2)', borderRadius:'var(--r-md)',
             padding:'10px 14px', marginBottom:16, maxHeight:160, overflowY:'auto',
           }}>
             {staleWarn.orders.map(o => {
@@ -572,12 +572,12 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
               return (
                 <div key={o.id} style={{
                   display:'flex', justifyContent:'space-between', alignItems:'center',
-                  padding:'5px 0', borderBottom:'1px solid rgba(255,248,230,.05)',
+                  padding:'5px 0', borderBottom:'1px solid rgba(0,87,255,.04)',
                   fontSize:12,
                 }}>
                   <div>
-                    <span style={{ fontFamily:'monospace', color:'var(--cream4)', fontSize:10 }}>{o.order_number}</span>
-                    <span style={{ marginLeft:8, color:'var(--cream)' }}>
+                    <span style={{ fontFamily:'monospace', color:'var(--text3)', fontSize:10 }}>{o.order_number}</span>
+                    <span style={{ marginLeft:8, color:'var(--text)' }}>
                       {o.table_number ? (lang==='hi'?`टेबल ${o.table_number}`:`Table ${o.table_number}`)
                        : o.order_type}
                     </span>
@@ -604,7 +604,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
               disabled={completingStale}
               style={{
                 padding:'11px', borderRadius:'var(--r-md)', border:'none', cursor:'pointer',
-                background:'linear-gradient(90deg, var(--amber), var(--gold))',
+                background:'linear-gradient(90deg, var(--amber), var(--blue))',
                 color:'#1a0e00', fontSize:13, fontWeight:800, fontFamily:'inherit',
                 opacity: completingStale ? .7 : 1,
               }}>
@@ -614,8 +614,8 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
               onClick={() => { setStaleWarn(null); doPlace(); }}
               style={{
                 padding:'10px', borderRadius:'var(--r-md)',
-                background:'var(--card3)', border:'var(--border2)',
-                color:'var(--cream3)', fontSize:12, fontWeight:700,
+                background:'var(--surface2)', border:'var(--bdr2)',
+                color:'var(--text2)', fontSize:12, fontWeight:700,
                 cursor:'pointer', fontFamily:'inherit',
               }}>
               → {t('staleWarnSkip')}
@@ -624,7 +624,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
               onClick={() => setStaleWarn(null)}
               style={{
                 padding:'8px', borderRadius:'var(--r-md)', background:'none', border:'none',
-                color:'var(--cream4)', fontSize:11, cursor:'pointer', fontFamily:'inherit',
+                color:'var(--text3)', fontSize:11, cursor:'pointer', fontFamily:'inherit',
               }}>
               {t('staleWarnClose')}
             </button>
@@ -642,24 +642,24 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           <div style={{ color:'var(--amber)', fontWeight:700, fontSize:15, marginBottom:8 }}>
             Menu Not Ready
           </div>
-          <div style={{ color:'var(--cream3)', fontSize:13, lineHeight:1.7, marginBottom:20 }}>
+          <div style={{ color:'var(--text2)', fontSize:13, lineHeight:1.7, marginBottom:20 }}>
             {loadErr}
           </div>
           <button className="btn btn-ghost" onClick={onClose}>Close</button>
         </div>
       )}
 
-      {!loadErr && (<>
+      {!loadErr && (<div style={{ display:'flex', flexDirection:'column', flex:1, minHeight:0 }}>
       {/* ── Mobile tab bar ── */}
       <div style={{ display:'flex', gap:4, marginBottom:12,
-        background:'var(--card3)', borderRadius:'var(--r-md)', padding:3,
+        background:'var(--surface2)', borderRadius:'var(--r-md)', padding:3,
       }} className="co-mob-tabs">
         {[{id:'menu',label:'🍴 Menu'},{id:'cart',label:`🛒 Cart${cartCount?' ('+cartCount+')':''}`}].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             flex:1, padding:'8px 6px', borderRadius:'calc(var(--r-md) - 2px)',
-            border: tab===t.id ? '1px solid var(--gold-rim)' : 'none',
-            background: tab===t.id ? 'var(--gold-glow)' : 'transparent',
-            color: tab===t.id ? 'var(--gold-lt)' : 'var(--cream4)',
+            border: tab===t.id ? '1px solid rgba(0,87,255,.30)' : 'none',
+            background: tab===t.id ? 'rgba(0,87,255,.12)' : 'transparent',
+            color: tab===t.id ? 'var(--blue-ult)' : 'var(--text3)',
             fontWeight:700, fontSize:12, cursor:'pointer', fontFamily:'inherit',
           }}>{t.label}</button>
         ))}
@@ -682,7 +682,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
             {itemSearch && (
               <button onClick={() => { setItemSearch(''); searchRef.current?.focus(); }} style={{
                 position:'absolute', right:10, top:'50%', transform:'translateY(-50%)',
-                background:'none', border:'none', color:'var(--cream4)', fontSize:11, cursor:'pointer', padding:4,
+                background:'none', border:'none', color:'var(--text3)', fontSize:11, cursor:'pointer', padding:4,
               }}>✕</button>
             )}
           </div>
@@ -701,7 +701,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           {/* Item list — this is the scrollable area */}
           <div style={{ flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch' }}>
             {sq && filtered.length===0 && (
-              <div style={{ textAlign:'center', color:'var(--cream4)', padding:24, fontSize:12 }}>No items match "{itemSearch}"</div>
+              <div style={{ textAlign:'center', color:'var(--text3)', padding:24, fontSize:12 }}>No items match "{itemSearch}"</div>
             )}
             {filtered.map(item => {
               const inCart = cart.find(c => c.id===item.id);
@@ -711,21 +711,21 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   onClick={() => !oos && addToCart(item)}
                   style={{
                     display:'flex', alignItems:'center', gap:10, padding:'9px 6px',
-                    borderBottom:'var(--border2)', cursor: oos?'not-allowed':'pointer',
+                    borderBottom:'var(--bdr2)', cursor: oos?'not-allowed':'pointer',
                     opacity: oos?.4:1, transition:'background .1s',
                   }}
-                  onMouseEnter={e => { if(!oos) e.currentTarget.style.background='var(--card2)'; }}
+                  onMouseEnter={e => { if(!oos) e.currentTarget.style.background='var(--surface)'; }}
                   onMouseLeave={e => { e.currentTarget.style.background=''; }}>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontSize:13, fontWeight:700, lineHeight:1.3 }}>{item.name}</div>
                     {item.description && (
-                      <div style={{ fontSize:10, color:'var(--cream4)', marginTop:1, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                      <div style={{ fontSize:10, color:'var(--text3)', marginTop:1, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
                         {item.description}
                       </div>
                     )}
                     <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:3 }}>
-                      <span style={{ fontSize:13, fontWeight:700, color:'var(--gold-lt)' }}>{INR(item.price)}</span>
-                      <span style={{ fontSize:9, color:'var(--cream4)' }}>GST {item.gst_percentage}%</span>
+                      <span style={{ fontSize:13, fontWeight:700, color:'var(--blue-ult)' }}>{INR(item.price)}</span>
+                      <span style={{ fontSize:9, color:'var(--text3)' }}>GST {item.gst_percentage}%</span>
                       {oos
                         ? <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'1px 5px', borderRadius:99 }}>Out of stock</span>
                         : item.stock_quantity<=5
@@ -736,15 +736,15 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   {inCart ? (
                     <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }} onClick={e => e.stopPropagation()}>
                       <button style={qtyBtn} onClick={() => changeQty(item.id,-1)}>−</button>
-                      <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{inCart.qty}</span>
+                      <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{inCart.qty}</span>
                       <button style={qtyBtn} onClick={() => changeQty(item.id,+1)}>+</button>
                     </div>
                   ) : (
                     <button disabled={oos}
                       onClick={e => { e.stopPropagation(); if(!oos) addToCart(item); }}
                       style={{ width:30, height:30, borderRadius:'50%', flexShrink:0,
-                        background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
-                        color:'var(--gold-lt)', fontSize:20, fontWeight:700,
+                        background:'rgba(0,87,255,.12)', border:'1px solid rgba(0,87,255,.30)',
+                        color:'var(--blue-ult)', fontSize:20, fontWeight:700,
                         cursor: oos?'not-allowed':'pointer', opacity: oos?.3:1,
                         display:'flex', alignItems:'center', justifyContent:'center' }}>+</button>
                   )}
@@ -770,9 +770,9 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                   flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:2,
                   padding:'7px 4px', borderRadius:'var(--r-md)', cursor:'pointer',
                   fontSize:10, fontWeight:700, fontFamily:'inherit',
-                  background: form.order_type===t.k ? 'var(--gold-glow)' : 'var(--card3)',
-                  border:     form.order_type===t.k ? '1px solid var(--gold-rim)' : 'var(--border2)',
-                  color:      form.order_type===t.k ? 'var(--gold-lt)' : 'var(--cream4)',
+                  background: form.order_type===t.k ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+                  border:     form.order_type===t.k ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
+                  color:      form.order_type===t.k ? 'var(--blue-ult)' : 'var(--text3)',
                 }}>
                 <span style={{ fontSize:17 }}>{t.i}</span>{t.l}
               </button>
@@ -799,24 +799,24 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           )}
           {/* Same-table active order banner */}
           {activeTableOrder && form.order_type==='dine-in' && (
-            <div style={{ background:'rgba(201,147,58,.12)', border:'1px solid rgba(201,147,58,.3)',
+            <div style={{ background:'rgba(0,87,255,.08)', border:'1px solid rgba(0,87,255,.25)',
               borderRadius:10, padding:'10px 12px', fontSize:12, flexShrink:0 }}>
               <div style={{ fontWeight:800, color:'var(--amber)', marginBottom:4 }}>
                 ⚠️ Active order #{activeTableOrder.order_number} on this table
               </div>
-              <div style={{ color:'var(--cream3)', fontSize:11, marginBottom:8 }}>
+              <div style={{ color:'var(--text2)', fontSize:11, marginBottom:8 }}>
                 {(activeTableOrder.items||[]).map(i=>`${i.item_name}×${i.quantity}`).join(', ')} — {INR(activeTableOrder.total_amount)}
               </div>
               <div style={{ display:'flex', gap:6 }}>
                 <button onClick={() => { setMergeTargetOrder(activeTableOrder); setActiveTableOrder(null); }}
-                  style={{ flex:1, padding:'6px', borderRadius:8, background:'var(--gold-glow)',
-                    border:'1px solid var(--gold-rim)', color:'var(--gold-lt)', fontSize:11,
+                  style={{ flex:1, padding:'6px', borderRadius:8, background:'rgba(0,87,255,.12)',
+                    border:'1px solid rgba(0,87,255,.30)', color:'var(--blue-ult)', fontSize:11,
                     fontWeight:700, cursor:'pointer', fontFamily:'inherit' }}>
                   ➕ Add to existing bill
                 </button>
                 <button onClick={() => setActiveTableOrder(null)}
-                  style={{ flex:1, padding:'6px', borderRadius:8, background:'var(--card3)',
-                    border:'var(--border2)', color:'var(--cream4)', fontSize:11,
+                  style={{ flex:1, padding:'6px', borderRadius:8, background:'var(--surface2)',
+                    border:'var(--bdr2)', color:'var(--text3)', fontSize:11,
                     fontWeight:700, cursor:'pointer', fontFamily:'inherit' }}>
                   🆕 New customer bill
                 </button>
@@ -828,21 +828,21 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           <div style={{ flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch', minHeight:80 }}>
             {cart.length===0 ? (
               <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
-                padding:20, color:'var(--cream4)', fontSize:12, textAlign:'center', gap:6, height:'100%' }}>
+                padding:20, color:'var(--text3)', fontSize:12, textAlign:'center', gap:6, height:'100%' }}>
                 <span style={{ fontSize:28, opacity:.35 }}>🛒</span>
                 Tap menu items to add
               </div>
             ) : cart.map(item => (
-              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--border2)' }}>
+              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--bdr2)' }}>
                 <div style={{ flex:1, minWidth:0 }}>
                   <div style={{ fontWeight:700, fontSize:12, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{item.name}</div>
-                  <div style={{ fontSize:11, color:'var(--gold-lt)', marginTop:2 }}>
+                  <div style={{ fontSize:11, color:'var(--blue-ult)', marginTop:2 }}>
                     {INR(item.price)} × {item.qty} = <strong>{INR(item.price*item.qty)}</strong>
                   </div>
                 </div>
                 <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }}>
                   <button style={qtyBtn} onClick={() => changeQty(item.id,-1)}>−</button>
-                  <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{item.qty}</span>
+                  <span style={{ minWidth:22, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{item.qty}</span>
                   <button style={qtyBtn} onClick={() => changeQty(item.id,+1)}>+</button>
                 </div>
               </div>
@@ -851,16 +851,16 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
 
           {/* Totals */}
           {cart.length>0 && (
-            <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
-              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:3 }}>
+            <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)', marginBottom:3 }}>
                 <span>Subtotal</span><span>{INR(subtotal)}</span>
               </div>
-              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:0 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)', marginBottom:0 }}>
                 <span>GST</span><span>{INR(tax)}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', fontSize:15, fontWeight:700,
-                borderTop:'var(--border)', paddingTop:7, marginTop:6, color:'var(--cream)' }}>
-                <span>Total</span><span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+                borderTop:'var(--bdr-solid)', paddingTop:7, marginTop:6, color:'var(--text)' }}>
+                <span>Total</span><span style={{ color:'var(--blue-ult)' }}>{INR(total)}</span>
               </div>
             </div>
           )}
@@ -889,7 +889,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
       {step === 'confirm' && (
         <div style={{
           position:'absolute', inset:0, zIndex:10,
-          background:'var(--card)',
+          background:'var(--surface)',
           borderRadius:'inherit',
           padding:'20px 20px 24px',
           display:'flex', flexDirection:'column', gap:14,
@@ -898,26 +898,26 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           {/* Header */}
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
             <button onClick={() => setStep('build')} style={{
-              background:'none', border:'none', color:'var(--cream4)',
+              background:'none', border:'none', color:'var(--text3)',
               fontSize:20, cursor:'pointer', padding:'2px 6px', lineHeight:1,
             }}>←</button>
             <div>
-              <div style={{ fontWeight:700, fontSize:16, color:'var(--cream)' }}>Confirm Order</div>
-              <div style={{ fontSize:11, color:'var(--cream4)' }}>Review before placing</div>
+              <div style={{ fontWeight:700, fontSize:16, color:'var(--text)' }}>Confirm Order</div>
+              <div style={{ fontSize:11, color:'var(--text3)' }}>Review before placing</div>
             </div>
           </div>
 
           {/* Order type + destination */}
-          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
+          <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <span style={{ fontSize:22 }}>
                 {form.order_type==='dine-in' ? '🪑' : '🥡'}
               </span>
               <div>
-                <div style={{ fontWeight:700, fontSize:13, textTransform:'capitalize', color:'var(--cream)' }}>
+                <div style={{ fontWeight:700, fontSize:13, textTransform:'capitalize', color:'var(--text)' }}>
                   {form.order_type.replace('-',' ')}
                 </div>
-                <div style={{ fontSize:11, color:'var(--gold-lt)' }}>
+                <div style={{ fontSize:11, color:'var(--blue-ult)' }}>
                   {mergeTargetOrder
                     ? `Adding to Order #${mergeTargetOrder.order_number}`
                     : form.order_type==='dine-in'
@@ -928,7 +928,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
               </div>
             </div>
             {form.notes && (
-              <div style={{ marginTop:8, fontSize:11, color:'var(--cream4)', borderTop:'var(--border2)', paddingTop:8 }}>
+              <div style={{ marginTop:8, fontSize:11, color:'var(--text3)', borderTop:'var(--bdr2)', paddingTop:8 }}>
                 📝 {form.notes}
               </div>
             )}
@@ -936,7 +936,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
 
           {/* Items list */}
           <div>
-            <div style={{ fontSize:10, fontWeight:700, color:'var(--cream4)', textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>
+            <div style={{ fontSize:10, fontWeight:700, color:'var(--text3)', textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>
               Items ({cartCount})
             </div>
             <div style={{ display:'flex', flexDirection:'column', gap:0 }}>
@@ -944,15 +944,15 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
                 <div key={item.id} style={{
                   display:'flex', justifyContent:'space-between', alignItems:'center',
                   padding:'9px 0',
-                  borderBottom: idx < cart.length-1 ? 'var(--border2)' : 'none',
+                  borderBottom: idx < cart.length-1 ? 'var(--bdr2)' : 'none',
                 }}>
                   <div style={{ minWidth:0, flex:1 }}>
                     <div style={{ fontWeight:700, fontSize:13 }}>{item.name}</div>
-                    <div style={{ fontSize:11, color:'var(--cream4)', marginTop:1 }}>
+                    <div style={{ fontSize:11, color:'var(--text3)', marginTop:1 }}>
                       {INR(item.price)} × {item.qty}
                     </div>
                   </div>
-                  <div style={{ fontWeight:700, fontSize:13, color:'var(--gold-lt)', flexShrink:0, marginLeft:12 }}>
+                  <div style={{ fontWeight:700, fontSize:13, color:'var(--blue-ult)', flexShrink:0, marginLeft:12 }}>
                     {INR(item.price * item.qty)}
                   </div>
                 </div>
@@ -961,20 +961,20 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           </div>
 
           {/* Totals summary */}
-          <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
-            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:4 }}>
+          <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'12px 14px' }}>
+            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)', marginBottom:4 }}>
               <span>Subtotal</span><span>{INR(subtotal)}</span>
             </div>
-            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:4 }}>
+            <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)', marginBottom:4 }}>
               <span>GST</span><span>{INR(tax)}</span>
             </div>
             <div style={{
               display:'flex', justifyContent:'space-between',
-              fontSize:18, fontWeight:700, color:'var(--cream)',
-              borderTop:'var(--border)', paddingTop:10, marginTop:4,
+              fontSize:18, fontWeight:700, color:'var(--text)',
+              borderTop:'var(--bdr-solid)', paddingTop:10, marginTop:4,
             }}>
               <span>Total</span>
-              <span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+              <span style={{ color:'var(--blue-ult)' }}>{INR(total)}</span>
             </div>
           </div>
 
@@ -992,7 +992,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
           </div>
         </div>
       )}
-      </>)}
+      </div>)}
     </Modal>
     </>
   );
@@ -1018,12 +1018,12 @@ function PaymentModal({ order, onClose, onPaid }) {
 
   return (
     <Modal title="Record Payment" subtitle={`Order ${order.order_number}`} onClose={onClose}>
-      <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
+      <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
         <div style={{ display:'flex', justifyContent:'space-between', marginBottom:4 }}>
-          <span style={{ fontSize:12, color:'var(--cream4)' }}>Total Due</span>
-          <span style={{ fontWeight:700, fontSize:20, color:'var(--gold-lt)' }}>{INR(order.total_amount)}</span>
+          <span style={{ fontSize:12, color:'var(--text3)' }}>Total Due</span>
+          <span style={{ fontWeight:700, fontSize:20, color:'var(--blue-ult)' }}>{INR(order.total_amount)}</span>
         </div>
-        <div style={{ fontSize:11, color:'var(--cream4)' }}>
+        <div style={{ fontSize:11, color:'var(--text3)' }}>
           {order.table_number ? `Table ${order.table_number}` : 'Takeaway'}
         </div>
       </div>
@@ -1035,9 +1035,9 @@ function PaymentModal({ order, onClose, onPaid }) {
             .map(([k,ic,lb]) => (
             <button key={k} onClick={() => setMode(k)} className="btn btn-sm" style={{
               justifyContent:'center', minHeight:44,
-              background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
-              border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
-              color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+              background: mode===k ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+              border:     mode===k ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
+              color:      mode===k ? 'var(--blue-ult)' : 'var(--text3)',
             }}>{ic} {lb}</button>
           ))}
         </div>
@@ -1099,16 +1099,16 @@ function ApprovePaymentModal({ order, onClose, onApproved }) {
 
       {/* Amount */}
       <div style={{
-        background:'var(--card3)', borderRadius:'var(--r-md)', padding:'12px 16px',
+        background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'12px 16px',
         marginBottom:16, display:'flex', justifyContent:'space-between', alignItems:'center',
       }}>
         <div>
-          <div style={{ fontSize:11, color:'var(--cream4)', marginBottom:2 }}>Amount to collect</div>
-          <div style={{ fontSize:24, fontWeight:900, color:'var(--gold-lt)' }}>
+          <div style={{ fontSize:11, color:'var(--text3)', marginBottom:2 }}>Amount to collect</div>
+          <div style={{ fontSize:24, fontWeight:900, color:'var(--blue-ult)' }}>
             {INRfmt(order.total_amount)}
           </div>
         </div>
-        <div style={{ fontSize:11, color:'var(--cream4)', textAlign:'right' }}>
+        <div style={{ fontSize:11, color:'var(--text3)', textAlign:'right' }}>
           {order.order_type?.replace('-',' ')}<br/>
           {order.table_number ? `Table ${order.table_number}` : ''}
         </div>
@@ -1116,22 +1116,22 @@ function ApprovePaymentModal({ order, onClose, onApproved }) {
 
       {/* Payment mode */}
       <div style={{ marginBottom:12 }}>
-        <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:8,
+        <label style={{ fontSize:11, color:'var(--text3)', display:'block', marginBottom:8,
           textTransform:'uppercase', letterSpacing:.8 }}>Payment Method Received</label>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
           {[['cash','💵','Cash'],['card','💳','Card'],['upi','📱','UPI'],['bank_transfer','🏦','Bank']].map(([k,ic,lb]) => (
             <button key={k} onClick={() => setMode(k)} className="btn btn-sm"
               style={{ justifyContent:'center', minHeight:44,
-                background: mode===k ? 'var(--gold-glow)' : 'var(--card3)',
-                border:     mode===k ? '1px solid var(--gold-rim)' : 'var(--border2)',
-                color:      mode===k ? 'var(--gold-lt)' : 'var(--cream4)',
+                background: mode===k ? 'rgba(0,87,255,.12)' : 'var(--surface2)',
+                border:     mode===k ? '1px solid rgba(0,87,255,.30)' : 'var(--bdr2)',
+                color:      mode===k ? 'var(--blue-ult)' : 'var(--text3)',
               }}>{ic} {lb}</button>
           ))}
         </div>
       </div>
       {mode !== 'cash' && (
         <div style={{ marginBottom:14 }}>
-          <label style={{ fontSize:11, color:'var(--cream4)', display:'block', marginBottom:6 }}>
+          <label style={{ fontSize:11, color:'var(--text3)', display:'block', marginBottom:6 }}>
             Transaction Reference / UPI ID
           </label>
           <input className="field-inp" placeholder="Txn ID or reference (optional)"
@@ -1221,7 +1221,7 @@ function InvoiceModal({ data, onClose }) {
             <div className="inv-row"><span>Total Tax</span><span>{INR(totals.tax_amount)}</span></div>
             <div className="inv-total-row"><span>TOTAL</span><span>{INR(totals.total_amount)}</span></div>
             {order.payments?.map((p,i) => (
-              <div key={i} className="inv-row" style={{ marginTop:4, color:'#4caf82' }}>
+              <div key={i} className="inv-row" style={{ marginTop:4, color:'#059669' }}>
                 <span>Paid ({p.payment_mode.replace('_',' ')})</span><span>{INR(p.amount)}</span>
               </div>
             ))}
@@ -1271,7 +1271,7 @@ function TablesManager({ toast, user }) {
   }
 
   const STATUS_COLOR = {
-    available: 'var(--green)', occupied: 'var(--amber)', reserved: 'var(--blue, #5b9cf6)'
+    available: 'var(--green)', occupied: 'var(--amber)', reserved: 'var(--blue, #3B82F6)'
   };
 
   // Group tables by floor
@@ -1295,23 +1295,23 @@ function TablesManager({ toast, user }) {
       ) : (
         floors.map(floor => (
           <div key={floor} style={{ marginBottom:20 }}>
-            <div style={{ fontSize:11, fontWeight:700, color:'var(--cream4)',
+            <div style={{ fontSize:11, fontWeight:700, color:'var(--text3)',
               textTransform:'uppercase', letterSpacing:'1px', marginBottom:8 }}>
               {floors.length > 1 ? `Floor ${floor}` : 'All Tables'}
             </div>
             <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', gap:10 }}>
               {tables.filter(t => (t.floor||1) === floor).map(t => (
                 <div key={t.id} className="card" style={{
-                  borderLeft:`3px solid ${STATUS_COLOR[t.status]||'var(--cream4)'}`,
+                  borderLeft:`3px solid ${STATUS_COLOR[t.status]||'var(--text3)'}`,
                   padding:14,
                 }}>
                   <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
-                    <div style={{ fontWeight:800, fontSize:15, color:'var(--cream)' }}>
+                    <div style={{ fontWeight:800, fontSize:15, color:'var(--text)' }}>
                       T{t.table_number}
                     </div>
                     <Badge status={t.status}/>
                   </div>
-                  <div style={{ fontSize:10, color:'var(--cream4)', marginBottom:10 }}>
+                  <div style={{ fontSize:10, color:'var(--text3)', marginBottom:10 }}>
                     👥 {t.capacity} seats
                     {t.location ? ` · ${t.location}` : ''}
                   </div>
@@ -1352,15 +1352,15 @@ function TablesManager({ toast, user }) {
 
       {/* Inline delete confirmation — no window.confirm() */}
       {deleteConfirm && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.85)',
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
           zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div style={{ background:'var(--card2)', border:'1px solid rgba(224,85,85,.3)',
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.22)',
             borderRadius:16, padding:28, maxWidth:380, width:'100%', textAlign:'center' }}>
             <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
-            <div style={{ fontSize:16, fontWeight:800, color:'var(--cream)', marginBottom:8 }}>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--text)', marginBottom:8 }}>
               Delete Table {deleteConfirm.table_number}?
             </div>
-            <div style={{ fontSize:12, color:'var(--cream4)', marginBottom:22, lineHeight:1.6 }}>
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22, lineHeight:1.6 }}>
               This action cannot be undone.
             </div>
             <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
@@ -1497,16 +1497,16 @@ function QRCodeModal({ table, onClose }) {
     <Modal title={`Table ${table.table_number} — QR Code`} onClose={onClose} maxWidth={420}>
       <div style={{ textAlign:'center', padding:'8px 0 16px' }}>
         <div style={{ fontSize:52, marginBottom:12 }}>📱</div>
-        <p style={{ color:'var(--cream3)', fontSize:13, lineHeight:1.6, marginBottom:16 }}>
+        <p style={{ color:'var(--text2)', fontSize:13, lineHeight:1.6, marginBottom:16 }}>
           Customers scan this link to access the menu for{' '}
-          <strong style={{ color:'var(--gold-lt)' }}>Table {table.table_number}</strong>.
+          <strong style={{ color:'var(--blue-ult)' }}>Table {table.table_number}</strong>.
           They browse, request a PIN, and you share the PIN to let them order.
         </p>
         {fullUrl ? (
           <>
             <div style={{
               background:'rgba(255,255,255,.04)', border:'1px solid rgba(255,255,255,.08)',
-              borderRadius:8, padding:10, fontSize:10, color:'var(--cream4)',
+              borderRadius:8, padding:10, fontSize:10, color:'var(--text3)',
               wordBreak:'break-all', marginBottom:14, fontFamily:'monospace', textAlign:'left',
             }}>
               {fullUrl}
@@ -1517,7 +1517,7 @@ function QRCodeModal({ table, onClose }) {
             </div>
           </>
         ) : (
-          <div style={{ background:'rgba(224,85,85,.1)', border:'1px solid rgba(224,85,85,.2)',
+          <div style={{ background:'rgba(220,38,38,.08)', border:'1px solid rgba(220,38,38,.18)',
             borderRadius:8, padding:12, color:'var(--red)', fontSize:12 }}>
             ⚠️ No QR token found. Run <strong>migration_v4_complete.sql</strong> in Supabase to generate QR tokens for all tables.
           </div>
@@ -1598,8 +1598,8 @@ function EditOrderModal({ order, onClose, onSaved }) {
 
   const qtyBtn = {
     width:30, height:30, borderRadius:6, flexShrink:0,
-    background:'var(--card3)', border:'1px solid rgba(255,248,230,.08)',
-    color:'var(--cream)', fontSize:15, fontWeight:700, cursor:'pointer',
+    background:'var(--surface2)', border:'1px solid rgba(0,87,255,.06)',
+    color:'var(--text)', fontSize:15, fontWeight:700, cursor:'pointer',
     display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'inherit',
   };
 
@@ -1614,16 +1614,16 @@ function EditOrderModal({ order, onClose, onSaved }) {
     <Modal title={`Edit Order #${order.order_number}`}
       subtitle={`${order.order_type} · ${order.table_number ? `Table ${order.table_number}` : 'Takeaway'}`}
       maxWidth={860} onClose={onClose}>
-      
+      <div style={{ display:'flex', flexDirection:'column', flex:1, minHeight:0 }}>
       {/* Mobile tabs */}
       <div style={{ display:'flex', gap:4, marginBottom:12,
-        background:'var(--card3)', borderRadius:'var(--r-md)', padding:3 }} className="co-mob-tabs">
+        background:'var(--surface2)', borderRadius:'var(--r-md)', padding:3 }} className="co-mob-tabs">
         {[{id:'menu',label:'🍴 Menu'},{id:'cart',label:`🛒 Cart${cartCount?` (${cartCount})`:''}`}].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             flex:1, padding:'8px 6px', borderRadius:'calc(var(--r-md) - 2px)',
-            border: tab===t.id ? '1px solid var(--gold-rim)' : 'none',
-            background: tab===t.id ? 'var(--gold-glow)' : 'transparent',
-            color: tab===t.id ? 'var(--gold-lt)' : 'var(--cream4)',
+            border: tab===t.id ? '1px solid rgba(0,87,255,.30)' : 'none',
+            background: tab===t.id ? 'rgba(0,87,255,.12)' : 'transparent',
+            color: tab===t.id ? 'var(--blue-ult)' : 'var(--text3)',
             fontWeight:700, fontSize:12, cursor:'pointer', fontFamily:'inherit',
           }}>{t.label}</button>
         ))}
@@ -1653,29 +1653,29 @@ function EditOrderModal({ order, onClose, onSaved }) {
               return (
                 <div key={item.id} onClick={() => !oos && addToCart(item)}
                   style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 4px',
-                    borderBottom:'var(--border2)', cursor: oos ? 'not-allowed' : 'pointer',
+                    borderBottom:'var(--bdr2)', cursor: oos ? 'not-allowed' : 'pointer',
                     opacity: oos ? .4 : 1 }}
-                  onMouseEnter={e => { if (!oos) e.currentTarget.style.background='var(--card2)'; }}
+                  onMouseEnter={e => { if (!oos) e.currentTarget.style.background='var(--surface)'; }}
                   onMouseLeave={e => { e.currentTarget.style.background=''; }}>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontSize:12, fontWeight:700 }}>{item.name}</div>
                     <div style={{ display:'flex', gap:6, marginTop:2 }}>
-                      <span style={{ fontSize:12, color:'var(--gold-lt)', fontWeight:700 }}>{INR(item.price)}</span>
+                      <span style={{ fontSize:12, color:'var(--blue-ult)', fontWeight:700 }}>{INR(item.price)}</span>
                       {oos && <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'1px 5px', borderRadius:99 }}>Out of stock</span>}
                     </div>
                   </div>
                   {inCart ? (
                     <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }} onClick={e => e.stopPropagation()}>
                       <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
-                      <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{inCart.qty}</span>
+                      <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{inCart.qty}</span>
                       <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
                     </div>
                   ) : (
                     <button disabled={oos} onClick={e => { e.stopPropagation(); if (!oos) addToCart(item); }}
                       style={{ width:28, height:28, borderRadius:'50%', flexShrink:0, display:'flex',
                         alignItems:'center', justifyContent:'center',
-                        background:'var(--gold-glow)', border:'1px solid var(--gold-rim)',
-                        color:'var(--gold-lt)', fontSize:18, cursor: oos?'not-allowed':'pointer', opacity:oos?.3:1 }}>+</button>
+                        background:'rgba(0,87,255,.12)', border:'1px solid rgba(0,87,255,.30)',
+                        color:'var(--blue-ult)', fontSize:18, cursor: oos?'not-allowed':'pointer', opacity:oos?.3:1 }}>+</button>
                   )}
                 </div>
               );
@@ -1687,26 +1687,26 @@ function EditOrderModal({ order, onClose, onSaved }) {
 
         {/* RIGHT: Cart */}
         <div className="co-cart-col" style={{ display: window.innerWidth <= 768 && tab !== 'cart' ? 'none' : 'flex', flexDirection:'column', gap:10 }}>
-          <div style={{ background:'rgba(201,147,58,.08)', border:'1px solid rgba(201,147,58,.2)',
-            borderRadius:8, padding:'7px 12px', fontSize:11, color:'var(--gold-lt)', flexShrink:0 }}>
+          <div style={{ background:'rgba(0,87,255,.06)', border:'1px solid rgba(0,87,255,.18)',
+            borderRadius:8, padding:'7px 12px', fontSize:11, color:'var(--blue-ult)', flexShrink:0 }}>
             ✎ Editing order — changes apply immediately to stock
           </div>
 
           {/* Cart items */}
           <div style={{ flex:1, overflowY:'auto', minHeight:80 }}>
             {cart.length === 0 ? (
-              <div style={{ textAlign:'center', color:'var(--cream4)', fontSize:12, padding:24 }}>Cart is empty</div>
+              <div style={{ textAlign:'center', color:'var(--text3)', fontSize:12, padding:24 }}>Cart is empty</div>
             ) : cart.map(item => (
-              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--border2)' }}>
+              <div key={item.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 0', borderBottom:'var(--bdr2)' }}>
                 <div style={{ flex:1, minWidth:0 }}>
                   <div style={{ fontWeight:700, fontSize:12 }}>{item.name}</div>
-                  <div style={{ fontSize:11, color:'var(--gold-lt)', marginTop:2 }}>
+                  <div style={{ fontSize:11, color:'var(--blue-ult)', marginTop:2 }}>
                     {INR(item.price)} × {item.qty} = <strong>{INR(item.price * item.qty)}</strong>
                   </div>
                 </div>
                 <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }}>
                   <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
-                  <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--gold-lt)' }}>{item.qty}</span>
+                  <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{item.qty}</span>
                   <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
                 </div>
               </div>
@@ -1714,16 +1714,16 @@ function EditOrderModal({ order, onClose, onSaved }) {
           </div>
 
           {cart.length > 0 && (
-            <div style={{ background:'var(--card3)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
-              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)', marginBottom:3 }}>
+            <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'10px 12px', flexShrink:0 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)', marginBottom:3 }}>
                 <span>Subtotal</span><span>{INR(subtotal)}</span>
               </div>
-              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--cream3)' }}>
+              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, color:'var(--text2)' }}>
                 <span>GST</span><span>{INR(tax)}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', fontSize:15, fontWeight:700,
-                borderTop:'var(--border)', paddingTop:7, marginTop:6 }}>
-                <span>Total</span><span style={{ color:'var(--gold-lt)' }}>{INR(total)}</span>
+                borderTop:'var(--bdr-solid)', paddingTop:7, marginTop:6 }}>
+                <span>Total</span><span style={{ color:'var(--blue-ult)' }}>{INR(total)}</span>
               </div>
             </div>
           )}
@@ -1740,6 +1740,7 @@ function EditOrderModal({ order, onClose, onSaved }) {
             </button>
           </div>
         </div>
+      </div>
       </div>
     </Modal>
   );
@@ -1766,23 +1767,23 @@ function AssignOrderStaffModal({ order, staffList, onClose, onAssign }) {
         <div onClick={() => setSelected('')} style={{
           display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
           borderRadius:10, cursor:'pointer', marginBottom:8,
-          background: selected === '' ? 'rgba(201,147,58,.12)' : 'var(--card3)',
-          border: selected === '' ? '1px solid rgba(201,147,58,.3)' : '1px solid rgba(255,248,230,.07)',
+          background: selected === '' ? 'rgba(0,87,255,.08)' : 'var(--surface2)',
+          border: selected === '' ? '1px solid rgba(0,87,255,.25)' : '1px solid rgba(0,87,255,.06)',
           transition:'all .1s',
         }}>
           <span style={{ fontSize:18 }}>🚫</span>
           <div style={{ flex:1 }}>
             <div style={{ fontSize:12, fontWeight:700,
-              color: selected === '' ? 'var(--gold-lt)' : 'var(--cream3)' }}>Not Assigned</div>
-            <div style={{ fontSize:10, color:'var(--cream4)' }}>Remove staff assignment</div>
+              color: selected === '' ? 'var(--blue-ult)' : 'var(--text2)' }}>Not Assigned</div>
+            <div style={{ fontSize:10, color:'var(--text3)' }}>Remove staff assignment</div>
           </div>
-          {selected === '' && <span style={{ color:'var(--gold-lt)' }}>✓</span>}
+          {selected === '' && <span style={{ color:'var(--blue-ult)' }}>✓</span>}
         </div>
 
         {/* Staff list */}
         {active.length === 0 ? (
-          <div style={{ padding:'16px', textAlign:'center', color:'var(--cream4)', fontSize:12,
-            background:'var(--card3)', borderRadius:8 }}>
+          <div style={{ padding:'16px', textAlign:'center', color:'var(--text3)', fontSize:12,
+            background:'var(--surface2)', borderRadius:8 }}>
             No active staff found.<br/>
             <span style={{ fontSize:10 }}>Add staff members in the Staff section first.</span>
           </div>
@@ -1791,23 +1792,23 @@ function AssignOrderStaffModal({ order, staffList, onClose, onAssign }) {
             <div key={s.id} onClick={() => setSelected(s.id)} style={{
               display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
               borderRadius:10, cursor:'pointer', marginBottom:6,
-              background: selected === s.id ? 'rgba(76,175,130,.1)' : 'var(--card3)',
-              border: selected === s.id ? '1px solid rgba(76,175,130,.3)' : '1px solid rgba(255,248,230,.07)',
+              background: selected === s.id ? 'rgba(5,150,105,.08)' : 'var(--surface2)',
+              border: selected === s.id ? '1px solid rgba(5,150,105,.24)' : '1px solid rgba(0,87,255,.06)',
               transition:'all .1s',
             }}>
               <div style={{
-                width:34, height:34, borderRadius:'50%', background:'var(--card4)',
+                width:34, height:34, borderRadius:'50%', background:'var(--surface3)',
                 display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
-                fontSize:14, fontWeight:800, color:'var(--gold-lt)',
+                fontSize:14, fontWeight:800, color:'var(--blue-ult)',
               }}>
                 {s.name?.[0]?.toUpperCase()}
               </div>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontSize:12, fontWeight:700,
-                  color: selected === s.id ? 'var(--green)' : 'var(--cream)' }}>
+                  color: selected === s.id ? 'var(--green)' : 'var(--text)' }}>
                   {s.name}
                 </div>
-                <div style={{ fontSize:10, color:'var(--cream4)', textTransform:'capitalize' }}>
+                <div style={{ fontSize:10, color:'var(--text3)', textTransform:'capitalize' }}>
                   {s.role}{s.phone_number ? ` · ${s.phone_number}` : ''}
                 </div>
               </div>
