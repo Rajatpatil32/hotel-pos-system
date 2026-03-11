@@ -7,7 +7,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useLang } from '../../context/LangContext';
 
 const STATUSES = ['new','preparing','ready','delivered','completed','cancelled','awaiting_payment'];
-const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel' };
+const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', 
+  delivered:'Deliv', completed:'Done', cancelled:'Cancel', awaiting_payment: 'Waiting for Pay' };
 
 // Use local date (not UTC) — avoids wrong date for IST users at early morning hours
 const d = new Date();

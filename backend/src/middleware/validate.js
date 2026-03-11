@@ -61,7 +61,7 @@ const createOrderValidator = [
 ];
 
 const updateOrderStatusValidator = [
-  body('status').isIn(['new','preparing','ready','delivered','completed','cancelled']).withMessage('Invalid status'),
+  body('status').isIn(['new','preparing','ready','delivered','completed','cancelled', 'awaiting_payment']).withMessage('Invalid status'),
   handleValidation,
 ];
 

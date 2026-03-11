@@ -186,3 +186,56 @@ Generate QR codes pointing to these URLs and place on each table/room.
 - [ ] Set `NODE_ENV=production`
 - [ ] Configure log file transports (Winston)
 - [ ] Set up database backups
+
+
+
+----------------env-backend---------------
+
+# ── Server ───────────────────────────────────────────────
+NODE_ENV=development
+PORT=4000
+
+# ── Supabase / PostgreSQL ─────────────────────────────────
+# Option A — Supabase (RECOMMENDED)
+# Get from: Supabase Dashboard → Project Settings → Database → Connection String (URI mode)
+# Use port 5432 for Session mode (supports transactions) or 6543 for Transaction mode
+DATABASE_URL=postgresql://postgres.mxakuakhllvruqzctoqi:postgres123p@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
+
+# Option B — Local Postgres (used only if DATABASE_URL is NOT set)
+# DB_HOST=localhost
+# DB_PORT=5432
+# DB_NAME=hotel_pos
+# DB_USER=postgres
+# DB_PASSWORD=postgres
+# DB_SSL=false
+
+DB_POOL_MIN=2
+DB_POOL_MAX=10
+
+# ── JWT ──────────────────────────────────────────────────
+JWT_SECRET=REPLACE_WITH_MINIMUM_64_CHAR_RANDOM_SECRET_STRING_IN_PRODUCTION
+JWT_EXPIRES=8h
+
+# ── CORS ─────────────────────────────────────────────────
+FRONTEND_ORIGIN=http://localhost:3000
+
+# ── Hotel Info (used in invoices) ───────────────────────
+HOTEL_NAME=Grand Palace Hotel
+HOTEL_ADDRESS=123 Main Street, City - 400001
+HOTEL_PHONE=+91-9876543210
+HOTEL_GST_NUMBER=27AAAPL1234C1Z5
+
+# ── Rate Limiting ─────────────────────────────────────────
+RATE_LIMIT_WINDOW_MS=900000
+RATE_LIMIT_MAX=300
+AUTH_RATE_LIMIT_MAX=20
+
+# ── Logging ──────────────────────────────────────────────
+LOG_LEVEL=info
+
+
+
+-----------------------------frontend----------------------
+
+REACT_APP_HOTEL_SLUG=netfillip-tech
+NODE_ENV=devlopment
