@@ -5,10 +5,10 @@ import { useToast } from '../../context/ToastContext';
 import CommentsPanel from '../../components/shared/CommentsPanel';
 import { useAuth } from '../../context/AuthContext';
 import { useLang } from '../../context/LangContext';
+import { useMediaQuery, BREAKPOINTS } from '../../hooks/useMediaQuery';
 
 const STATUSES = ['new','preparing','ready','delivered','completed','cancelled','awaiting_payment'];
-const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', 
-  delivered:'Deliv', completed:'Done', cancelled:'Cancel', awaiting_payment: 'Waiting for Pay' };
+const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel',awaiting_payment: "Payment Wating" };
 
 // Use local date (not UTC) — avoids wrong date for IST users at early morning hours
 const d = new Date();
@@ -365,7 +365,7 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
           })()}
 
           {/* Full status row */}
-          <div style={{ display:'flex', gap:4, flexWrap:'wrap', marginBottom:8 }}>
+          <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:8 }}>
             {STATUSES
               .filter(s => !(s === 'cancelled' && o.status === 'completed'))
               .map(s => (
@@ -535,7 +535,7 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
     finally { setCompletingStale(false); setStaleWarn(null); doPlace(); }
   }
 
-  const isMobile = window.innerWidth <= 768;
+  const isMobile = useMediaQuery(BREAKPOINTS.mobile);
 
   return (
     <>
@@ -1446,7 +1446,7 @@ function QRCodeModal({ table, onClose }) {
   const { user } = useAuth();
   const toast = useToast();
   // Use env slug first (hotel-specific), then user's tenant_slug
-  const tenantSlug = process.env.REACT_APP_HOTEL_SLUG
+  const tenantSlug = import.meta.env.VITE_HOTEL_SLUG
     || user?.tenant_slug
     || 'hotel';
   const fullUrl = table.qr_token
@@ -1543,6 +1543,8 @@ function QRCodeModal({ table, onClose }) {
 function EditOrderModal({ order, onClose, onSaved }) {
   const toast = useToast();
   const { lang } = useLang();
+  const isMobile = useMediaQuery(BREAKPOINTS.mobile);
+  const [tab, setTab] = useState('menu');
   const [menuGroups, setMenuGroups] = useState([]);
   const [cart, setCart] = useState(
     (order.items || []).map(i => ({
@@ -1558,7 +1560,6 @@ function EditOrderModal({ order, onClose, onSaved }) {
   const [catFilter, setCatFilter] = useState('');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState('menu');
 
   useEffect(() => {
     api.menuPublic().then(r => {
@@ -1632,7 +1633,7 @@ function EditOrderModal({ order, onClose, onSaved }) {
 
       <div className="co-layout">
         {/* LEFT: Menu */}
-        <div className="co-menu-col" style={{ display: window.innerWidth <= 768 && tab !== 'menu' ? 'none' : 'flex', flexDirection:'column' }}>
+        <div className="co-menu-col" style={{ display: isMobile && tab !== 'menu' ? 'none' : 'flex', flexDirection:'column' }}>
           <div style={{ position:'relative', marginBottom:8, flexShrink:0 }}>
             <span style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', fontSize:13, pointerEvents:'none' }}>🔍</span>
             <input type="search" className="search-bar" style={{ paddingLeft:30, height:36, fontSize:12 }}
@@ -1687,7 +1688,7 @@ function EditOrderModal({ order, onClose, onSaved }) {
         <div className="co-divider" />
 
         {/* RIGHT: Cart */}
-        <div className="co-cart-col" style={{ display: window.innerWidth <= 768 && tab !== 'cart' ? 'none' : 'flex', flexDirection:'column', gap:10 }}>
+        <div className="co-cart-col" style={{ display: isMobile && tab !== 'cart' ? 'none' : 'flex', flexDirection:'column', gap:10 }}>
           <div style={{ background:'rgba(0,87,255,.06)', border:'1px solid rgba(0,87,255,.18)',
             borderRadius:8, padding:'7px 12px', fontSize:11, color:'var(--blue-ult)', flexShrink:0 }}>
             ✎ Editing order — changes apply immediately to stock

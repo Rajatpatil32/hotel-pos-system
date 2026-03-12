@@ -2,36 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0c0a07" />
-  <meta name="description" content="Hotel Point of Sale — Order management, rooms, billing & reports" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <title>Hotel POS</title>
-  <style>
-    /* Critical: prevent FOUC (Flash Of Unstyled Content) */
-    body { background: #0c0a07; color: #f5ede0; margin: 0; }
-    #root { min-height: 100vh; }
-  </style>
+  <meta name="theme-color" content="#0A1225" />
+  <meta name="description" content="Netra POS — Hotel Management System" />
+  <title>Netra POS</title>
 </head>
 <body>
   <div id="root"></div>
-
-  <!-- Service Worker Registration for background push notifications -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' })
-          .then(function(reg) {
-            console.debug('[SW] Registered:', reg.scope);
-          })
-          .catch(function(err) {
-            // Non-fatal — app works without SW
-            console.debug('[SW] Registration skipped:', err.message);
-          });
-      });
-    }
-  </script>
+  <script type="module" src="/src/index.jsx"></script>
 </body>
 </html>

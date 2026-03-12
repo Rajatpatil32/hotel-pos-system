@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Netra POS — Interactive Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+/* ============================================================
+   NETRA POS — exact copy of global.css
+============================================================ */
+:root {
+  --bg:#F0F4FF; --bg2:#E8EEFF; --bg3:#DDE5FF;
+  --surface:#FFFFFF; --surface2:#F8FAFF; --surface3:#EFF3FF;
+  --blue:#0057FF; --blue-lt:#3B82F6; --blue-dk:#003FBF; --blue-ult:#5B9BFF;
+  --blue-s10:rgba(0,87,255,.10); --blue-s15:rgba(0,87,255,.15); --blue-s06:rgba(0,87,255,.06);
+  --navy:#0A1225; --navy2:#0F1C38; --navy3:#14234A; --navy-lt:#1E3A6E;
+  --green:#059669; --green-lt:#10B981; --green-s:rgba(5,150,105,.10);
+  --red:#DC2626; --red-lt:#EF4444; --red-s:rgba(220,38,38,.10);
+  --amber:#D97706; --amber-lt:#F59E0B; --amber-s:rgba(217,119,6,.10);
+  --violet:#7C3AED; --violet-lt:#8B5CF6; --violet-s:rgba(124,58,237,.10);
+  --cyan:#0891B2; --cyan-s:rgba(8,145,178,.10);
+  --text:#0A1225; --text2:#1E3A6E; --text3:#4A5A82; --text4:#7B8BB5; --text5:#B4BFDC;
+  --bdr:1px solid rgba(0,87,255,.10); --bdr2:1px solid rgba(0,87,255,.06); --bdr-solid:1px solid #E2E8FF;
+  --sh-xs:0 1px 3px rgba(0,14,60,.06); --sh-sm:0 2px 8px rgba(0,14,60,.08);
+  --sh-md:0 6px 24px rgba(0,14,60,.10); --sh-lg:0 16px 48px rgba(0,14,60,.13);
+  --sh-xl:0 32px 80px rgba(0,14,60,.16);
+  --sh-blue:0 4px 20px rgba(0,87,255,.25); --sh-blue-lg:0 8px 36px rgba(0,87,255,.32);
+  --r-xs:4px; --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:20px; --r-2xl:28px; --r-full:9999px;
+  --nav:248px; --top:60px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{height:100%;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.6;height:100%;-webkit-font-smoothing:antialiased;overflow:hidden;}
+#root{height:100%;display:flex;flex-direction:column;}
+#admin-wrap #root{height:100%;}
+
+button{cursor:pointer;font-family:inherit;border:none;}
+input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:var(--r-full);}
+.truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* App Shell */
+.app-shell{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--bg);}
+
+/* Topbar */
+.topbar{flex-shrink:0;height:var(--top);display:flex;align-items:center;gap:12px;padding:0 24px 0 0;background:var(--navy);z-index:50;position:relative;box-shadow:0 1px 0 rgba(255,255,255,.05),0 2px 12px rgba(0,14,60,.18);}
+.topbar::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;}
+.topbar-brand{display:flex;align-items:center;width:var(--nav);flex-shrink:0;background:var(--navy2);height:100%;padding:0 20px;border-right:1px solid rgba(255,255,255,.04);position:relative;}
+.topbar-brand::after{content:'';position:absolute;right:0;top:20%;bottom:20%;width:1px;background:linear-gradient(180deg,transparent,rgba(0,87,255,.6),transparent);}
+.brand-crest{width:34px;height:34px;background:linear-gradient(135deg,var(--blue),var(--blue-dk));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;box-shadow:0 0 0 1px rgba(255,255,255,.12),var(--sh-blue);}
+.brand-name{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#fff;letter-spacing:-.3px;margin-left:10px;}
+.brand-sub{font-size:9px;color:rgba(255,255,255,.35);letter-spacing:2px;text-transform:uppercase;margin-top:2px;}
+.topbar-clock{font-size:12px;color:rgba(255,255,255,.45);font-variant-numeric:tabular-nums;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:var(--r-full);padding:4px 14px;letter-spacing:.5px;font-weight:500;}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px;position:relative;z-index:1;}
+.topbar-user{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);border-radius:var(--r-full);padding:4px 14px 4px 4px;}
+.user-av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;background:var(--blue);color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.15);}
+.user-nm{font-size:12px;font-weight:600;color:rgba(255,255,255,.90);}
+.user-rl{font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:rgba(255,255,255,.35);}
+.sign-out-btn{padding:6px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);border-radius:var(--r-full);color:rgba(255,255,255,.55);font-size:11px;font-weight:600;transition:all .15s;}
+.sign-out-btn:hover{background:rgba(255,255,255,.12);color:#fff;}
+
+/* Main Body */
+.main-body{flex:1;display:flex;overflow:hidden;min-height:0;}
+
+/* Sidebar */
+.sidebar{flex-shrink:0;width:var(--nav);display:flex;flex-direction:column;background:var(--navy2);border-right:1px solid rgba(255,255,255,.04);overflow:hidden;}
+.sidebar-section{padding:20px 16px 6px;font-size:9px;text-transform:uppercase;letter-spacing:2.5px;color:rgba(255,255,255,.22);font-weight:700;}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;margin:1px 8px;border-radius:var(--r-sm);color:rgba(255,255,255,.45);font-size:13px;font-weight:500;cursor:pointer;transition:all .12s;position:relative;}
+.nav-item:hover{background:rgba(255,255,255,.06);color:rgba(255,255,255,.80);}
+.nav-item.active{background:var(--blue);color:#fff;font-weight:600;box-shadow:0 2px 12px rgba(0,87,255,.35);}
+.nav-icon{font-size:16px;flex-shrink:0;width:20px;text-align:center;}
+.nav-badge{margin-left:auto;background:var(--red-lt);color:#fff;font-size:9px;font-weight:800;min-width:18px;height:18px;border-radius:var(--r-full);display:flex;align-items:center;justify-content:center;padding:0 4px;}
+.sidebar-footer{margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,.05);}
+
+/* Page Area */
+.page-area{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;background:var(--bg);}
+.page-hd{flex-shrink:0;padding:14px 24px;background:var(--surface);border-bottom:var(--bdr-solid);display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:var(--sh-xs);}
+.page-title{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:10px;}
+.page-sub{font-size:11px;color:var(--text4);margin-top:1px;}
+.page-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 24px;min-height:0;}
+
+/* Cards */
+.card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);box-shadow:var(--sh-xs);}
+.card-hd{padding:12px 16px;background:var(--surface2);border-bottom:var(--bdr-solid);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text4);display:flex;align-items:center;gap:8px;}
+
+/* Stat Cards */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:20px;}
+.stat-card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:20px;position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s;box-shadow:var(--sh-xs);}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--r-lg) var(--r-lg) 0 0;}
+.stat-card::after{content:'';position:absolute;bottom:-20px;right:-16px;width:72px;height:72px;border-radius:50%;opacity:.08;}
+.stat-card.blue::before{background:linear-gradient(90deg,var(--blue),var(--blue-lt));} .stat-card.blue::after{background:var(--blue);}
+.stat-card.green::before{background:linear-gradient(90deg,var(--green),var(--green-lt));} .stat-card.green::after{background:var(--green);}
+.stat-card.amber::before{background:linear-gradient(90deg,var(--amber),var(--amber-lt));} .stat-card.amber::after{background:var(--amber);}
+.stat-card.gold::before{background:linear-gradient(90deg,var(--amber),var(--amber-lt));} .stat-card.gold::after{background:var(--amber);}
+.stat-ico{font-size:24px;margin-bottom:10px;display:block;}
+.stat-val{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;color:var(--text);font-family:'Space Grotesk',sans-serif;}
+.stat-lbl{font-size:11px;color:var(--text4);text-transform:uppercase;letter-spacing:1px;margin-top:5px;font-weight:600;}
+.stat-card.clickable{cursor:pointer;}
+.stat-card.clickable:hover{transform:translateY(-2px);box-shadow:var(--sh-md);}
+
+/* Buttons */
+.btn{padding:9px 16px;border-radius:var(--r-sm);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:all .15s;white-space:nowrap;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.btn:disabled{opacity:.45;cursor:not-allowed;}
+.btn-primary{background:var(--blue);color:#fff;box-shadow:var(--sh-blue);border:1px solid transparent;}
+.btn-primary:not(:disabled):hover{background:var(--blue-dk);box-shadow:var(--sh-blue-lg);transform:translateY(-1px);}
+.btn-ghost{background:var(--surface);border:var(--bdr-solid);color:var(--text3);}
+.btn-ghost:hover{background:var(--surface3);border-color:#C5CEEE;color:var(--text);}
+.btn-danger{background:var(--red-s);border:1px solid rgba(220,38,38,.18);color:var(--red);}
+.btn-green{background:var(--green-s);border:1px solid rgba(5,150,105,.18);color:var(--green);}
+.btn-sm{padding:5px 12px;font-size:12px;}
+.btn-loading{opacity:.7;pointer-events:none;}
+.btn-loading::after{content:'';width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;}
+
+/* Form Elements */
+.field{margin-bottom:14px;}
+.field-label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:5px;font-weight:700;}
+.field-inp,.field-sel{width:100%;background:var(--surface);border:1.5px solid #D4DBEF;border-radius:var(--r-sm);padding:9px 12px;font-size:14px;color:var(--text);transition:border-color .15s,box-shadow .15s;}
+.field-inp:focus,.field-sel:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-s10);}
+.field-inp::placeholder{color:var(--text5);}
+.field-sel{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%237B8BB5' d='M5 7L0 2h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px;}
+.field-error{font-size:11px;color:var(--red);margin-top:4px;font-weight:500;}
+.form-section{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--blue);margin:18px 0 10px;font-weight:700;}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:var(--r-full);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;}
+.badge-pending,.badge-new{background:var(--amber-s);color:var(--amber);border:1px solid rgba(217,119,6,.18);}
+.badge-preparing{background:var(--cyan-s);color:var(--cyan);border:1px solid rgba(8,145,178,.18);}
+.badge-ready,.badge-completed,.badge-paid,.badge-available,.badge-takeaway{background:var(--green-s);color:var(--green);border:1px solid rgba(5,150,105,.18);}
+.badge-delivered{background:rgba(5,150,105,.07);color:var(--green-lt);border:1px solid rgba(16,185,129,.18);}
+.badge-cancelled{background:var(--red-s);color:var(--red);border:1px solid rgba(220,38,38,.18);}
+.badge-dine-in,.badge-room-service{background:var(--blue-s10);color:var(--blue);border:1px solid rgba(0,87,255,.18);}
+.badge-awaiting_payment,.badge-reserved,.badge-cleaning{background:var(--violet-s);color:var(--violet);border:1px solid rgba(124,58,237,.18);}
+.badge-occupied,.badge-maintenance{background:var(--red-s);color:var(--red);border:1px solid rgba(220,38,38,.18);}
+
+/* Data Table */
+.data-table{width:100%;border-collapse:collapse;font-size:13px;}
+.data-table th{padding:9px 14px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text4);background:var(--surface2);border-bottom:var(--bdr-solid);font-weight:700;}
+.data-table td{padding:10px 14px;border-bottom:var(--bdr2);vertical-align:middle;color:var(--text2);}
+.data-table tr:last-child td{border-bottom:none;}
+.data-table tr:hover td{background:var(--blue-s06);}
+
+/* Modal */
+.modal-ov{position:fixed;inset:0;z-index:1000;background:rgba(10,18,37,.55);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .18s ease;}
+.modal-box{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-xl);padding:28px;width:100%;max-width:500px;max-height:90vh;overflow-y:auto;position:relative;box-shadow:var(--sh-xl);animation:floatIn .26s cubic-bezier(.22,1,.36,1);}
+.modal-box::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),var(--blue-lt));border-radius:var(--r-xl) var(--r-xl) 0 0;}
+.modal-title{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.modal-sub{font-size:12px;color:var(--text4);margin-bottom:20px;}
+.modal-actions{display:flex;gap:8px;margin-top:20px;justify-content:flex-end;}
+
+/* Toast */
+.toast-stack{position:fixed;bottom:24px;right:24px;z-index:9000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:360px;pointer-events:none;}
+.toast{display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:var(--r-md);font-size:13px;font-weight:600;line-height:1.4;box-shadow:var(--sh-lg);animation:slideInRight .22s ease;pointer-events:auto;cursor:pointer;border:var(--bdr-solid);}
+.toast-success{background:#F0FDF8;border-color:rgba(5,150,105,.25);color:var(--green);}
+.toast-error{background:#FFF4F4;border-color:rgba(220,38,38,.25);color:var(--red);}
+.toast-info{background:#EEF4FF;border-color:rgba(0,87,255,.20);color:var(--blue);}
+.toast-warning{background:#FFFBEB;border-color:rgba(217,119,6,.25);color:var(--amber);}
+
+/* Login */
+.login-page{display:flex;min-height:100vh;overflow:hidden;}
+.login-panel-left{flex:1;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:60px 56px;position:relative;overflow:hidden;}
+.login-panel-left::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 60% 50% at 20% 30%,rgba(0,87,255,.25) 0%,transparent 65%),radial-gradient(ellipse 40% 35% at 85% 75%,rgba(124,58,237,.15) 0%,transparent 55%);}
+.login-panel-left::after{content:'';position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.06) 1px,transparent 1px);background-size:28px 28px;pointer-events:none;}
+.login-left-inner{position:relative;z-index:1;max-width:400px;width:100%;}
+.login-logo{display:flex;align-items:center;gap:12px;margin-bottom:56px;}
+.login-logo-mark{width:44px;height:44px;background:var(--blue);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:var(--sh-blue-lg);}
+.login-logo-text{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:#fff;}
+.login-hero{font-family:'Space Grotesk',sans-serif;font-size:clamp(30px,4vw,42px);font-weight:700;color:#fff;line-height:1.18;letter-spacing:-.5px;margin-bottom:18px;}
+.login-hero span{color:var(--blue-ult);}
+.login-hero-sub{font-size:15px;color:rgba(255,255,255,.55);line-height:1.75;margin-bottom:44px;}
+.login-features{display:flex;flex-direction:column;gap:14px;}
+.login-feat{display:flex;align-items:center;gap:14px;padding:12px 16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:var(--r-sm);}
+.login-feat-ico{width:32px;height:32px;border-radius:8px;background:var(--blue-s15);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+.login-feat-txt{font-size:13px;color:rgba(255,255,255,.70);font-weight:500;}
+.login-panel-right{width:440px;flex-shrink:0;background:var(--surface);display:flex;align-items:center;justify-content:center;padding:40px 44px;overflow-y:auto;box-shadow:-8px 0 40px rgba(0,14,60,.12);}
+.login-form-inner{width:100%;max-width:340px;animation:floatIn .5s cubic-bezier(.22,1,.36,1);}
+.login-form-tag{display:inline-block;background:var(--blue-s10);border:1px solid rgba(0,87,255,.15);border-radius:var(--r-full);padding:4px 12px;font-size:11px;font-weight:700;color:var(--blue);letter-spacing:1px;text-transform:uppercase;margin-bottom:20px;}
+.login-form-title{font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;color:var(--text);letter-spacing:-.4px;margin-bottom:6px;}
+.login-form-sub{font-size:13px;color:var(--text4);margin-bottom:28px;}
+.login-card{background:var(--surface2);border:var(--bdr-solid);border-radius:var(--r-lg);padding:24px;box-shadow:var(--sh-sm);}
+.login-hint{margin-top:16px;font-size:11px;color:var(--text5);text-align:center;line-height:1.8;}
+
+/* Order Cards */
+.orders-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;}
+.order-card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);overflow:hidden;transition:box-shadow .15s,transform .15s;box-shadow:var(--sh-xs);}
+.order-card:hover{box-shadow:var(--sh-md);transform:translateY(-1px);}
+.order-card.new{border-top:3px solid var(--amber);}
+.order-card.preparing{border-top:3px solid var(--blue-lt);}
+.order-card.ready{border-top:3px solid var(--green);}
+.order-card.completed{border-top:3px solid #D4DBEF;opacity:.8;}
+.order-card.cancelled{border-top:3px solid var(--red);opacity:.7;}
+.order-hd{padding:12px 14px;background:var(--surface2);border-bottom:var(--bdr-solid);}
+.order-num{font-size:10px;color:var(--text4);font-weight:600;letter-spacing:.5px;}
+.order-cust{font-size:15px;font-weight:700;font-family:'Space Grotesk',sans-serif;margin:2px 0;color:var(--text);}
+.order-meta{font-size:11px;color:var(--text4);display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.order-body{padding:12px 14px;}
+.order-items-list{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;}
+.item-chip{background:var(--blue-s06);border:1px solid rgba(0,87,255,.12);padding:3px 9px;border-radius:var(--r-full);font-size:11px;color:var(--blue);}
+.order-totals{display:flex;justify-content:space-between;font-size:12px;color:var(--text4);margin-bottom:10px;}
+.order-grand{font-size:17px;font-weight:700;color:var(--blue);font-family:'Space Grotesk',sans-serif;}
+.status-btn{flex:1;min-width:70px;padding:6px 5px;border-radius:var(--r-sm);font-size:10px;font-weight:700;text-align:center;cursor:pointer;background:var(--surface3);border:var(--bdr-solid);color:var(--text4);transition:all .12s;}
+.status-btn.active-state{border-color:rgba(0,87,255,.3);color:var(--blue);background:var(--blue-s10);}
+.status-btn:active{transform:scale(.94);}
+
+/* Menu */
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;}
+.menu-item-card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:16px;cursor:pointer;transition:all .15s;position:relative;overflow:hidden;box-shadow:var(--sh-xs);}
+.menu-item-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;}
+.menu-item-card.available::before{background:var(--green);}
+.menu-item-card.low-stock::before{background:var(--amber);}
+.menu-item-card.out-stock::before{background:var(--red);}
+.menu-item-card:hover{box-shadow:var(--sh-md);transform:translateY(-1px);border-color:#C5CEEE;}
+.mi-name{font-size:14px;font-weight:700;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;color:var(--text);}
+.mi-desc{font-size:11px;color:var(--text4);margin-bottom:10px;line-height:1.5;}
+.mi-footer{display:flex;align-items:center;justify-content:space-between;}
+.mi-price{font-size:17px;font-weight:700;color:var(--blue);font-family:'Space Grotesk',sans-serif;}
+.mi-stock{font-size:10px;padding:2px 8px;border-radius:var(--r-full);font-weight:700;}
+.mi-stock.ok{background:var(--green-s);color:var(--green);}
+.mi-stock.low{background:var(--amber-s);color:var(--amber);}
+.mi-stock.out{background:var(--red-s);color:var(--red);}
+
+/* Rooms */
+.rooms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;}
+.room-card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:16px;transition:all .15s;box-shadow:var(--sh-xs);}
+.room-card:hover{box-shadow:var(--sh-md);transform:translateY(-1px);}
+.room-card.occupied{border-left:4px solid var(--red);}
+.room-card.vacant{border-left:4px solid var(--green);}
+.room-card.maintenance{border-left:4px solid var(--amber);}
+.room-number{font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;color:var(--blue);margin-bottom:4px;}
+.room-type{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:var(--text4);font-weight:600;}
+.room-guest{font-size:13px;font-weight:700;margin:8px 0 3px;color:var(--text);}
+.room-dates{font-size:11px;color:var(--text4);}
+.room-actions{display:flex;gap:6px;margin-top:12px;}
+
+/* Invoice */
+.invoice-box{background:#fff;color:#0A1225;border-radius:var(--r-lg);padding:36px;max-width:700px;margin:0 auto;font-family:'DM Sans',sans-serif;}
+.inv-hotel{text-align:center;margin-bottom:24px;}
+.inv-hotel h1{font-family:'Space Grotesk',sans-serif;font-size:26px;color:var(--navy);}
+.inv-hotel p{font-size:12px;color:var(--text4);}
+.inv-divider{height:2px;background:linear-gradient(90deg,transparent,var(--blue),transparent);margin:18px 0;}
+.inv-row{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;color:var(--text3);}
+.inv-total-row{display:flex;justify-content:space-between;font-size:16px;font-weight:700;padding:8px 0;color:var(--navy);border-top:2px solid var(--blue);margin-top:8px;}
+.inv-items-table{width:100%;border-collapse:collapse;font-size:12px;margin:14px 0;}
+.inv-items-table th{background:var(--surface2);padding:7px 12px;text-align:left;border-bottom:var(--bdr-solid);font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text4);}
+.inv-items-table td{padding:7px 12px;border-bottom:var(--bdr2);}
+
+/* Search */
+.search-bar{background:var(--surface);border:1.5px solid #D4DBEF;border-radius:var(--r-md);padding:9px 14px;font-size:14px;color:var(--text);width:100%;transition:border-color .18s,box-shadow .18s;}
+.search-bar::placeholder{color:var(--text5);}
+.search-bar:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-s10);outline:none;}
+
+/* Cat chips */
+.cat-chip{flex-shrink:0;padding:7px 16px;border-radius:var(--r-full);border:1.5px solid #D4DBEF;background:var(--surface);color:var(--text3);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;transition:all .15s;font-family:inherit;}
+.cat-chip:hover{border-color:#A5B4D8;color:var(--text2);}
+.cat-chip.active{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:var(--sh-blue);}
+
+/* Create order layout */
+.co-layout{display:grid;grid-template-columns:1fr 1px 300px;gap:0 16px;height:500px;overflow:hidden;}
+.co-menu-col{min-width:0;overflow:hidden;display:flex;flex-direction:column;}
+.co-divider{background:var(--bdr-solid);width:1px;}
+.co-cart-col{min-width:0;overflow:hidden;display:flex;flex-direction:column;}
+
+/* Alert */
+.alert{padding:12px 16px;border-radius:var(--r-sm);font-size:12px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;font-weight:600;}
+.alert-info{background:#EEF4FF;border:1px solid rgba(0,87,255,.18);color:var(--blue);}
+
+/* Spinner */
+.spinner{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid rgba(0,87,255,.12);border-top-color:var(--blue);animation:spin .9s linear infinite;}
+
+/* Empty state */
+.empty{text-align:center;padding:48px 16px;color:var(--text4);}
+.empty-ico{font-size:48px;opacity:.4;margin-bottom:14px;}
+.empty-txt{font-size:13px;line-height:1.9;}
+
+/* ── WALKTHROUGH ── */
+.wt-overlay{position:fixed;inset:0;z-index:8000;pointer-events:none;}
+.wt-spotlight{position:fixed;pointer-events:none;border:2px solid rgba(0,87,255,.7);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.52);transition:all .25s ease;z-index:8000;}
+.wt-tooltip{position:fixed;z-index:8001;width:320px;background:var(--navy);border:1px solid rgba(0,87,255,.35);border-radius:var(--r-xl);padding:20px;box-shadow:0 24px 64px rgba(0,14,60,.6);pointer-events:auto;}
+.wt-tooltip::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),var(--violet-lt));border-radius:var(--r-xl) var(--r-xl) 0 0;}
+.wt-badge{display:inline-flex;align-items:center;background:var(--blue-s15);border:1px solid rgba(0,87,255,.3);color:var(--blue-ult);border-radius:var(--r-full);padding:3px 10px;font-size:10px;font-weight:700;letter-spacing:.5px;margin-bottom:12px;text-transform:uppercase;}
+.wt-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#fff;margin-bottom:8px;}
+.wt-desc{font-size:12px;color:rgba(255,255,255,.60);line-height:1.65;margin-bottom:16px;}
+.wt-dots{display:flex;gap:5px;margin-bottom:14px;flex-wrap:wrap;}
+.wt-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.18);transition:all .2s;}
+.wt-dot.active{background:var(--blue-ult);width:16px;border-radius:3px;}
+.wt-dot.done{background:var(--blue);}
+.wt-actions{display:flex;gap:8px;align-items:center;}
+.wt-next-btn{background:var(--blue);color:#fff;border:none;border-radius:var(--r-sm);padding:9px 20px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .15s;flex:1;text-align:center;}
+.wt-next-btn:hover{background:var(--blue-dk);}
+.wt-skip-btn{background:none;border:none;color:rgba(255,255,255,.30);font-size:11px;cursor:pointer;font-family:inherit;padding:4px;}
+.wt-skip-btn:hover{color:rgba(255,255,255,.60);}
+
+/* ── Demo Tab Bar ── */
+.demo-tab-bar{position:fixed;top:0;left:0;right:0;z-index:9500;display:none;align-items:center;background:var(--navy);border-bottom:1px solid rgba(0,87,255,.2);height:44px;padding:0 16px;gap:8px;box-shadow:0 2px 12px rgba(0,14,60,.3);}
+.demo-tab-bar.visible{display:flex;}
+.demo-tab-brand{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:rgba(255,255,255,.4);letter-spacing:-.2px;margin-right:4px;flex-shrink:0;}
+.demo-tab{padding:5px 14px;border-radius:var(--r-full);font-size:12px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;border:1.5px solid rgba(255,255,255,.12);background:transparent;color:rgba(255,255,255,.45);transition:all .15s;white-space:nowrap;}
+.demo-tab:hover{border-color:rgba(255,255,255,.3);color:rgba(255,255,255,.75);}
+.demo-tab.active{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 2px 10px rgba(0,87,255,.35);}
+.demo-tab-rest{margin-left:auto;padding:4px 12px;border-radius:var(--r-full);font-size:11px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;border:1px solid rgba(255,255,255,.10);background:transparent;color:rgba(255,255,255,.25);transition:all .15s;}
+.demo-tab-rest:hover{color:rgba(255,255,255,.6);}
+
+/* ── Admin shell offset when tab bar visible ── */
+.admin-wrap{position:fixed;top:44px;left:0;right:0;bottom:0;overflow:hidden;display:none;flex-direction:column;}
+.admin-wrap.active{display:flex;}
+/* ── Customer QR page wrap ── */
+.cust-wrap{position:fixed;top:44px;left:0;right:0;bottom:0;overflow-y:auto;background:var(--bg);display:none;}
+.cust-wrap.active{display:block;}
+
+/* ── Customer QR exact CSS from global.css ── */
+.cust-page{min-height:100%;background:var(--bg);padding-bottom:100px;}
+.cust-hero{background:linear-gradient(160deg,var(--navy) 0%,var(--navy2) 60%,var(--navy3) 100%);padding:32px 20px 26px;text-align:center;position:relative;overflow:hidden;}
+.cust-hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 60% 60% at 50% 100%,rgba(0,87,255,.25) 0%,transparent 70%);}
+.cust-hero::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,87,255,.6),transparent);}
+.cust-hero-name{font-family:'Space Grotesk',sans-serif;font-size:clamp(22px,6vw,32px);font-weight:700;color:#fff;margin-bottom:6px;position:relative;}
+.cust-hero-sub{font-size:12px;color:rgba(255,255,255,.55);position:relative;}
+.cust-cat-nav{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;scrollbar-width:none;border-bottom:var(--bdr-solid);background:var(--surface);position:sticky;top:0;z-index:10;box-shadow:var(--sh-sm);}
+.cust-cat-nav::-webkit-scrollbar{display:none;}
+.cust-items{padding:16px;}
+.cust-item-card{display:flex;gap:14px;align-items:center;background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:14px;margin-bottom:8px;cursor:pointer;transition:all .15s;box-shadow:var(--sh-xs);}
+.cust-item-card:hover{box-shadow:var(--sh-md);border-color:#C5CEEE;}
+.cust-item-card:active{transform:scale(.99);}
+.cust-item-info{flex:1;min-width:0;}
+.cust-item-name{font-size:15px;font-weight:700;font-family:'Space Grotesk',sans-serif;color:var(--text);}
+.cust-item-desc{font-size:11px;color:var(--text4);margin-top:3px;line-height:1.4;}
+.cust-item-price{font-size:17px;font-weight:700;color:var(--blue);white-space:nowrap;font-family:'Space Grotesk',sans-serif;}
+.cust-fab{position:fixed;bottom:24px;right:20px;z-index:8000;width:60px;height:60px;border-radius:50%;background:var(--blue);border:none;display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:var(--sh-blue-lg);transition:transform .15s;cursor:pointer;}
+.cust-fab:hover{transform:scale(1.08);}
+.cust-fab-badge{position:absolute;top:-4px;right:-4px;background:var(--red-lt);color:#fff;font-size:10px;font-weight:900;min-width:22px;height:22px;border-radius:var(--r-full);border:2px solid var(--bg);display:flex;align-items:center;justify-content:center;padding:0 4px;}
+.qr-phone-frame{max-width:400px;margin:0 auto;}
+
+/* Demo Landing */
+.demo-landing{position:fixed;inset:0;z-index:9000;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:20px;}
+.demo-landing::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(0,87,255,.2) 0%,transparent 60%),radial-gradient(ellipse 50% 60% at 100% 100%,rgba(124,58,237,.15) 0%,transparent 55%);}
+.demo-landing::after{content:'';position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;}
+.demo-inner{position:relative;z-index:1;max-width:680px;width:100%;text-align:center;}
+.demo-logo{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:48px;}
+.demo-mark{width:56px;height:56px;background:linear-gradient(135deg,var(--blue),var(--blue-dk));border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:var(--sh-blue-lg),0 0 0 1px rgba(255,255,255,.1);}
+.demo-name{font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;color:#fff;}
+.demo-tagline{font-family:'Space Grotesk',sans-serif;font-size:clamp(24px,5vw,38px);font-weight:700;color:#fff;line-height:1.2;letter-spacing:-.5px;margin-bottom:16px;}
+.demo-tagline span{color:var(--blue-ult);}
+.demo-sub{font-size:15px;color:rgba(255,255,255,.50);line-height:1.75;margin-bottom:44px;max-width:500px;margin-left:auto;margin-right:auto;}
+.demo-pills{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:44px;}
+.demo-pill{display:flex;align-items:center;gap:7px;padding:7px 16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:var(--r-full);font-size:12px;color:rgba(255,255,255,.65);font-weight:500;}
+.demo-start-btn{background:var(--blue);color:#fff;border:none;border-radius:var(--r-md);padding:16px 40px;font-size:16px;font-weight:700;cursor:pointer;font-family:'Space Grotesk',sans-serif;box-shadow:var(--sh-blue-lg);transition:all .2s;display:inline-flex;align-items:center;gap:10px;}
+.demo-start-btn:hover{background:var(--blue-dk);transform:translateY(-2px);box-shadow:0 12px 40px rgba(0,87,255,.45);}
+.demo-note{margin-top:20px;font-size:11px;color:rgba(255,255,255,.25);}
+
+/* Animations */
+@keyframes floatIn{from{opacity:0;transform:translateY(16px) scale(.98);}to{opacity:1;transform:none;}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes slideInRight{from{opacity:0;transform:translateX(14px);}to{opacity:1;transform:none;}}
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes contentFadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+@media(max-width:900px){.login-panel-left{display:none;}.login-panel-right{width:100%;padding:36px 28px;}}
+@media(max-width:768px){
+  :root{--top:54px;}
+  .sidebar{display:none!important;}
+  .topbar{padding:0 14px;}
+  .topbar-brand{width:auto;padding:0 14px;}
+  .topbar-clock{display:none;}
+  .page-body{padding:12px 14px 76px;}
+  .stats-grid{grid-template-columns:repeat(2,1fr);gap:10px;}
+  .orders-grid{grid-template-columns:1fr;}
+  .menu-grid{grid-template-columns:repeat(2,1fr);}
+  .rooms-grid{grid-template-columns:repeat(2,1fr);}
+  .modal-ov{padding:0;align-items:flex-end;}
+  .modal-box{max-width:100%;width:100%;max-height:92dvh;border-radius:var(--r-xl) var(--r-xl) 0 0;padding:18px 18px 24px;}
+  .modal-actions{flex-direction:column-reverse;}
+  .modal-actions .btn{width:100%;justify-content:center;}
+  .co-layout{grid-template-columns:1fr;height:auto;gap:0;}
+  .co-divider{display:none;}
+}
+/* Fix orders grid overflow */
+</style>
+</head>
+<body>
+<div id="demo-tab-bar" class="demo-tab-bar">
+  <span class="demo-tab-brand">🏨 Netra POS</span>
+  <button class="demo-tab active" id="tab-admin" onclick="switchTab('admin')">🖥️ Admin Panel</button>
+  <button class="demo-tab" id="tab-customer" onclick="switchTab('customer')">📱 Customer QR Menu</button>
+  <button class="demo-tab-rest" onclick="doRestart()">↺ Restart</button>
+</div>
+<div id="admin-wrap" class="admin-wrap active">
+  <div id="root"></div>
+</div>
+<div id="cust-wrap" class="cust-wrap"></div>
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+/* ══════════════════════════════════════════
+   MOCK DATA (mirrors real app structure)
+══════════════════════════════════════════ */
+const HOTEL = {name:'Grand Netra Hotel',address:'MG Road, Bengaluru, KA 560001',phone:'+91 98765 43210',gstin:'29AABCN1234A1Z5'};
+
+let ORDERS = [
+  {id:1,order_number:'ORD-0041',guest_name:'',table_number:'4',order_type:'dine-in',status:'new',payment_status:'pending',total_amount:648,subtotal:580,tax_amount:68,created_at:new Date(Date.now()-8*60000).toISOString(),items:[{item_name:'Paneer Butter Masala',quantity:1},{item_name:'Garlic Naan',quantity:2},{item_name:'Mango Lassi',quantity:1}],notes:''},
+  {id:2,order_number:'ORD-0040',guest_name:'Priya S',table_number:'',order_type:'takeaway',status:'preparing',payment_status:'pending',total_amount:420,subtotal:377,tax_amount:43,created_at:new Date(Date.now()-18*60000).toISOString(),items:[{item_name:'Dal Makhani',quantity:1},{item_name:'Butter Roti',quantity:3}],notes:'Less spicy'},
+  {id:3,order_number:'ORD-0039',guest_name:'Rahul M',table_number:'2',order_type:'dine-in',status:'ready',payment_status:'pending',total_amount:890,subtotal:797,tax_amount:93,created_at:new Date(Date.now()-25*60000).toISOString(),items:[{item_name:'Chicken Tikka',quantity:1},{item_name:'Veg Biryani',quantity:2}],notes:''},
+  {id:4,order_number:'ORD-0038',guest_name:'',table_number:'7',order_type:'dine-in',status:'completed',payment_status:'paid',total_amount:1240,subtotal:1112,tax_amount:128,created_at:new Date(Date.now()-90*60000).toISOString(),items:[{item_name:'Mutton Biryani',quantity:2},{item_name:'Gulab Jamun',quantity:2}],notes:''},
+];
+
+const MENU_GROUPS = [
+  {id:'c1',name:'Main Course',items:[
+    {id:'m1',name:'Paneer Butter Masala',description:'Cottage cheese in rich tomato gravy',price:280,gst_percentage:5,stock_quantity:18,category_id:'c1'},
+    {id:'m2',name:'Dal Makhani',description:'Slow-cooked black lentils',price:220,gst_percentage:5,stock_quantity:25,category_id:'c1'},
+    {id:'m3',name:'Chicken Tikka Masala',description:'Tender chicken in spiced masala',price:340,gst_percentage:5,stock_quantity:12,category_id:'c1'},
+    {id:'m4',name:'Veg Biryani',description:'Fragrant basmati rice with vegetables',price:260,gst_percentage:5,stock_quantity:3,category_id:'c1'},
+    {id:'m5',name:'Mutton Biryani',description:'Dum-cooked mutton biryani',price:380,gst_percentage:5,stock_quantity:8,category_id:'c1'},
+  ]},
+  {id:'c2',name:'Breads',items:[
+    {id:'m6',name:'Garlic Naan',description:'Leavened bread with garlic butter',price:60,gst_percentage:5,stock_quantity:50,category_id:'c2'},
+    {id:'m7',name:'Butter Roti',description:'Whole wheat flatbread with butter',price:30,gst_percentage:5,stock_quantity:60,category_id:'c2'},
+  ]},
+  {id:'c3',name:'Beverages',items:[
+    {id:'m8',name:'Mango Lassi',description:'Sweet yoghurt drink with mango pulp',price:120,gst_percentage:5,stock_quantity:20,category_id:'c3'},
+    {id:'m9',name:'Cold Coffee',description:'Blended cold coffee with ice cream',price:140,gst_percentage:5,stock_quantity:15,category_id:'c3'},
+    {id:'m10',name:'Fresh Lime Soda',description:'Lime soda with black salt',price:80,gst_percentage:5,stock_quantity:30,category_id:'c3'},
+  ]},
+  {id:'c4',name:'Desserts',items:[
+    {id:'m11',name:'Gulab Jamun',description:'Soft milk-solid dumplings in syrup',price:100,gst_percentage:5,stock_quantity:22,category_id:'c4'},
+    {id:'m12',name:'Mango Kulfi',description:'Traditional Indian frozen dessert',price:130,gst_percentage:5,stock_quantity:2,category_id:'c4'},
+  ]},
+];
+
+const ROOMS = [
+  {id:'r1',room_number:'101',room_type:'Standard',status:'occupied',guest_name:'Amit Patel',check_in:'2026-03-10',check_out:'2026-03-14',total_due:4800},
+  {id:'r2',room_number:'102',room_type:'Deluxe',status:'vacant',guest_name:'',check_in:'',check_out:'',total_due:0},
+  {id:'r3',room_number:'201',room_type:'Suite',status:'occupied',guest_name:'Sunita Rao',check_in:'2026-03-11',check_out:'2026-03-15',total_due:12000},
+  {id:'r4',room_number:'202',room_type:'Deluxe',status:'maintenance',guest_name:'',check_in:'',check_out:'',total_due:0},
+  {id:'r5',room_number:'301',room_type:'Executive',status:'vacant',guest_name:'',check_in:'',check_out:'',total_due:0},
+  {id:'r6',room_number:'302',room_type:'Standard',status:'occupied',guest_name:'Deepak Kumar',check_in:'2026-03-12',check_out:'2026-03-13',total_due:2400},
+];
+
+const STAFF = [
+  {id:'s1',name:'Ravi Nair',role:'kitchen',phone_number:'9876543210',is_active:true},
+  {id:'s2',name:'Meena Joshi',role:'reception',phone_number:'9876543211',is_active:true},
+  {id:'s3',name:'Kiran Verma',role:'housekeeping',phone_number:'9876543212',is_active:true},
+  {id:'s4',name:'Suresh Reddy',role:'manager',phone_number:'9876543213',is_active:true},
+  {id:'s5',name:'Lakshmi Pillai',role:'kitchen',phone_number:'9876543214',is_active:false},
+];
+
+const DAILY = {total_orders:47,completed_orders:39,cancelled_orders:3,gross_sales:28640,collected:26200,total_tax:2812};
+
+/* ══════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════ */
+function INR(v){const n=parseFloat(v)||0;return '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function mkBadge(status){const cls='badge badge-'+(status||'').toLowerCase().replace(/[\s_]+/g,'-');return `<span class="${cls}">${(status||'').replace(/_/g,' ')}</span>`;}
+function elMin(iso){return Math.floor((Date.now()-new Date(iso))/60000);}
+function elColor(m){return m<10?'var(--green)':m<20?'var(--amber)':'var(--red)';}
+
+/* ══════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════ */
+function toast(msg,type='info'){
+  const stack=document.getElementById('toastStack');
+  if(!stack)return;
+  const t=document.createElement('div');
+  t.className=`toast toast-${type}`;
+  t.textContent=msg;
+  t.onclick=()=>t.remove();
+  stack.appendChild(t);
+  setTimeout(()=>t.remove(),3500);
+}
+
+/* ══════════════════════════════════════════
+   APP STATE
+══════════════════════════════════════════ */
+let page='login';
+let cart=[];
+let wtStep=0;
+let wtActive=false;
+
+/* ══════════════════════════════════════════
+   WALKTHROUGH STEPS
+   — Only steps matching real pages/features
+══════════════════════════════════════════ */
+const STEPS=[
+  // 0
+  {title:'Login — Staff Portal',
+   desc:'This is the Netra POS login page. Staff enter their email and password to sign in. The left panel shows key features; the right panel has the login form.',
+   sel:'#login-card',place:'right'},
+  // 1
+  {title:'Dashboard — Live Overview',
+   desc:'After login you land on the Dashboard. It shows today\'s order counts, revenue collected, GST, and active orders — all updating in real time.',
+   sel:'#stat-grid',place:'below'},
+  // 2
+  {title:'Stat Cards',
+   desc:'Each card shows a key metric for today. Click any card to jump to the related page — e.g. click Revenue to go to Reports.',
+   sel:'#stat-grid',place:'below'},
+  // 3
+  {title:'Live Incoming Orders',
+   desc:'New orders appear in this table as they come in. It auto-refreshes every 8 seconds so you never miss an order.',
+   sel:'#dash-orders-table',place:'below'},
+  // 4
+  {title:'Room Pending Dues',
+   desc:'This panel shows rooms with outstanding balances so your front desk can follow up quickly.',
+   sel:'#dash-dues-card',place:'left'},
+  // 5 — navigate to orders
+  {title:'Orders Page',
+   desc:'Let\'s go to the Orders page. Here you see all dine-in and takeaway orders. You can filter by status, type, and date.',
+   sel:'#nav-orders',place:'right',onEnter:'navOrders'},
+  // 6
+  {title:'Active Order Cards',
+   desc:'Each card shows the order number, customer/table, items, amount, and elapsed time. Top border colours: amber = new, blue = preparing, green = ready.',
+   sel:'#first-order-card',place:'right'},
+  // 7
+  {title:'One-click Status Advance',
+   desc:'The teal "▶ Start Prep" button advances an order to the next status with one click — no dropdowns needed.',
+   sel:'#first-advance-btn',place:'below'},
+  // 8
+  {title:'Status Buttons',
+   desc:'The full status row lets you jump directly to any status — New, Prep, Ready, Delivered, Done, or Cancel.',
+   sel:'#first-status-row',place:'below'},
+  // 9
+  {title:'Invoice & Payment',
+   desc:'"🧾 Invoice" generates a printable GST invoice. "💳 Pay" opens the payment modal to record cash, card, or UPI.',
+   sel:'#first-order-actions',place:'above'},
+  // 10 — navigate to menu
+  {title:'Menu Management',
+   desc:'Let\'s look at the Menu page where you manage your food and beverage catalogue.',
+   sel:'#nav-menu',place:'right',onEnter:'navMenu'},
+  // 11
+  {title:'Category Chips',
+   desc:'Use these chips to filter items by category — Main Course, Breads, Beverages, Desserts.',
+   sel:'#menu-cat-chips',place:'below'},
+  // 12
+  {title:'Menu Item Cards',
+   desc:'Each card shows name, description, price, GST%, and current stock. Left border: green = available, amber = low stock (≤5), red = out of stock.',
+   sel:'#first-menu-card',place:'right'},
+  // 13 — navigate to rooms
+  {title:'Rooms Module',
+   desc:'The Rooms page handles guest check-in, checkout, room billing, and housekeeping requests.',
+   sel:'#nav-rooms',place:'right',onEnter:'navRooms'},
+  // 14
+  {title:'Room Status Cards',
+   desc:'Each card shows room number, type, guest name, and outstanding balance. Left border: green = vacant, red = occupied, amber = maintenance.',
+   sel:'#first-room-card',place:'right'},
+  // 15 — navigate to staff
+  {title:'Staff Management',
+   desc:'The Staff page manages operational staff — kitchen, housekeeping, maintenance, reception. Assign them to orders and rooms for accountability.',
+   sel:'#nav-staff',place:'right',onEnter:'navStaff'},
+  // 16
+  {title:'Staff List',
+   desc:'Each row shows the staff member\'s role, phone number, and active status. Admins can enable/disable accounts and edit details.',
+   sel:'#staff-list',place:'below'},
+  // 17 — navigate to reports
+  {title:'Reports',
+   desc:'The Reports page has Daily, Items, GST, Payments, Inventory, and Room Dues tabs — all exportable to CSV.',
+   sel:'#nav-reports',place:'right',onEnter:'navReports'},
+  // 18
+  {title:'Daily Sales Report',
+   desc:'The Daily tab shows gross sales, collected revenue, GST, and payment-mode breakdown for any date range. One-click presets for Today, This Week, This Month.',
+   sel:'#reports-daily-card',place:'below'},
+  // 19
+  {title:'You\'re all set! 🎉',
+   desc:'That\'s the full Netra POS walkthrough — Orders, Menu, Rooms, Staff, and Reports. Click "Restart" to run the tour again.',
+   sel:null,place:'center'},
+];
+
+/* ══════════════════════════════════════════
+   WALKTHROUGH ENGINE
+   One function: showStep(n)
+   1. Navigate if needed (rebuild DOM)
+   2. Wait for DOM, then position tooltip
+   Never splits across multiple functions.
+══════════════════════════════════════════ */
+const NAV_PAGE = {navOrders:'orders',navMenu:'menu',navRooms:'rooms',navStaff:'staff',navReports:'reports'};
+
+function showStep(n){
+  if(!wtActive) return;
+  if(n>=STEPS.length){ wtHide(); doRestart(); return; }
+  wtStep = n;
+  const step = STEPS[n];
+
+  // If this step needs a page change, navigate first, then position after render
+  if(step.onEnter && NAV_PAGE[step.onEnter] && page !== NAV_PAGE[step.onEnter]){
+    page = NAV_PAGE[step.onEnter];
+    renderApp();
+    // Wait for DOM to fully paint before positioning
+    setTimeout(()=>_positionTooltip(step), 80);
+    return;
+  }
+  _positionTooltip(step);
+}
+
+function _positionTooltip(step){
+  const overlay = document.getElementById('wt-overlay');
+  const spotlight = document.getElementById('wt-spotlight');
+  const tooltip = document.getElementById('wt-tooltip');
+  if(!overlay||!spotlight||!tooltip) return;
+
+  overlay.style.display = 'block';
+  const target = step.sel ? document.querySelector(step.sel) : null;
+  const PAD=8, TW=320, TH=240, M=14;
+  const vw=window.innerWidth, vh=window.innerHeight;
+
+  if(target){
+    const r = target.getBoundingClientRect();
+    spotlight.style.cssText = `display:block;position:fixed;left:${r.left-PAD}px;top:${r.top-PAD}px;width:${r.width+PAD*2}px;height:${r.height+PAD*2}px;border-radius:12px;border:2px solid rgba(0,87,255,.7);box-shadow:0 0 0 9999px rgba(0,0,0,.52);transition:all .25s ease;pointer-events:none;`;
+    tooltip.style.transform = '';
+    tooltip.style.bottom = 'auto';
+    tooltip.style.right = 'auto';
+    let left, top;
+    if(step.place==='right' && r.right+M+TW < vw){
+      left=r.right+M; top=Math.max(M,Math.min(r.top,vh-TH-M));
+    } else if(step.place==='left' && r.left-M-TW > 0){
+      left=r.left-M-TW; top=Math.max(M,Math.min(r.top,vh-TH-M));
+    } else if(step.place==='above'){
+      left=Math.max(M,Math.min(r.left,vw-TW-M)); top=Math.max(M,r.top-TH-M);
+    } else {
+      left=Math.max(M,Math.min(r.left,vw-TW-M)); top=Math.min(r.bottom+M,vh-TH-M);
+    }
+    tooltip.style.left = left+'px';
+    tooltip.style.top  = top+'px';
+  } else {
+    spotlight.style.display='none';
+    tooltip.style.left='50%'; tooltip.style.top='50%';
+    tooltip.style.transform='translate(-50%,-50%)';
+  }
+
+  // Content
+  document.getElementById('wt-badge').textContent = 'Step '+(wtStep+1)+' of '+STEPS.length;
+  document.getElementById('wt-title').textContent = step.title;
+  document.getElementById('wt-desc').textContent  = step.desc;
+  const nextBtn = document.getElementById('wt-next');
+  if(nextBtn) nextBtn.textContent = wtStep===STEPS.length-1 ? 'Restart Demo →' : 'Next →';
+  const dotsEl = document.getElementById('wt-dots');
+  if(dotsEl){
+    dotsEl.innerHTML='';
+    for(let i=0;i<STEPS.length;i++){
+      const d=document.createElement('div');
+      d.className='wt-dot'+(i===wtStep?' active':i<wtStep?' done':'');
+      dotsEl.appendChild(d);
+    }
+  }
+}
+
+function wtNext(){
+  if(!wtActive) return;
+  showStep(wtStep+1);
+}
+
+function wtHide(){
+  const overlay=document.getElementById('wt-overlay');
+  if(overlay) overlay.style.display='none';
+  wtActive=false;
+}
+
+/* ══════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════ */
+function navTo(p){
+  page=p;
+  renderApp();
+  // Tour re-positioning after nav is handled by showStep, not here
+}
+
+/* ══════════════════════════════════════════
+   RENDER APP
+══════════════════════════════════════════ */
+function renderApp(){
+  const root=document.getElementById('root');
+  if(!root)return;
+
+  if(page==='login'){
+    root.innerHTML=renderLogin();
+    return;
+  }
+
+  const navItems=[
+    {id:'dashboard',icon:'📊',label:'Dashboard'},
+    {id:'orders',   icon:'📋',label:'Orders',badge:ORDERS.filter(o=>o.status==='new').length||''},
+    {id:'menu',     icon:'🍴',label:'Menu'},
+    {id:'rooms',    icon:'🏨',label:'Rooms'},
+    {id:'staff',    icon:'👥',label:'Staff'},
+    {id:'reports',  icon:'📈',label:'Reports'},
+  ];
+  const titles={dashboard:'Dashboard',orders:'Orders',menu:'Menu Management',rooms:'Rooms',staff:'Staff',reports:'Reports'};
+  const subs={
+    dashboard:'Grand Netra Hotel · '+new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}),
+    orders:'Manage dine-in and takeaway orders',
+    menu:'Manage categories and menu items',
+    rooms:'Room check-in, checkout & billing',
+    staff:'Operational staff & system accounts',
+    reports:'Sales, GST & inventory reports',
+  };
+
+  root.innerHTML=`
+    <div class="app-shell">
+      <div class="topbar">
+        <div class="topbar-brand">
+          <div class="brand-crest">🏨</div>
+          <div style="margin-left:10px">
+            <div class="brand-name">Netra POS</div>
+            <div class="brand-sub">Hotel Management</div>
+          </div>
+        </div>
+        <div class="topbar-clock" id="topbar-clock"></div>
+        <div class="topbar-right">
+          <div class="topbar-user">
+            <div class="user-av">RS</div>
+            <div><div class="user-nm">Raj Sharma</div><div class="user-rl">Admin</div></div>
+          </div>
+          <button class="sign-out-btn" onclick="doRestart()">Sign out</button>
+        </div>
+      </div>
+      <div class="main-body">
+        <div class="sidebar">
+          <div class="sidebar-section">Main Menu</div>
+          ${navItems.map(n=>`
+            <div id="nav-${n.id}" class="nav-item${page===n.id?' active':''}" onclick="navTo('${n.id}')">
+              <span class="nav-icon">${n.icon}</span>
+              <span>${n.label}</span>
+              ${n.badge?`<span class="nav-badge">${n.badge}</span>`:''}
+            </div>`).join('')}
+          <div class="sidebar-footer">
+            <div style="font-size:10px;color:rgba(255,255,255,.2);text-align:center;letter-spacing:1px">NETRA POS · DEMO</div>
+          </div>
+        </div>
+        <div class="page-area">
+          <div class="page-hd">
+            <div>
+              <div class="page-title">${titles[page]||''}</div>
+              <div class="page-sub">${subs[page]||''}</div>
+            </div>
+            ${page==='orders'?`<button class="btn btn-primary" onclick="openNewOrder()">+ New Order</button>`:''}
+            ${page==='rooms'?`<button class="btn btn-primary" onclick="toast('Check-in modal opens here','info')">+ Check In</button>`:''}
+            ${page==='staff'?`<button class="btn btn-primary" onclick="toast('Add staff modal opens here','info')">+ Add Staff</button>`:''}
+            ${page==='menu'?`<button class="btn btn-primary" onclick="toast('Add item modal opens here','info')">+ Add Item</button>`:''}
+          </div>
+          <div class="page-body" id="page-body">
+            ${renderPage()}
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  // Clock
+  (function tick(){const el=document.getElementById('topbar-clock');if(el)el.textContent=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});})();
+  setInterval(function(){const el=document.getElementById('topbar-clock');if(el)el.textContent=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);
+}
+
+function renderPage(){
+  switch(page){
+    case 'dashboard': return renderDashboard();
+    case 'orders':    return renderOrders();
+    case 'menu':      return renderMenu();
+    case 'rooms':     return renderRooms();
+    case 'staff':     return renderStaff();
+    case 'reports':   return renderReports();
+    default:          return '';
+  }
+}
+
+/* ══════════════════════════════════════════
+   LOGIN PAGE — exact from LoginPage.jsx
+══════════════════════════════════════════ */
+function renderLogin(){
+  return `<div class="login-page" style="height:100vh">
+    <div class="login-panel-left">
+      <div class="login-left-inner">
+        <div class="login-logo">
+          <div class="login-logo-mark">🏨</div>
+          <span class="login-logo-text">Netra POS</span>
+        </div>
+        <h1 class="login-hero">Run your hotel<br/><span>smarter, faster.</span></h1>
+        <p class="login-hero-sub">One platform for orders, rooms, staff and billing. Trusted by 500+ hotels across India.</p>
+        <div class="login-features">
+          ${[['📋','Real-time order & table management'],['🏨','Room check-in, checkout & billing'],['📊','GST-compliant invoices & reports'],['📱','QR menu — zero printing needed']].map(([i,t])=>`
+            <div class="login-feat"><div class="login-feat-ico">${i}</div><span class="login-feat-txt">${t}</span></div>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="login-panel-right">
+      <div class="login-form-inner">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:32px">
+          <select style="background:var(--blue-s10);border:1px solid rgba(0,87,255,.18);border-radius:8px;padding:6px 14px;color:var(--blue);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;appearance:none">
+            <option>🇬🇧 English</option>
+            <option>🇮🇳 हिन्दी</option>
+          </select>
+        </div>
+        <div class="login-form-tag">Staff Portal</div>
+        <h2 class="login-form-title">Welcome back</h2>
+        <p class="login-form-sub">Sign in to manage your hotel</p>
+        <div class="login-card" id="login-card">
+          <div class="field">
+            <label class="field-label">Email address</label>
+            <input class="field-inp" type="email" value="admin@grandnetra.com" placeholder="staff@hotel.com"/>
+          </div>
+          <div class="field">
+            <label class="field-label">Password</label>
+            <div style="position:relative">
+              <input class="field-inp" type="password" value="password123" placeholder="••••••••" style="padding-right:46px"/>
+              <button type="button" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text4);font-size:17px;cursor:pointer;padding:4px">👁️</button>
+            </div>
+          </div>
+          <button id="login-btn" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:14px;margin-top:4px" onclick="doLogin()">Sign in →</button>
+        </div>
+        <div class="login-hint">🔒 Authorized hotel staff only<br/>All sessions are encrypted &amp; monitored</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function doLogin(){
+  const btn=document.getElementById('login-btn');
+  if(btn){btn.classList.add('btn-loading');btn.textContent='';}
+  setTimeout(()=>{
+    page='dashboard';
+    renderApp();
+    if(wtActive) setTimeout(()=>showStep(wtStep+1), 80);
+  },700);
+}
+
+/* ══════════════════════════════════════════
+   DASHBOARD — from DashboardPage.jsx
+══════════════════════════════════════════ */
+function renderDashboard(){
+  const active=ORDERS.filter(o=>!['completed','cancelled'].includes(o.status));
+  const newOrd=ORDERS.filter(o=>o.status==='new');
+  const s=DAILY;
+  return `
+    <div id="stat-grid" class="stats-grid">
+      <div class="stat-card gold clickable" onclick="navTo('orders')">
+        <span class="stat-ico">📦</span><div class="stat-val">${s.total_orders}</div>
+        <div class="stat-lbl">Today's Orders</div>
+        <div style="font-size:9px;color:var(--text4);margin-top:2px;letter-spacing:.5px">${s.cancelled_orders} cancelled</div>
+      </div>
+      <div class="stat-card green clickable" onclick="navTo('orders')">
+        <span class="stat-ico">✅</span><div class="stat-val">${s.completed_orders}</div><div class="stat-lbl">Completed</div>
+      </div>
+      <div class="stat-card amber clickable" onclick="navTo('orders')">
+        <span class="stat-ico">⏳</span><div class="stat-val">${active.length}</div>
+        <div class="stat-lbl">Active</div>
+        <div style="font-size:9px;color:var(--text4);margin-top:2px">${active.length>0?'needs attention':'all clear'}</div>
+      </div>
+      <div class="stat-card blue clickable" onclick="navTo('reports')">
+        <span class="stat-ico">💰</span><div class="stat-val">${INR(s.collected)}</div><div class="stat-lbl">Revenue Collected</div>
+      </div>
+      <div class="stat-card green clickable" onclick="navTo('reports')">
+        <span class="stat-ico">📊</span><div class="stat-val">${INR(s.gross_sales)}</div><div class="stat-lbl">Gross Sales</div>
+      </div>
+      <div class="stat-card amber clickable" onclick="navTo('reports')">
+        <span class="stat-ico">🧾</span><div class="stat-val">${INR(s.total_tax)}</div><div class="stat-lbl">GST Collected</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px">
+      <div class="card" style="grid-column:1/3" id="dash-orders-table">
+        <div class="card-hd" style="display:flex;justify-content:space-between;align-items:center">
+          <span>⚡ New Incoming Orders</span>
+          ${newOrd.length>0?`<button class="btn btn-sm btn-primary" onclick="navTo('orders')">View All →</button>`:''}
+        </div>
+        ${newOrd.length===0
+          ?`<div style="padding:20px;text-align:center;color:var(--text4);font-size:13px">✅ No new orders</div>`
+          :`<table class="data-table">
+              <thead><tr><th>#</th><th>Customer</th><th>Type</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead>
+              <tbody>${newOrd.slice(0,5).map(o=>`
+                <tr style="cursor:pointer" onclick="navTo('orders')">
+                  <td style="font-family:monospace;font-size:11px">${o.order_number}</td>
+                  <td>
+                    <div style="font-weight:700;font-size:12px">${o.guest_name||(o.table_number?'Table '+o.table_number:'Takeaway')}</div>
+                    <div style="font-size:10px;color:var(--text4)">via staff</div>
+                  </td>
+                  <td>${mkBadge(o.order_type)}</td>
+                  <td style="font-weight:700;color:var(--blue)">${INR(o.total_amount)}</td>
+                  <td>${mkBadge(o.status)}</td>
+                  <td style="font-size:10px;color:var(--text4)">${new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>`}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card" id="dash-dues-card">
+          <div class="card-hd">🏨 Room Pending Dues</div>
+          <div style="padding:8px 14px">
+            ${ROOMS.filter(r=>r.total_due>0).slice(0,3).map(r=>`
+              <div style="padding:8px 0;font-size:12px;border-bottom:var(--bdr2)">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                  <div><span style="font-weight:700">Room ${r.room_number}</span>
+                  <div style="font-size:10px;color:var(--text4)">${r.guest_name}</div></div>
+                  <div style="text-align:right"><div style="color:var(--red);font-weight:700">${INR(r.total_due)}</div>
+                  <div style="font-size:10px;color:var(--text4)">balance due</div></div>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd">⚠️ Low Stock Items</div>
+          <div style="padding:8px 14px">
+            ${MENU_GROUPS.flatMap(g=>g.items).filter(i=>i.stock_quantity<=5).slice(0,4).map(i=>`
+              <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:12px;border-bottom:var(--bdr2)">
+                <span class="truncate" style="max-width:130px">${i.name}</span>
+                <span style="color:${i.stock_quantity===0?'var(--red)':'var(--amber)'};font-weight:700">${i.stock_quantity} left</span>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ══════════════════════════════════════════
+   ORDERS — from OrdersPage.jsx
+══════════════════════════════════════════ */
+function renderOrders(){
+  const active=ORDERS.filter(o=>!['completed','cancelled'].includes(o.status));
+  const history=ORDERS.filter(o=>['completed','cancelled'].includes(o.status));
+  return `
+    <div style="display:flex;gap:6px;margin-bottom:14px">
+      <button class="btn btn-primary btn-sm">📋 Orders</button>
+      <button class="btn btn-ghost btn-sm" onclick="toast('Tables view','info')">🪑 Tables</button>
+    </div>
+    <div style="position:relative;margin-bottom:10px">
+      <span style="position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:14px;pointer-events:none;z-index:1">🔍</span>
+      <input type="search" class="search-bar" style="padding-left:38px" placeholder="Search orders, guest, room, items…"/>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center">
+      <select class="field-sel" style="flex:1 1 110px;width:auto;min-width:0"><option>All Status</option>${['new','preparing','ready','delivered','completed','cancelled'].map(s=>`<option>${s}</option>`).join('')}</select>
+      <select class="field-sel" style="flex:1 1 110px;width:auto;min-width:0"><option>All Types</option><option>Dine In</option><option>Takeaway</option></select>
+      <input type="date" class="field-inp" style="flex:1 1 130px;width:auto;min-width:0" value="${new Date().toISOString().slice(0,10)}"/>
+      <button class="btn btn-ghost btn-sm" style="flex-shrink:0" onclick="renderApp()">↻</button>
+    </div>
+    ${active.length>0?`
+      <div class="form-section">Active Orders (${active.length})</div>
+      <div class="orders-grid">${active.map((o,i)=>renderOrderCard(o,i===0)).join('')}</div>`:''}
+    ${history.length>0?`
+      <div class="form-section" style="margin-top:20px">History (${history.length})</div>
+      <div class="orders-grid">${history.map(o=>renderOrderCard(o)).join('')}</div>`:''}
+    ${active.length===0&&history.length===0?`<div class="empty"><div class="empty-ico">📋</div><div class="empty-txt">No orders found</div></div>`:''}`;
+}
+
+function renderOrderCard(o,isFirst){
+  const m=elMin(o.created_at);
+  const tc=elColor(m);
+  const who=o.guest_name||(o.table_number?'Table '+o.table_number:'Takeaway');
+  const flow=['new','preparing','ready','delivered','completed'];
+  const idx=flow.indexOf(o.status);
+  const next=idx>=0&&idx<flow.length-1?flow[idx+1]:null;
+  const nextLbls={new:'▶ Start Prep',preparing:'▶ Mark Ready',ready:'▶ Mark Delivered',delivered:'▶ Complete (Pay First)'};
+  const f=isFirst;
+
+  return `
+    <div class="order-card ${o.status}"${f?' id="first-order-card"':''}>
+      <div class="order-hd">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="min-width:0;flex:1">
+            <div class="order-num">${o.order_number}</div>
+            <div class="order-cust">${who}</div>
+            <div class="order-meta">${mkBadge(o.order_type)} ${mkBadge(o.status)} ${mkBadge(o.payment_status)}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:11px;font-weight:700;color:${tc}">${m}m ago</div>
+            <div class="order-grand">${INR(o.total_amount)}</div>
+            <div style="font-size:9px;color:var(--text4)">${new Date(o.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>
+          </div>
+        </div>
+      </div>
+      <div class="order-body">
+        <div class="order-items-list">
+          ${(o.items||[]).map(i=>`<span class="item-chip">${i.item_name} ×${i.quantity}</span>`).join('')}
+        </div>
+        ${o.notes?`<div style="font-size:11px;color:var(--text4);margin-bottom:8px">📝 ${o.notes}</div>`:''}
+        <div class="order-totals">
+          <span style="font-size:11px">Sub ${INR(o.subtotal)} + GST ${INR(o.tax_amount)}</span>
+          <span class="order-grand">${INR(o.total_amount)}</span>
+        </div>
+        ${next&&!['completed','cancelled'].includes(o.status)?`
+          <button${f?' id="first-advance-btn"':''} onclick="setStatus(${o.id},'${next}')"
+            style="width:100%;padding:7px;margin-bottom:6px;border-radius:8px;background:linear-gradient(90deg,rgba(0,87,255,.12),rgba(0,87,255,.06));border:1px solid rgba(0,87,255,.2);color:var(--blue);font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">
+            ${nextLbls[o.status]||'→ '+next}
+          </button>`:''}
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px"${f?' id="first-status-row"':''}>
+          ${['new','preparing','ready','delivered','completed'].map(s=>`
+            <button class="status-btn${o.status===s?' active-state':''}" onclick="setStatus(${o.id},'${s}')">
+              ${{new:'New',preparing:'Prep',ready:'Ready',delivered:'Deliv',completed:'Done'}[s]}
+            </button>`).join('')}
+          <button class="status-btn${o.status==='cancelled'?' active-state':''}" onclick="setStatus(${o.id},'cancelled')">Cancel</button>
+        </div>
+        <div style="display:flex;gap:6px"${f?' id="first-order-actions"':''}>
+          ${!['completed','cancelled'].includes(o.status)&&o.payment_status!=='paid'?`<button class="btn btn-ghost btn-sm" onclick="toast('Edit order modal','info')" style="flex-shrink:0;color:var(--amber)">✎ Edit</button>`:''}
+          <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center" onclick="showInvoice(${o.id})">🧾 Invoice</button>
+          <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center" onclick="toast('Notes panel opened','info')">💬 Notes</button>
+          ${o.payment_status==='pending'?`<button class="btn btn-green btn-sm" style="flex:1;justify-content:center" onclick="toast('Payment modal: ${INR(o.total_amount)}','info')">💳 Pay</button>`:''}
+        </div>
+      </div>
+    </div>`;
+}
+
+function setStatus(id,status){
+  ORDERS=ORDERS.map(o=>o.id===id?{...o,status}:o);
+  const pb=document.getElementById('page-body');
+  if(pb&&page==='orders')pb.innerHTML=renderOrders();
+  if(pb&&page==='dashboard')pb.innerHTML=renderDashboard();
+  toast('Order → '+status,'info');
+}
+
+/* New Order Modal — matches CreateOrderModal from OrdersPage.jsx */
+let coCart=[];
+function openNewOrder(){
+  coCart=[];
+  const el=document.createElement('div');
+  el.className='modal-ov';el.id='new-order-modal';
+  el.innerHTML=`
+    <div class="modal-box" style="max-width:920px;padding:0;overflow:auto;max-height:90vh">
+      <div style="padding:20px 28px 14px;border-bottom:var(--bdr-solid);display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div class="modal-title">New Order</div>
+          <div class="modal-sub" style="margin:0">Select items and place order</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('new-order-modal').remove()">✕ Close</button>
+      </div>
+      <div id="new-order-body" style="padding:20px 28px 24px"></div>
+    </div>`;
+  document.body.appendChild(el);
+  renderNewOrderBody();
+}
+function renderNewOrderBody(){
+  const body=document.getElementById('new-order-body');
+  if(!body)return;
+  const allItems=MENU_GROUPS.flatMap(g=>g.items);
+  const sub=coCart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax=coCart.reduce((s,i)=>s+i.price*i.qty*i.gst_percentage/100,0);
+  const total=sub+tax;
+  const cnt=coCart.reduce((s,i)=>s+i.qty,0);
+  const qB='width:32px;height:32px;border-radius:6px;flex-shrink:0;background:var(--surface3);border:1.5px solid #D4DBEF;color:var(--text);font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit';
+
+  body.innerHTML=`
+    <div class="co-layout">
+      <div class="co-menu-col">
+        <div style="position:relative;margin-bottom:10px;flex-shrink:0">
+          <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:13px;pointer-events:none;z-index:1">🔍</span>
+          <input type="search" class="search-bar" style="padding-left:32px;height:38px;font-size:13px" placeholder="Search items…"/>
+        </div>
+        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;flex-shrink:0;scrollbar-width:none">
+          <button class="cat-chip active">All</button>
+          ${MENU_GROUPS.map(g=>`<button class="cat-chip">${g.name}</button>`).join('')}
+        </div>
+        <div style="flex:1;overflow-y:auto">
+          ${allItems.map(item=>{
+            const ic=coCart.find(c=>c.id===item.id);
+            const oos=item.stock_quantity<=0;
+            return `
+              <div onclick="${oos?'':'coAdd(\''+item.id+'\')'}"
+                style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:var(--bdr2);cursor:${oos?'not-allowed':'pointer'};opacity:${oos?.4:1}"
+                onmouseenter="if(!${oos})this.style.background='var(--surface3)'" onmouseleave="this.style.background=''">
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:13px;font-weight:700">${item.name}</div>
+                  ${item.description?`<div style="font-size:10px;color:var(--text4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.description}</div>`:''}
+                  <div style="display:flex;align-items:center;gap:6px;margin-top:3px">
+                    <span style="font-size:13px;font-weight:700;color:var(--blue)">${INR(item.price)}</span>
+                    <span style="font-size:9px;color:var(--text4)">GST ${item.gst_percentage}%</span>
+                    ${oos?`<span style="font-size:9px;color:var(--red);background:var(--red-s);padding:1px 5px;border-radius:99px">Out of stock</span>`:item.stock_quantity<=5?`<span style="font-size:9px;color:var(--amber);background:var(--amber-s);padding:1px 5px;border-radius:99px">Only ${item.stock_quantity} left</span>`:''}
+                  </div>
+                </div>
+                ${ic
+                  ?`<div style="display:flex;align-items:center;gap:3px;flex-shrink:0" onclick="event.stopPropagation()">
+                      <button style="${qB}" onclick="coQty('${item.id}',-1)">−</button>
+                      <span style="min-width:22px;text-align:center;font-weight:700;font-size:13px;color:var(--blue)">${ic.qty}</span>
+                      <button style="${qB}" onclick="coQty('${item.id}',1)">+</button>
+                    </div>`
+                  :`<button ${oos?'disabled':''} onclick="event.stopPropagation();coAdd('${item.id}')"
+                      style="width:30px;height:30px;border-radius:50%;flex-shrink:0;background:var(--blue-s10);border:1px solid rgba(0,87,255,.2);color:var(--blue);font-size:20px;font-weight:700;cursor:${oos?'not-allowed':'pointer'};opacity:${oos?.3:1};display:flex;align-items:center;justify-content:center">+</button>`}
+              </div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="co-divider"></div>
+      <div class="co-cart-col">
+        <div style="display:flex;gap:5px;flex-shrink:0">
+          ${[['dine-in','🪑','Dine In'],['takeaway','🥡','Takeaway']].map(([k,ic,lb],i)=>`
+            <button style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px;border-radius:var(--r-md);cursor:pointer;font-size:10px;font-weight:700;font-family:inherit;background:${i===0?'var(--blue-s10)':'var(--surface3)'};border:${i===0?'1px solid rgba(0,87,255,.2)':'var(--bdr-solid)'};color:${i===0?'var(--blue)':'var(--text4)'}">
+              <span style="font-size:17px">${ic}</span>${lb}
+            </button>`).join('')}
+        </div>
+        <select class="field-sel" style="flex-shrink:0;margin-top:10px">
+          <option>Select table…</option>
+          <option>Table 1 (cap. 4)</option>
+          <option selected>Table 3 (cap. 2)</option>
+          <option>Table 5 (cap. 6)</option>
+        </select>
+        <div style="flex:1;overflow-y:auto;min-height:80px;margin-top:10px">
+          ${coCart.length===0
+            ?`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;color:var(--text4);font-size:12px;text-align:center;gap:6px"><span style="font-size:28px;opacity:.35">🛒</span>Tap menu items to add</div>`
+            :coCart.map(item=>`
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:var(--bdr2)">
+                <div style="flex:1;min-width:0">
+                  <div style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.name}</div>
+                  <div style="font-size:11px;color:var(--blue);margin-top:2px">${INR(item.price)} × ${item.qty} = <strong>${INR(item.price*item.qty)}</strong></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:3px;flex-shrink:0">
+                  <button style="${qB}" onclick="coQty('${item.id}',-1)">−</button>
+                  <span style="min-width:22px;text-align:center;font-weight:700;font-size:13px;color:var(--blue)">${item.qty}</span>
+                  <button style="${qB}" onclick="coQty('${item.id}',1)">+</button>
+                </div>
+              </div>`).join('')}
+        </div>
+        ${coCart.length>0?`
+          <div style="background:var(--surface3);border-radius:var(--r-md);padding:10px 12px;flex-shrink:0;margin-top:10px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3);margin-bottom:3px"><span>Subtotal</span><span>${INR(sub)}</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3)"><span>GST</span><span>${INR(tax)}</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;border-top:var(--bdr-solid);padding-top:7px;margin-top:6px"><span>Total</span><span style="color:var(--blue)">${INR(total)}</span></div>
+          </div>`:''}
+        <input class="field-inp" placeholder="Notes (optional)" style="flex-shrink:0;margin-top:10px" maxlength="200"/>
+        <button class="btn btn-primary" ${coCart.length===0?'disabled':''} onclick="coReview()"
+          style="width:100%;justify-content:center;padding:13px;font-size:14px;flex-shrink:0;margin-top:10px">
+          Review Order →
+        </button>
+      </div>
+    </div>`;
+}
+function coAdd(id){
+  const item=MENU_GROUPS.flatMap(g=>g.items).find(i=>i.id===id);if(!item)return;
+  const ex=coCart.find(c=>c.id===id);
+  if(ex)ex.qty++;else coCart.push({...item,qty:1});
+  renderNewOrderBody();
+}
+function coQty(id,d){
+  coCart=coCart.map(c=>c.id===id?{...c,qty:c.qty+d}:c).filter(c=>c.qty>0);
+  renderNewOrderBody();
+}
+function coReview(){
+  if(!coCart.length){toast('Add items first','error');return;}
+  // Confirm step overlay inside modal
+  const body=document.getElementById('new-order-body');if(!body)return;
+  const sub=coCart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax=coCart.reduce((s,i)=>s+i.price*i.qty*i.gst_percentage/100,0);
+  const total=sub+tax;
+  body.innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <button onclick="renderNewOrderBody()" style="background:none;border:none;color:var(--text3);font-size:20px;cursor:pointer;padding:2px 6px;line-height:1">←</button>
+      <div><div style="font-weight:700;font-size:16px;color:var(--text)">Confirm Order</div><div style="font-size:11px;color:var(--text4)">Review before placing</div></div>
+    </div>
+    <div style="background:var(--surface3);border-radius:var(--r-md);padding:12px 14px;margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:22px">🪑</span>
+        <div><div style="font-weight:700;font-size:13px">Dine In</div><div style="font-size:11px;color:var(--blue)">Table 3</div></div>
+      </div>
+    </div>
+    <div style="font-size:10px;font-weight:700;color:var(--text4);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Items (${coCart.reduce((s,i)=>s+i.qty,0)})</div>
+    ${coCart.map((item,i)=>`
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:${i<coCart.length-1?'var(--bdr2)':'none'}">
+        <div><div style="font-weight:700;font-size:13px">${item.name}</div><div style="font-size:11px;color:var(--text4)">${INR(item.price)} × ${item.qty}</div></div>
+        <div style="font-weight:700;font-size:13px;color:var(--blue)">${INR(item.price*item.qty)}</div>
+      </div>`).join('')}
+    <div style="background:var(--surface3);border-radius:var(--r-md);padding:12px 14px;margin-top:14px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3);margin-bottom:4px"><span>Subtotal</span><span>${INR(sub)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3);margin-bottom:4px"><span>GST</span><span>${INR(tax)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;border-top:var(--bdr-solid);padding-top:10px;margin-top:4px"><span>Total</span><span style="color:var(--blue)">${INR(total)}</span></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <button class="btn btn-ghost" onclick="renderNewOrderBody()" style="flex:1;justify-content:center;min-height:46px">← Edit Cart</button>
+      <button class="btn btn-primary" onclick="coPlace()" style="flex:2;justify-content:center;min-height:46px;font-size:15px">✓ Place Order — ${INR(total)}</button>
+    </div>`;
+}
+function coPlace(){
+  const sub=coCart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax=coCart.reduce((s,i)=>s+i.price*i.qty*i.gst_percentage/100,0);
+  ORDERS.unshift({id:Date.now(),order_number:'ORD-00'+Math.floor(40+Math.random()*10),guest_name:'',table_number:'3',order_type:'dine-in',status:'new',payment_status:'pending',total_amount:sub+tax,subtotal:sub,tax_amount:tax,created_at:new Date().toISOString(),items:coCart.map(i=>({item_name:i.name,quantity:i.qty})),notes:''});
+  coCart=[];
+  document.getElementById('new-order-modal').remove();
+  page='orders';renderApp();
+  toast('Order created!','success');
+}
+
+function showInvoice(id){
+  const o=ORDERS.find(x=>x.id===id);if(!o)return;
+  const el=document.createElement('div');el.className='modal-ov';
+  el.innerHTML=`
+    <div class="modal-box" style="max-width:700px">
+      <div style="display:flex;gap:8px;margin-bottom:16px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="this.closest('.modal-ov').remove()">Close</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ Print Invoice</button>
+      </div>
+      <div class="invoice-box">
+        <div class="inv-hotel"><h1>${HOTEL.name}</h1><p>${HOTEL.address}</p><p>${HOTEL.phone} | GSTIN: ${HOTEL.gstin}</p></div>
+        <div class="inv-divider"></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <div><div style="font-size:10px;color:#888">INVOICE</div><div style="font-weight:700;font-size:15px;color:#1a1208">${o.order_number}</div><div style="font-size:11px;color:#888">${new Date(o.created_at).toLocaleString()}</div></div>
+          <div style="text-align:right"><div style="font-size:10px;color:#888">CUSTOMER</div><div style="font-weight:700;color:#1a1208">${o.guest_name||(o.table_number?'Table '+o.table_number:'Takeaway')}</div><div style="font-size:11px;color:#888;text-transform:capitalize">${o.order_type}</div></div>
+        </div>
+        <table class="inv-items-table">
+          <thead><tr><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th></tr></thead>
+          <tbody>${(o.items||[]).map(i=>{const mi=MENU_GROUPS.flatMap(g=>g.items).find(m=>m.name===i.item_name)||{price:0};return `<tr><td>${i.item_name}</td><td style="text-align:right">${i.quantity}</td><td style="text-align:right">${INR(mi.price)}</td><td style="text-align:right">${INR(mi.price*i.quantity)}</td></tr>`;}).join('')}</tbody>
+        </table>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <div style="min-width:200px">
+            <div class="inv-row"><span>Subtotal</span><span>${INR(o.subtotal)}</span></div>
+            <div class="inv-row"><span>GST</span><span>${INR(o.tax_amount)}</span></div>
+            <div class="inv-total-row"><span>TOTAL</span><span>${INR(o.total_amount)}</span></div>
+          </div>
+        </div>
+        <div class="inv-divider" style="margin-top:20px"></div>
+        <div style="text-align:center;font-size:11px;color:#888">Thank you for your patronage</div>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+}
+
+/* ══════════════════════════════════════════
+   MENU — from MenuPage.jsx
+══════════════════════════════════════════ */
+function renderMenu(){
+  return `
+    <div id="menu-cat-chips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:16px;scrollbar-width:none">
+      <button class="cat-chip active">All</button>
+      ${MENU_GROUPS.map(g=>`<button class="cat-chip">${g.name}</button>`).join('')}
+    </div>
+    ${MENU_GROUPS.map((g,gi)=>`
+      <div class="form-section">${g.name}</div>
+      <div class="menu-grid">
+        ${g.items.map((item,ii)=>{
+          const cls=item.stock_quantity<=0?'out-stock':item.stock_quantity<=5?'low-stock':'available';
+          const isFirst=gi===0&&ii===0;
+          return `<div class="menu-item-card ${cls}"${isFirst?' id="first-menu-card"':''}>
+            <div class="mi-name">${item.name}</div>
+            <div class="mi-desc">${item.description}</div>
+            <div class="mi-footer">
+              <span class="mi-price">${INR(item.price)}</span>
+              <span class="mi-stock ${item.stock_quantity<=0?'out':item.stock_quantity<=5?'low':'ok'}">${item.stock_quantity<=0?'Out of stock':item.stock_quantity<=5?item.stock_quantity+' left':item.stock_quantity+' in stock'}</span>
+            </div>
+            <div style="font-size:10px;color:var(--text5);margin-top:8px">GST ${item.gst_percentage}%</div>
+            <div style="display:flex;gap:6px;margin-top:10px">
+              <button class="btn btn-ghost btn-sm" onclick="toast('Edit: ${item.name.replace(/'/g,"\\'")}','info')" style="flex:1;justify-content:center">✎ Edit</button>
+              <button class="btn btn-ghost btn-sm" onclick="toast('Toggle availability','info')">📦</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`).join('')}`;
+}
+
+/* ══════════════════════════════════════════
+   ROOMS — from RoomsPage.jsx
+══════════════════════════════════════════ */
+function renderRooms(){
+  const scfg={
+    occupied:{color:'#e05555',bg:'rgba(255,94,122,.13)',border:'rgba(255,94,122,.3)',icon:'🔴',label:'Occupied'},
+    vacant:{color:'#4caf82',bg:'rgba(0,229,160,.1)',border:'rgba(0,229,160,.25)',icon:'🟢',label:'Vacant'},
+    maintenance:{color:'#e0a030',bg:'rgba(224,160,48,.12)',border:'rgba(224,160,48,.3)',icon:'🟡',label:'Maintenance'},
+    cleaning:{color:'#5b9cf6',bg:'rgba(56,191,255,.1)',border:'rgba(56,191,255,.25)',icon:'🔵',label:'Cleaning'},
+  };
+  return `
+    <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
+      ${['','occupied','vacant','maintenance'].map(s=>`
+        <button class="btn btn-sm btn-ghost" onclick="toast('Filter: ${s||'all'}','info')">${s?s.charAt(0).toUpperCase()+s.slice(1)+' ('+ROOMS.filter(r=>r.status===s).length+')':'All Rooms'}</button>`).join('')}
+    </div>
+    <div class="rooms-grid">
+      ${ROOMS.map((r,i)=>{
+        const c=scfg[r.status]||scfg.vacant;
+        return `
+          <div class="room-card ${r.status}"${i===0?' id="first-room-card"':''}>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+              <div class="room-number">${r.room_number}</div>
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:${c.color};background:${c.bg};border:1px solid ${c.border}">${c.icon} ${c.label}</span>
+            </div>
+            <div class="room-type">${r.room_type}</div>
+            ${r.guest_name?`<div class="room-guest">${r.guest_name}</div><div class="room-dates">Check-in: ${r.check_in} → ${r.check_out}</div>${r.total_due>0?`<div style="font-size:12px;font-weight:700;color:var(--red);margin-top:4px">Due: ${INR(r.total_due)}</div>`:''}`:`<div style="font-size:12px;color:var(--text5);margin-top:8px;font-style:italic">No guest</div>`}
+            <div class="room-actions">
+              ${r.status==='vacant'
+                ?`<button class="btn btn-primary btn-sm" style="flex:1;justify-content:center" onclick="toast('Check-in modal for Room ${r.room_number}','info')">Check In</button>`
+                :`<button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center" onclick="toast('Ledger for Room ${r.room_number}','info')">📋 Ledger</button>
+                  <button class="btn btn-green btn-sm" onclick="toast('Settle bill for Room ${r.room_number}','info')">💳 Settle</button>`}
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+/* ══════════════════════════════════════════
+   STAFF — from StaffPage.jsx
+══════════════════════════════════════════ */
+function renderStaff(){
+  const icons={kitchen:'🍳',reception:'🛎️',housekeeping:'🧹',maintenance:'🔧',manager:'📋',security:'🔒',other:'👤'};
+  return `
+    <div style="display:flex;gap:6px;margin-bottom:16px">
+      <button class="btn btn-sm btn-primary">Operational Staff</button>
+      <button class="btn btn-sm btn-ghost" onclick="toast('System accounts tab','info')">System Accounts</button>
+    </div>
+    <div class="card" id="staff-list">
+      <div class="card-hd">Staff Members (${STAFF.filter(s=>s.is_active).length} active)</div>
+      ${STAFF.map(s=>`
+        <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:var(--bdr2)" onmouseenter="this.style.background='var(--surface3)'" onmouseleave="this.style.background=''">
+          <div style="width:38px;height:38px;border-radius:50%;background:var(--blue-s10);border:1.5px solid rgba(0,87,255,.2);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--blue);flex-shrink:0">${s.name[0]}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:14px;font-weight:700;color:var(--text)">${s.name}</div>
+            <div style="font-size:11px;color:var(--text4)">${icons[s.role]||'👤'} ${s.role} · ${s.phone_number}</div>
+          </div>
+          ${mkBadge(s.is_active?'available':'cancelled')}
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-ghost btn-sm" onclick="toast('Edit: ${s.name}','info')">✎ Edit</button>
+            <button class="btn btn-ghost btn-sm" onclick="toast('Toggle: ${s.name}','info')">${s.is_active?'Disable':'Enable'}</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+/* ══════════════════════════════════════════
+   REPORTS — from ReportsPage.jsx
+══════════════════════════════════════════ */
+function renderReports(){
+  const s=DAILY;
+  const byMode=[{mode:'cash',transactions:24,total:14200},{mode:'upi',transactions:18,total:10400},{mode:'card',transactions:5,total:1600}];
+  return `
+    <div style="display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap">
+      ${['📅 Daily','🍴 Items','🧾 GST','💳 Payments','📦 Inventory','🏨 Room Dues','⚙️ Settings'].map((t,i)=>`
+        <button class="btn btn-sm${i===0?' btn-primary':' btn-ghost'}" onclick="toast('Tab: ${t}','info')">${t}</button>`).join('')}
+    </div>
+    <div id="reports-daily-card">
+      <div style="margin-bottom:16px">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+          ${['Today','Yesterday','Last 7 Days','This Month','Last Month'].map(p=>`
+            <button class="btn btn-sm btn-ghost" style="font-size:11px;padding:4px 10px" onclick="toast('Preset: ${p}','info')">${p}</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;align-items:center">
+            <label style="font-size:11px;color:var(--text4)">From</label>
+            <input type="date" class="field-inp" style="width:auto" value="${new Date().toISOString().slice(0,10)}"/>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <label style="font-size:11px;color:var(--text4)">To</label>
+            <input type="date" class="field-inp" style="width:auto" value="${new Date().toISOString().slice(0,10)}"/>
+          </div>
+        </div>
+      </div>
+      <div class="stats-grid" style="margin-bottom:20px">
+        ${[['blue','💰','Gross Sales',INR(s.gross_sales)],['green','✅','Collected',INR(s.collected)],['amber','🧾','Total GST',INR(s.total_tax)],['gold','📦','Orders',s.total_orders],['green','✅','Completed',s.completed_orders],['amber','❌','Cancelled',s.cancelled_orders]].map(([c,i,l,v])=>`
+          <div class="stat-card ${c}"><span class="stat-ico">${i}</span><div class="stat-val">${v}</div><div class="stat-lbl">${l}</div></div>`).join('')}
+      </div>
+      <div class="card">
+        <div class="card-hd" style="display:flex;justify-content:space-between;align-items:center">
+          <span>💳 Today's Payments by Mode</span>
+          <button class="btn btn-sm btn-ghost" onclick="toast('Exporting CSV…','success')" style="font-size:11px">⬇ Export CSV</button>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Mode</th><th>Transactions</th><th>Total</th></tr></thead>
+          <tbody>${byMode.map(p=>`<tr><td style="text-transform:capitalize">${p.mode}</td><td>${p.transactions}</td><td style="font-weight:700;color:var(--blue)">${INR(p.total)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+/* ══════════════════════════════════════════
+   LANDING + DEMO START
+══════════════════════════════════════════ */
+function showLanding(){
+  const el=document.createElement('div');
+  el.className='demo-landing';el.id='demo-landing';
+  el.innerHTML=`
+    <div class="demo-inner">
+      <div class="demo-logo">
+        <div class="demo-mark">🏨</div>
+        <div class="demo-name">Netra POS</div>
+      </div>
+      <h1 class="demo-tagline">Hotel management,<br/><span>done right.</span></h1>
+      <p class="demo-sub">A complete POS system for orders, rooms, staff and billing. Take the guided tour to see every feature.</p>
+      <div class="demo-pills">
+        <div class="demo-pill">📋 Live Order Management</div>
+        <div class="demo-pill">🏨 Room Check-in & Billing</div>
+        <div class="demo-pill">🧾 GST-Compliant Invoices</div>
+        <div class="demo-pill">📊 Sales & GST Reports</div>
+        <div class="demo-pill">👥 Staff Management</div>
+        <div class="demo-pill">📱 QR Menu Ordering</div>
+      </div>
+      <button class="demo-start-btn" onclick="startDemo()">Start Interactive Demo <span style="font-size:18px">→</span></button>
+      <p class="demo-note">No login required · Guided walkthrough · Mock data only</p>
+    </div>`;
+  document.body.appendChild(el);
+}
+
+function startDemo(){
+  document.getElementById('demo-landing').remove();
+  document.getElementById('demo-tab-bar').classList.add('visible');
+  // Shift admin-wrap down for tab bar (already done via CSS top:44px)
+  wtStep=0; wtActive=true;
+  page='login'; renderApp();
+  setTimeout(()=>showStep(0), 150);
+}
+
+function doRestart(){
+  wtHide();
+  // Reset admin state
+  ORDERS=[
+    {id:1,order_number:'ORD-0041',guest_name:'',table_number:'4',order_type:'dine-in',status:'new',payment_status:'pending',total_amount:648,subtotal:580,tax_amount:68,created_at:new Date(Date.now()-8*60000).toISOString(),items:[{item_name:'Paneer Butter Masala',quantity:1},{item_name:'Garlic Naan',quantity:2},{item_name:'Mango Lassi',quantity:1}],notes:''},
+    {id:2,order_number:'ORD-0040',guest_name:'Priya S',table_number:'',order_type:'takeaway',status:'preparing',payment_status:'pending',total_amount:420,subtotal:377,tax_amount:43,created_at:new Date(Date.now()-18*60000).toISOString(),items:[{item_name:'Dal Makhani',quantity:1},{item_name:'Butter Roti',quantity:3}],notes:'Less spicy'},
+    {id:3,order_number:'ORD-0039',guest_name:'Rahul M',table_number:'2',order_type:'dine-in',status:'ready',payment_status:'pending',total_amount:890,subtotal:797,tax_amount:93,created_at:new Date(Date.now()-25*60000).toISOString(),items:[{item_name:'Chicken Tikka',quantity:1},{item_name:'Veg Biryani',quantity:2}],notes:''},
+    {id:4,order_number:'ORD-0038',guest_name:'',table_number:'7',order_type:'dine-in',status:'completed',payment_status:'paid',total_amount:1240,subtotal:1112,tax_amount:128,created_at:new Date(Date.now()-90*60000).toISOString(),items:[{item_name:'Mutton Biryani',quantity:2},{item_name:'Gulab Jamun',quantity:2}],notes:''},
+  ];
+  coCart=[];cart=[];
+  // Reset customer state
+  cView='details'; cCustomer={name:'',phone:''}; cCart=[]; cOrder=null; cCatFilter=''; cSearch=''; cNoteVal='';
+  const old=document.getElementById('cust-fab-el');if(old)old.remove();
+  // Switch to admin tab, hide tab bar
+  currentTab='admin';
+  document.getElementById('admin-wrap').classList.add('active');
+  document.getElementById('cust-wrap').classList.remove('active');
+  document.getElementById('cust-wrap').innerHTML='';
+  const tb=document.getElementById('demo-tab-bar');if(tb)tb.classList.remove('visible');
+  page='login'; renderApp(); showLanding();
+}
+
+/* ══════════════════════════════════════════
+   WALKTHROUGH HTML INJECTION
+══════════════════════════════════════════ */
+(function injectWT(){
+  const el=document.createElement('div');
+  el.id='wt-overlay';
+  el.style.cssText='position:fixed;inset:0;z-index:8000;pointer-events:none;display:none';
+  el.innerHTML=`
+    <div id="wt-spotlight" style="position:fixed;pointer-events:none;transition:all .25s ease;box-shadow:0 0 0 9999px rgba(0,0,0,.52);border:2px solid rgba(0,87,255,.7);border-radius:12px;display:none"></div>
+    <div id="wt-tooltip" class="wt-tooltip">
+      <div id="wt-badge" class="wt-badge">Step 1 of ${STEPS.length}</div>
+      <div id="wt-title" class="wt-title">Step</div>
+      <div id="wt-desc" class="wt-desc">Description.</div>
+      <div id="wt-dots" class="wt-dots"></div>
+      <div class="wt-actions">
+        <button id="wt-next" class="wt-next-btn" onclick="wtNext()">Next →</button>
+        <button class="wt-skip-btn" onclick="wtHide()">Skip tour</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+})();
+
+/* ══════════════════════════════════════════
+   TAB SWITCHER
+══════════════════════════════════════════ */
+let currentTab='admin';
+function switchTab(tab){
+  currentTab=tab;
+  document.getElementById('admin-wrap').classList.toggle('active',tab==='admin');
+  document.getElementById('cust-wrap').classList.toggle('active',tab==='customer');
+  document.getElementById('tab-admin').classList.toggle('active',tab==='admin');
+  document.getElementById('tab-customer').classList.toggle('active',tab==='customer');
+  if(tab==='customer'){renderCustomer();updateCustFab();}
+  if(wtActive)setTimeout(()=>_positionTooltip(STEPS[wtStep]),80);
+}
+
+/* ══════════════════════════════════════════
+   CUSTOMER QR MENU — exact from CustomerMenuPage.jsx
+══════════════════════════════════════════ */
+let cView='details';
+let cCustomer={name:'',phone:''};
+let cCart=[];
+let cOrder=null;
+let cCatFilter='';
+let cSearch='';
+let cNoteVal='';
+
+const C_STATUS={
+  awaiting_payment:{label:'Awaiting Payment',color:'#c06ef0',icon:'💳',pct:5},
+  new:{label:'Order Received',color:'#D97706',icon:'📥',pct:20},
+  preparing:{label:'Being Prepared',color:'#3B82F6',icon:'👨‍🍳',pct:55},
+  ready:{label:'Ready to Serve',color:'#059669',icon:'🔔',pct:80},
+  delivered:{label:'On the Way!',color:'#059669',icon:'🛎️',pct:95},
+  completed:{label:'Delivered ✓',color:'#059669',icon:'✅',pct:100},
+  cancelled:{label:'Cancelled',color:'#DC2626',icon:'❌',pct:0},
+};
+
+function renderCustomer(){
+  const cw=document.getElementById('cust-wrap');if(!cw)return;
+  const cartCount=cCart.reduce((s,i)=>s+i.qty,0);
+  const tabs=[
+    cCustomer.name?{key:'menu',label:'🍴 Menu'}:null,
+    cCustomer.name?{key:'cart',label:`🛒 Cart${cartCount>0?` (${cartCount})`:''}`}:null,
+    cOrder?{key:'status',label:'📍 Order Status'}:null,
+  ].filter(Boolean);
+
+  cw.innerHTML=`
+    <div class="cust-page">
+      <div class="cust-hero">
+        <div class="cust-hero-name">${HOTEL.name}</div>
+        <div class="cust-hero-sub">🪑 Table 3 · QR Dine-in Order</div>
+      </div>
+      ${cView!=='details'?`
+        <div class="cust-cat-nav" style="justify-content:center;gap:10px">
+          ${tabs.map(t=>`
+            <button class="cat-chip${cView===t.key?' active':''}" onclick="cNav('${t.key}')" style="position:relative">
+              ${t.label}
+              ${t.key==='cart'&&cartCount>0?`<span style="position:absolute;top:-6px;right:-6px;background:var(--red-lt);color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900">${cartCount>9?'9+':cartCount}</span>`:''}
+            </button>`).join('')}
+        </div>`:''}
+      <div id="cust-body">
+        ${cView==='details'?_custDetails():cView==='menu'?_custMenu():cView==='cart'?_custCart():_custStatus()}
+      </div>
+    </div>`;
+  updateCustFab();
+}
+
+function _custDetails(){
+  return `
+    <div style="padding:24px 20px;max-width:420px;margin:0 auto">
+      <div style="background:var(--blue-s06);border:1px solid rgba(0,87,255,.15);border-radius:18px;padding:22px 20px;margin-bottom:22px">
+        <div style="font-size:22px;font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--blue);margin-bottom:8px">Welcome! 👋</div>
+        <div style="font-size:13px;color:var(--text3);line-height:1.7">Share your details so we can keep you updated on your order.</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <label class="field-label">Your Name *</label>
+          <input class="field-inp" id="c-name" value="${cCustomer.name}" placeholder="e.g. Rahul Sharma" maxlength="60" style="font-size:15px;padding:12px 14px"/>
+        </div>
+        <div>
+          <label class="field-label">WhatsApp Number *</label>
+          <input class="field-inp" id="c-phone" type="tel" value="${cCustomer.phone}" placeholder="10-digit mobile number" maxlength="10" style="font-size:15px;padding:12px 14px"/>
+          <div style="font-size:10px;color:var(--text4);margin-top:5px">📲 Order updates will be sent to this number</div>
+        </div>
+      </div>
+      <button onclick="cContinue()" style="width:100%;margin-top:22px;padding:15px;border-radius:14px;background:var(--blue);border:none;color:#fff;font-weight:900;font-size:16px;cursor:pointer;font-family:inherit;box-shadow:var(--sh-blue)">
+        Continue to Menu →
+      </button>
+    </div>`;
+}
+
+function _custMenu(){
+  const qB='width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;font-family:inherit;transition:all .1s;';
+  const filteredItems=cSearch?MENU_GROUPS.flatMap(g=>g.items).filter(i=>i.stock_quantity>0&&i.name.toLowerCase().includes(cSearch.toLowerCase())):null;
+  const catItems=!cSearch&&cCatFilter?(MENU_GROUPS.find(g=>g.id===cCatFilter)||{items:[]}).items.filter(i=>i.stock_quantity>0):null;
+  const shown=filteredItems||catItems;
+  function itemHtml(item){
+    const qty=(cCart.find(c=>c.id===item.id)||{qty:0}).qty;
+    return `<div class="cust-item-card" onclick="${qty===0?`cAdd('${item.id}')`:''}" style="cursor:${qty>0?'default':'pointer'}">
+      <div class="cust-item-info">
+        <div class="cust-item-name">${item.name}</div>
+        ${item.description?`<div class="cust-item-desc">${item.description}</div>`:''}
+        <div style="font-size:10px;color:var(--text5);margin-top:3px">GST ${item.gst_percentage}%</div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;margin-left:12px">
+        <div class="cust-item-price">${INR(item.price)}</div>
+        ${qty>0
+          ?`<div style="display:flex;gap:7px;align-items:center;margin-top:8px;justify-content:flex-end" onclick="event.stopPropagation()">
+              <button onclick="cQty('${item.id}',${qty-1})" style="${qB}background:var(--surface3);border:var(--bdr-solid);color:var(--text)">−</button>
+              <span style="font-weight:700;font-size:14px;min-width:18px;text-align:center;color:var(--blue)">${qty}</span>
+              <button onclick="cQty('${item.id}',${qty+1})" style="${qB}background:var(--blue-s10);border:1px solid rgba(0,87,255,.2);color:var(--blue)">+</button>
+            </div>`
+          :`<div onclick="event.stopPropagation();cAdd('${item.id}')" style="margin-top:8px;font-size:12px;font-weight:700;color:var(--blue);background:var(--blue-s10);border:1px solid rgba(0,87,255,.2);border-radius:var(--r-full);padding:4px 12px;display:inline-block;cursor:pointer">+ Add</div>`}
+      </div>
+    </div>`;
+  }
+  return `
+    <div style="padding:10px 16px 0;position:relative">
+      <span style="position:absolute;left:28px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--text4);pointer-events:none">🔍</span>
+      <input class="search-bar" placeholder="Search menu…" value="${cSearch}" oninput="cSearch=this.value;renderCustomer()" style="padding-left:38px"/>
+    </div>
+    ${!cSearch?`
+      <div class="cust-cat-nav" style="position:relative;z-index:1;box-shadow:none">
+        <button class="cat-chip${!cCatFilter?' active':''}" onclick="cCatFilter='';renderCustomer()">All</button>
+        ${MENU_GROUPS.map(g=>`<button class="cat-chip${cCatFilter===g.id?' active':''}" onclick="cCatFilter='${g.id}';renderCustomer()">${g.name}</button>`).join('')}
+      </div>`:''}
+    <div class="cust-items">
+      ${shown
+        ? (shown.length===0?`<div style="text-align:center;color:var(--text4);padding:40px"><div style="font-size:40px;margin-bottom:12px">🔍</div>No items found</div>`:shown.map(i=>itemHtml(i)).join(''))
+        : MENU_GROUPS.map(g=>`
+            <div class="form-section" style="margin:16px 0 8px;padding-left:0">${g.name}</div>
+            ${g.items.filter(i=>i.stock_quantity>0).map(i=>itemHtml(i)).join('')}
+            ${g.items.filter(i=>i.stock_quantity<=0).map(i=>`
+              <div class="cust-item-card" style="opacity:.35;cursor:not-allowed">
+                <div class="cust-item-info"><div class="cust-item-name">${i.name}</div></div>
+                <div style="text-align:right;flex-shrink:0"><div class="cust-item-price">${INR(i.price)}</div><div style="font-size:10px;color:var(--red);font-weight:700">Out of stock</div></div>
+              </div>`).join('')}`).join('')}
+    </div>`;
+}
+
+function _custCart(){
+  const sub=cCart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax=cCart.reduce((s,i)=>s+i.price*i.qty*i.gst_percentage/100,0);
+  const total=sub+tax;
+  const qB='width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;font-family:inherit;';
+  if(!cCart.length)return `<div style="text-align:center;color:var(--text4);padding:56px 20px"><div style="font-size:56px;margin-bottom:20px">🛒</div><div style="font-size:16px;margin-bottom:24px">Your cart is empty</div><button class="btn btn-primary" onclick="cNav('menu')" style="padding:12px 28px">Browse Menu</button></div>`;
+  return `
+    <div style="padding:16px;max-width:520px;margin:0 auto">
+      <div style="display:flex;align-items:center;gap:8px;background:var(--green-s);border:1px solid rgba(5,150,105,.2);border-radius:10px;padding:8px 12px;margin-bottom:14px;font-size:12px">
+        <span>👤</span><span style="color:var(--text2)"><strong>${cCustomer.name}</strong><span style="color:var(--text4)"> · 📱 ${cCustomer.phone}</span></span>
+        <button onclick="cView='details';renderCustomer()" style="margin-left:auto;font-size:11px;color:var(--amber);background:none;border:none;cursor:pointer;font-family:inherit">Edit</button>
+      </div>
+      <div style="margin-bottom:16px">
+        ${cCart.map(item=>`
+          <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:14px;margin-bottom:9px;box-shadow:var(--sh-xs)">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:700;font-size:14px;font-family:'Space Grotesk',sans-serif">${item.name}</div>
+              <div style="font-size:12px;color:var(--text4);margin-top:2px">${INR(item.price)} × ${item.qty} = <span style="color:var(--blue);font-weight:700">${INR(item.price*item.qty)}</span></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+              <button onclick="cQty('${item.id}',${item.qty-1})" style="${qB}background:var(--surface3);border:var(--bdr-solid);color:var(--text)">−</button>
+              <span style="font-weight:700;font-size:15px;min-width:20px;text-align:center">${item.qty}</span>
+              <button onclick="cQty('${item.id}',${item.qty+1})" style="${qB}background:var(--blue-s10);border:1px solid rgba(0,87,255,.2);color:var(--blue)">+</button>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div style="margin-bottom:14px">
+        <label class="field-label">Special Instructions</label>
+        <textarea class="field-inp" style="resize:none;min-height:60px" placeholder="Allergies, spice level, extra sauce…" oninput="cNoteVal=this.value" rows="2">${cNoteVal}</textarea>
+      </div>
+      <div style="background:var(--surface3);border-radius:var(--r-lg);padding:16px;margin-bottom:16px;border:var(--bdr-solid)">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:7px"><span style="color:var(--text4)">Subtotal</span><span>${INR(sub)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:11px"><span style="color:var(--text4)">GST</span><span>${INR(tax)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:900;font-size:19px;border-top:var(--bdr-solid);padding-top:11px"><span>Total</span><span style="color:var(--blue)">${INR(total)}</span></div>
+      </div>
+      <button onclick="cPlace()" style="width:100%;padding:16px;border-radius:var(--r-lg);background:var(--blue);border:none;color:#fff;font-weight:900;font-size:16px;cursor:pointer;font-family:inherit;box-shadow:var(--sh-blue)">
+        Place Order — ${INR(total)}
+      </button>
+      <div style="text-align:center;font-size:11px;color:var(--text5);margin-top:10px">Payment at the counter or to your server</div>
+    </div>`;
+}
+
+function _custStatus(){
+  if(!cOrder)return`<div style="text-align:center;padding:40px;color:var(--text4)">No active order.</div>`;
+  const meta=C_STATUS[cOrder.status]||C_STATUS.new;
+  const elapsed=Math.floor((Date.now()-new Date(cOrder.created_at))/60000);
+  return `
+    <div style="padding:20px;max-width:480px;margin:0 auto;text-align:center">
+      <div style="font-size:68px;margin-bottom:18px;filter:drop-shadow(0 0 16px rgba(0,87,255,.3))">${meta.icon}</div>
+      <div style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;color:${meta.color};margin-bottom:6px">${meta.label}</div>
+      <div style="font-size:13px;color:var(--text4);margin-bottom:24px">Order ${cOrder.order_number} · ${elapsed<1?'just now':elapsed+'m ago'}</div>
+      <div style="background:var(--surface3);border-radius:var(--r-full);height:8px;margin-bottom:28px;overflow:hidden"><div style="height:100%;border-radius:var(--r-full);background:linear-gradient(90deg,var(--blue),${meta.color});width:${meta.pct}%;transition:width 1.5s ease"></div></div>
+      <div style="background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);padding:16px;text-align:left;box-shadow:var(--sh-xs)">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:2px;color:var(--text4);margin-bottom:10px">Your Order</div>
+        ${(cOrder.items||[]).map(i=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:var(--bdr2);font-size:13px"><span>${i.item_name} <span style="color:var(--text4)">×${i.quantity}</span></span><span style="color:var(--blue);font-weight:700">${INR((i.price||0)*i.quantity)}</span></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;font-weight:900;font-size:16px;margin-top:10px"><span>Total</span><span style="color:var(--blue)">${INR(cOrder.total_amount)}</span></div>
+      </div>
+      ${['new','preparing'].includes(cOrder.status)?`<div style="margin-top:14px"><button onclick="cCancel()" style="padding:9px 22px;border-radius:10px;font-size:13px;font-weight:700;background:var(--red-s);border:1px solid rgba(220,38,38,.3);color:var(--red);cursor:pointer;font-family:inherit">✕ Cancel Order</button><div style="font-size:10px;color:var(--text5);margin-top:5px">Can only cancel before order is ready</div></div>`:''}
+      ${cOrder.status==='completed'?`<div class="alert alert-success" style="margin-top:16px;justify-content:center">✅ Thank you! Enjoy your meal.</div>`:''}
+      ${cOrder.status==='cancelled'?`<div class="alert alert-warn" style="margin-top:16px;justify-content:center">This order was cancelled. Please contact staff.</div>`:''}
+      <div style="font-size:11px;color:var(--text4);margin-top:20px;line-height:1.9">Order placed at ${new Date(cOrder.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>
+    </div>`;
+}
+
+function updateCustFab(){
+  const old=document.getElementById('cust-fab-el');if(old)old.remove();
+  const cw=document.getElementById('cust-wrap');
+  if(!cw||!cw.classList.contains('active'))return;
+  const cartCount=cCart.reduce((s,i)=>s+i.qty,0);
+  if(cView==='menu'&&cartCount>0){
+    const fab=document.createElement('button');
+    fab.id='cust-fab-el'; fab.className='cust-fab';
+    fab.innerHTML=`🛒<span class="cust-fab-badge">${cartCount>9?'9+':cartCount}</span>`;
+    fab.onclick=()=>{cView='cart';renderCustomer();};
+    document.body.appendChild(fab);
+  }
+}
+
+function cNav(v){cView=v;renderCustomer();}
+function cAdd(id){
+  const item=MENU_GROUPS.flatMap(g=>g.items).find(i=>i.id===id);if(!item)return;
+  const ex=cCart.find(c=>c.id===id);
+  if(ex)ex.qty++;else cCart.push({...item,qty:1});
+  renderCustomer();
+}
+function cQty(id,qty){
+  if(qty<=0)cCart=cCart.filter(c=>c.id!==id);
+  else cCart=cCart.map(c=>c.id===id?{...c,qty}:c);
+  renderCustomer();
+}
+function cContinue(){
+  const nameEl=document.getElementById('c-name');
+  const phoneEl=document.getElementById('c-phone');
+  if(nameEl)cCustomer.name=nameEl.value.trim();
+  if(phoneEl)cCustomer.phone=phoneEl.value.replace(/\D/g,'').slice(0,10);
+  if(!cCustomer.name){toast('Please enter your name','error');return;}
+  if(!/^[6-9]\d{9}$/.test(cCustomer.phone)){toast('Enter valid 10-digit mobile number','error');return;}
+  cView='menu';renderCustomer();
+}
+function cPlace(){
+  if(!cCart.length){toast('Add items first','error');return;}
+  const sub=cCart.reduce((s,i)=>s+i.price*i.qty,0);
+  const tax=cCart.reduce((s,i)=>s+i.price*i.qty*i.gst_percentage/100,0);
+  const newO={id:Date.now(),order_number:'ORD-QR'+Math.floor(10+Math.random()*90),guest_name:cCustomer.name,table_number:'3',order_type:'dine-in',status:'new',payment_status:'pending',total_amount:sub+tax,subtotal:sub,tax_amount:tax,created_at:new Date().toISOString(),items:cCart.map(i=>({item_name:i.name,quantity:i.qty,price:i.price})),notes:cNoteVal};
+  ORDERS.unshift(newO);
+  cOrder={...newO};
+  cCart=[];cNoteVal='';
+  cView='status';renderCustomer();
+  toast('Order placed & visible in Admin! 🎉','success');
+  // Refresh admin page-body if visible
+  const pb=document.getElementById('page-body');
+  if(pb&&(page==='orders'||page==='dashboard'))pb.innerHTML=renderPage();
+}
+function cCancel(){
+  if(!cOrder)return;
+  ORDERS=ORDERS.map(o=>o.id===cOrder.id?{...o,status:'cancelled'}:o);
+  cOrder={...cOrder,status:'cancelled'};
+  renderCustomer();toast('Order cancelled','info');
+}
+
+/* INIT */
+renderApp();
+showLanding();
+/* ============================================================
+DEMO LIVE STATE ENGINE
+Makes UI operations reflect instantly until refresh
+DOES NOT change existing UI or layout
+============================================================ */
+
+function rerender(){
+try{
+renderApp();
+}catch(e){}
+}
+
+/* -----------------------------
+ORDER STATUS UPDATE
+----------------------------- */
+
+function updateOrderStatus(orderId,status){
+const order = ORDERS.find(o=>o.id===orderId);
+if(!order) return;
+
+order.status = status;
+
+if(status === "completed"){
+order.payment_status = "paid";
+}
+
+rerender();
+toast("Order updated","success");
+}
+
+/* -----------------------------
+CREATE NEW ORDER
+----------------------------- */
+
+function createDemoOrder(){
+
+const items = [
+{item_name:"Paneer Butter Masala",quantity:1},
+{item_name:"Garlic Naan",quantity:2}
+];
+
+const subtotal = 400;
+const tax = 20;
+const total = subtotal + tax;
+
+const id = Date.now();
+
+ORDERS.unshift({
+id:id,
+order_number:"ORD-"+String(id).slice(-4),
+guest_name:"Demo Guest",
+table_number:String(Math.floor(Math.random()*10)+1),
+order_type:"dine-in",
+status:"new",
+payment_status:"pending",
+subtotal:subtotal,
+tax_amount:tax,
+total_amount:total,
+created_at:new Date().toISOString(),
+items:items,
+notes:""
+});
+
+rerender();
+toast("New order created","success");
+}
+
+/* -----------------------------
+MENU STOCK UPDATE
+----------------------------- */
+
+function updateMenuStock(itemId,qty){
+
+MENU_GROUPS.forEach(group=>{
+group.items.forEach(item=>{
+if(item.id === itemId){
+item.stock_quantity = qty;
+}
+})
+});
+
+rerender();
+toast("Stock updated","info");
+}
+
+/* -----------------------------
+ROOM STATUS UPDATE
+----------------------------- */
+
+function updateRoomStatus(roomId,status){
+
+const room = ROOMS.find(r=>r.id===roomId);
+
+if(!room) return;
+
+room.status = status;
+
+rerender();
+toast("Room updated","success");
+}
+
+/* -----------------------------
+STAFF ACTIVE TOGGLE
+----------------------------- */
+
+function toggleStaffStatus(staffId){
+
+const staff = STAFF.find(s=>s.id===staffId);
+
+if(!staff) return;
+
+staff.is_active = !staff.is_active;
+
+rerender();
+
+toast("Staff status changed","info");
+}
+
+/* -----------------------------
+AUTO DEMO ORDERS
+(simulates live POS activity)
+----------------------------- */
+
+setInterval(()=>{
+
+if(page !== "orders") return;
+
+const id = Date.now();
+
+ORDERS.unshift({
+id:id,
+order_number:"ORD-"+String(id).slice(-4),
+guest_name:"",
+table_number:String(Math.floor(Math.random()*8)+1),
+order_type:"dine-in",
+status:"new",
+payment_status:"pending",
+subtotal:320,
+tax_amount:16,
+total_amount:336,
+created_at:new Date().toISOString(),
+items:[
+{item_name:"Veg Biryani",quantity:1},
+{item_name:"Fresh Lime Soda",quantity:1}
+],
+notes:""
+});
+
+rerender();
+toast("New order received","info");
+
+},45000);
+
+</script>
+</body>
+</html>
