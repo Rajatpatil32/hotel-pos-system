@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../utils/api';
 import { INR, EmptyState, Spinner } from '../../components/shared';
 import { useToast } from '../../context/ToastContext';
@@ -94,13 +94,19 @@ export default function ReportsPage() {
     { key:'inventory', label:'📦 Inventory' },
     { key:'roomdues',  label:'🏨 Room Dues' },
     { key:'settings',  label:'⚙️ Settings'  },
+    { key:'ai',        label:'🤖 AI Assistant' },
   ];
   return (
     <div className="page-body">
       <div style={{ display:'flex', gap:6, marginBottom:18, flexWrap:'wrap' }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={`btn btn-sm${tab===t.key?' btn-primary':' btn-ghost'}`}>
+            className={`btn btn-sm${tab===t.key?' btn-primary':' btn-ghost'}`}
+            style={t.key==='ai' ? {
+              background: tab==='ai' ? 'linear-gradient(135deg,#7C3AED,#0057FF)' : 'rgba(124,58,237,.08)',
+              border: tab==='ai' ? 'none' : '1px solid rgba(124,58,237,.25)',
+              color: tab==='ai' ? '#fff' : '#7C3AED'
+            } : {}}>
             {t.label}
           </button>
         ))}
@@ -112,6 +118,7 @@ export default function ReportsPage() {
       {tab==='inventory' && <InventoryReport />}
       {tab==='roomdues'  && <RoomDuesReport />}
       {tab==='settings'  && <SettingsPanel />}
+      {tab==='ai'        && <AIReportAssistant />}
     </div>
   );
 }
@@ -820,5 +827,266 @@ function RoomDuesReport() {
         </div>
       )}
     </>
+  );
+}
+
+/* ─────────────────── AI REPORT ASSISTANT ───────────────── */
+
+/* ─────────────────── AI REPORT ASSISTANT ───────────────── */
+function AIReportAssistant() {
+  const toast = useToast();
+  const [messages, setMessages] = useState([
+    {
+      role: 'assistant',
+      content: "Hi! I'm your Reports AI Assistant 👋\n\nAsk me anything about your hotel's data:\n\n• *\"What was our revenue today?\"*\n• *\"Show top 5 selling items this month\"*\n• *\"Which rooms have pending dues?\"*\n• *\"How much GST did we collect this month?\"*\n• *\"Payment mode breakdown today\"*\n• *\"Which items are low on stock?\"*",
+      ts: new Date(),
+    }
+  ]);
+  const [input, setInput]   = useState('');
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef(null);
+  const inputRef  = useRef(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const CHIPS = [
+    "Today's revenue summary",
+    "Top 5 selling items this month",
+    "Rooms with pending dues",
+    "GST collected this month",
+    "Cancelled orders this week",
+    "Low stock items",
+    "Payment mode breakdown today",
+    "Best selling items this week",
+  ];
+
+  async function send() {
+    const text = input.trim();
+    if (!text || loading) return;
+
+    const userMsg = { role: 'user', content: text, ts: new Date() };
+    setMessages(prev => [...prev, userMsg]);
+    setInput('');
+    setLoading(true);
+
+    try {
+      // Single backend call — server queries DB and returns formatted answer
+      const r = await api.rptAiChat({
+        message: text,
+        history: messages.slice(-8).map(m => ({ role: m.role, content: m.content })),
+      });
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: r.data.reply,
+        ts: new Date(),
+      }]);
+    } catch(e) {
+      toast(e.message || 'Request failed', 'error');
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: `⚠️ ${e.message || 'Something went wrong. Please try again.'}`,
+        ts: new Date(),
+      }]);
+    } finally {
+      setLoading(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  function renderMessage(content) {
+    return content.split('\n').map((line, i) => {
+      const parts = line.split(/(\*\*[^*]+\*\*)/g).map((p, j) =>
+        p.startsWith('**') && p.endsWith('**')
+          ? <strong key={j} style={{ color:'var(--blue-ult)' }}>{p.slice(2,-2)}</strong>
+          : p
+      );
+      if (line.startsWith('• ') || line.startsWith('* ') || line.startsWith('- ')) {
+        return (
+          <div key={i} style={{ display:'flex', gap:8, marginBottom:3 }}>
+            <span style={{ color:'var(--blue-ult)', flexShrink:0 }}>•</span>
+            <span>{parts}</span>
+          </div>
+        );
+      }
+      if (line === '') return <div key={i} style={{ height:6 }} />;
+      return <div key={i} style={{ marginBottom:2 }}>{parts}</div>;
+    });
+  }
+
+  return (
+    <div style={{ display:'flex', flexDirection:'column', height:'calc(100vh - 180px)', minHeight:500, maxWidth:780, margin:'0 auto' }}>
+
+      {/* Header */}
+      <div style={{
+        background:'linear-gradient(135deg,rgba(124,58,237,.12),rgba(0,87,255,.08))',
+        border:'1px solid rgba(124,58,237,.22)', borderRadius:14,
+        padding:'14px 18px', marginBottom:14,
+        display:'flex', alignItems:'center', gap:14,
+      }}>
+        <div style={{
+          width:44, height:44, borderRadius:12, flexShrink:0,
+          background:'linear-gradient(135deg,#7C3AED,#0057FF)',
+          display:'flex', alignItems:'center', justifyContent:'center', fontSize:22,
+        }}>🤖</div>
+        <div>
+          <div style={{ fontSize:15, fontWeight:800, fontFamily:'Space Grotesk,sans-serif', color:'var(--text)' }}>
+            AI Reports Assistant
+          </div>
+          <div style={{ fontSize:11, color:'var(--text3)', marginTop:2 }}>
+            Ask anything in plain English — I'll fetch live data and answer instantly
+          </div>
+        </div>
+        <button
+          onClick={() => setMessages([{
+            role:'assistant',
+            content:"Chat cleared! What would you like to know? 📊",
+            ts: new Date(),
+          }])}
+          style={{
+            marginLeft:'auto', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700,
+            background:'rgba(124,58,237,.08)', border:'1px solid rgba(124,58,237,.20)',
+            color:'#7C3AED', cursor:'pointer', fontFamily:'inherit',
+          }}>
+          🗑 Clear
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div style={{
+        flex:1, overflowY:'auto', display:'flex', flexDirection:'column',
+        gap:12, padding:'4px 2px', marginBottom:12,
+      }}>
+        {messages.map((msg, idx) => (
+          <div key={idx} style={{
+            display:'flex', gap:10,
+            flexDirection: msg.role==='user' ? 'row-reverse' : 'row',
+            alignItems:'flex-end',
+          }}>
+            <div style={{
+              width:32, height:32, borderRadius:10, flexShrink:0,
+              background: msg.role==='user'
+                ? 'linear-gradient(135deg,var(--blue),var(--blue-dk))'
+                : 'linear-gradient(135deg,#7C3AED,#4F46E5)',
+              display:'flex', alignItems:'center', justifyContent:'center', fontSize:15,
+            }}>
+              {msg.role==='user' ? '👤' : '🤖'}
+            </div>
+            <div style={{
+              maxWidth:'75%',
+              background: msg.role==='user'
+                ? 'linear-gradient(135deg,var(--blue),var(--blue-dk))'
+                : 'var(--surface)',
+              border: msg.role==='user' ? 'none' : '1px solid rgba(0,87,255,.08)',
+              borderRadius: msg.role==='user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+              padding:'12px 14px',
+              color: msg.role==='user' ? '#fff' : 'var(--text)',
+              fontSize:13, lineHeight:1.65,
+              boxShadow: msg.role==='user' ? '0 4px 16px rgba(0,87,255,.25)' : '0 2px 8px rgba(0,0,0,.08)',
+            }}>
+              {msg.role==='assistant' ? renderMessage(msg.content) : msg.content}
+              <div style={{
+                fontSize:9, marginTop:6, opacity:.5, textAlign:'right',
+                color: msg.role==='user' ? 'rgba(255,255,255,.7)' : 'var(--text3)',
+              }}>
+                {msg.ts.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div style={{ display:'flex', gap:10, alignItems:'flex-end' }}>
+            <div style={{
+              width:32, height:32, borderRadius:10, flexShrink:0,
+              background:'linear-gradient(135deg,#7C3AED,#4F46E5)',
+              display:'flex', alignItems:'center', justifyContent:'center', fontSize:15,
+            }}>🤖</div>
+            <div style={{
+              background:'var(--surface)', border:'1px solid rgba(0,87,255,.08)',
+              borderRadius:'14px 14px 14px 4px', padding:'14px 18px',
+              display:'flex', gap:5, alignItems:'center',
+            }}>
+              {[0,1,2].map(i => (
+                <div key={i} style={{
+                  width:7, height:7, borderRadius:'50%', background:'#7C3AED', opacity:.7,
+                  animation:`aibot-bounce 1.2s ease ${i*0.2}s infinite`,
+                }}/>
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Quick chips — only show at start */}
+      {messages.length <= 2 && (
+        <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:10 }}>
+          {CHIPS.map(chip => (
+            <button key={chip}
+              onClick={() => { setInput(chip); setTimeout(() => inputRef.current?.focus(), 50); }}
+              style={{
+                padding:'5px 12px', borderRadius:99, fontSize:11, fontWeight:600,
+                background:'var(--surface2)', border:'1px solid rgba(124,58,237,.18)',
+                color:'#7C3AED', cursor:'pointer', fontFamily:'inherit', transition:'all .12s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background='rgba(124,58,237,.10)'}
+              onMouseLeave={e => e.currentTarget.style.background='var(--surface2)'}>
+              {chip}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Input */}
+      <div style={{
+        display:'flex', gap:8, alignItems:'flex-end',
+        background:'var(--surface)', border:'1px solid rgba(124,58,237,.25)',
+        borderRadius:14, padding:'10px 12px', transition:'box-shadow .2s',
+      }}
+        onFocusCapture={e => e.currentTarget.style.boxShadow='0 0 0 3px rgba(124,58,237,.12)'}
+        onBlurCapture={e => e.currentTarget.style.boxShadow='none'}
+      >
+        <textarea
+          ref={inputRef}
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+          placeholder="Ask anything about your reports… (Enter to send)"
+          rows={1}
+          style={{
+            flex:1, background:'transparent', border:'none', outline:'none',
+            color:'var(--text)', fontSize:13, fontFamily:'inherit',
+            resize:'none', lineHeight:1.5, maxHeight:100, overflowY:'auto',
+          }}
+          onInput={e => {
+            e.target.style.height='auto';
+            e.target.style.height = Math.min(e.target.scrollHeight, 100)+'px';
+          }}
+        />
+        <button onClick={send} disabled={loading || !input.trim()}
+          style={{
+            width:38, height:38, borderRadius:10, border:'none', flexShrink:0,
+            background: loading || !input.trim() ? 'rgba(124,58,237,.15)' : 'linear-gradient(135deg,#7C3AED,#0057FF)',
+            color: loading || !input.trim() ? '#7C3AED' : '#fff',
+            cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
+            display:'flex', alignItems:'center', justifyContent:'center',
+            fontSize:16, transition:'all .15s',
+          }}>
+          {loading ? '⏳' : '▲'}
+        </button>
+      </div>
+      <div style={{ fontSize:10, color:'var(--text3)', textAlign:'center', marginTop:5 }}>
+        Live data from your POS · Enter to send · Shift+Enter for new line
+      </div>
+
+      <style>{`
+        @keyframes aibot-bounce {
+          0%,80%,100% { transform:translateY(0); }
+          40% { transform:translateY(-6px); }
+        }
+      `}</style>
+    </div>
   );
 }

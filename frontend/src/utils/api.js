@@ -202,6 +202,7 @@ export const api = {
   updateSettings:  (b)   => req('PUT', '/reports/settings', b),
   rptRoomDues:  ()     => req('GET','/reports/room-dues'),
   rptInventory: ()     => req('GET','/reports/inventory'),
+  rptAiChat:    (b)    => req('POST','/reports/ai-chat', b),
 
   // Comments
   comments:        (p={}) => req('GET',   `/comments${qs(p)}`),

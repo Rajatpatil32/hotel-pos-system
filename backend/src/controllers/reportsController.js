@@ -564,6 +564,406 @@ async function maintenanceHistory(req, res) {
   } catch(e) { logger.error('maintenanceHistory:', e); res.status(500).json({ success:false, error:'Failed' }); }
 }
 
+
+// ── AI Chat Assistant (rule-based, no API key needed) ──────
+async function aiChat(req, res) {
+  try {
+    let tid = req.tenantId;
+    if (!tid) {
+      try {
+        const r = await query('SELECT tenant_id FROM users WHERE tenant_id IS NOT NULL AND is_active=true LIMIT 1');
+        if (r.rows.length) tid = r.rows[0].tenant_id;
+      } catch {}
+    }
+
+    const { message } = req.body;
+    if (!message?.trim())
+      return res.status(422).json({ success: false, error: 'message required' });
+
+    const msg = message.toLowerCase().trim();
+
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    const fmtDisp = d => new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const now = new Date();
+    const todayStr = fmt(now);
+
+    let dateFrom, dateTo, periodLabel;
+
+    // ── Smart date parser ──────────────────────────────────
+    // Handles: "last 3 days", "past 2 weeks", "last 6 months",
+    //          "last month", "this month", "this week", "yesterday",
+    //          "today", specific months ("in march", "in january"),
+    //          specific dates ("on 5th march", "12/03"), year queries
+    (() => {
+      const daysAgo = n => { const d = new Date(now); d.setDate(d.getDate() - n); return fmt(d); };
+      const monthsAgo = n => { const d = new Date(now); d.setMonth(d.getMonth() - n); return fmt(d); };
+
+      // "last N days / weeks / months / years"  OR  "past N ..."
+      const nMatch = msg.match(/(?:last|past)\s+(\d+)\s*(day|days|week|weeks|month|months|year|years)/);
+      if (nMatch) {
+        const n = parseInt(nMatch[1]);
+        const unit = nMatch[2].replace(/s$/,'');
+        if (unit === 'day')   { dateFrom = daysAgo(n-1);       dateTo = todayStr; periodLabel = `Last ${n} Days`; }
+        if (unit === 'week')  { dateFrom = daysAgo(n*7-1);     dateTo = todayStr; periodLabel = `Last ${n} Week${n>1?'s':''}`; }
+        if (unit === 'month') { dateFrom = monthsAgo(n);       dateTo = todayStr; periodLabel = `Last ${n} Month${n>1?'s':''}`; }
+        if (unit === 'year')  { dateFrom = daysAgo(n*365-1);   dateTo = todayStr; periodLabel = `Last ${n} Year${n>1?'s':''}`; }
+        return;
+      }
+
+      // "last week" (the actual previous calendar week Mon–Sun)
+      if (/\blast\s+week\b/.test(msg)) {
+        const day = now.getDay() || 7;
+        const mon = new Date(now); mon.setDate(now.getDate() - day - 6);
+        const sun = new Date(now); sun.setDate(now.getDate() - day);
+        dateFrom = fmt(mon); dateTo = fmt(sun); periodLabel = 'Last Week'; return;
+      }
+      // "this week"
+      if (/\bthis\s+week\b/.test(msg) || msg === 'week') {
+        const day = now.getDay() || 7;
+        const mon = new Date(now); mon.setDate(now.getDate() - day + 1);
+        dateFrom = fmt(mon); dateTo = todayStr; periodLabel = 'This Week'; return;
+      }
+      // "last month" / "previous month"
+      if (/\blast\s+month\b|\bprevious\s+month\b/.test(msg)) {
+        const lm = new Date(now.getFullYear(), now.getMonth()-1, 1);
+        const le = new Date(now.getFullYear(), now.getMonth(), 0);
+        dateFrom = fmt(lm); dateTo = fmt(le); periodLabel = 'Last Month'; return;
+      }
+      // "this month"
+      if (/\bthis\s+month\b/.test(msg)) {
+        dateFrom = `${now.getFullYear()}-${pad(now.getMonth()+1)}-01`;
+        dateTo = todayStr; periodLabel = 'This Month'; return;
+      }
+      // "last year"
+      if (/\blast\s+year\b/.test(msg)) {
+        const y = now.getFullYear()-1;
+        dateFrom = `${y}-01-01`; dateTo = `${y}-12-31`; periodLabel = `Year ${y}`; return;
+      }
+      // "this year"
+      if (/\bthis\s+year\b/.test(msg)) {
+        dateFrom = `${now.getFullYear()}-01-01`; dateTo = todayStr; periodLabel = `Year ${now.getFullYear()}`; return;
+      }
+      // Named month: "in march", "for january", "march sales", "january 2024"
+      const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+      for (let mi = 0; mi < MONTHS.length; mi++) {
+        if (msg.includes(MONTHS[mi])) {
+          const yearMatch = msg.match(/\b(20\d\d)\b/);
+          const yr = yearMatch ? parseInt(yearMatch[1]) : now.getFullYear();
+          const firstDay = `${yr}-${pad(mi+1)}-01`;
+          const lastDay  = fmt(new Date(yr, mi+1, 0));
+          dateFrom = firstDay; dateTo = lastDay;
+          periodLabel = `${MONTHS[mi].charAt(0).toUpperCase()+MONTHS[mi].slice(1)} ${yr}`; return;
+        }
+      }
+      // Specific date patterns: "5 march", "march 5", "05/03", "05-03-2024", "2024-03-05"
+      const dmyMatch = msg.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+      if (dmyMatch) {
+        const day2 = dmyMatch[1].padStart(2,'0');
+        const mon2 = dmyMatch[2].padStart(2,'0');
+        const yr2  = dmyMatch[3] ? (dmyMatch[3].length===2?'20'+dmyMatch[3]:dmyMatch[3]) : now.getFullYear();
+        dateFrom = dateTo = `${yr2}-${mon2}-${day2}`;
+        periodLabel = `${day2}/${mon2}/${yr2}`; return;
+      }
+      // "yesterday"
+      if (msg.includes('yesterday')) {
+        dateFrom = dateTo = daysAgo(1); periodLabel = 'Yesterday'; return;
+      }
+      // "today" or fallback
+      dateFrom = dateTo = todayStr; periodLabel = 'Today';
+    })();
+
+    const inr = v => {
+      const n = parseFloat(v) || 0;
+      return '\u20b9' + n.toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
+    };
+    const num  = v => parseInt(v) || 0;
+    const is   = (...words) => words.some(w => msg.includes(w));
+    const lines = [];
+    const add  = s => lines.push(s);
+    const br   = () => lines.push('');
+    const bold = s => `**${s}**`;
+    const periodStr = dateFrom === dateTo ? fmtDisp(dateFrom) : `${fmtDisp(dateFrom)} \u2013 ${fmtDisp(dateTo)}`;
+
+    // ── Query param helpers (tenant-aware) ─────────────────
+    // Returns { where, params } where $1..$N are filled
+    const qp = (extraParams = []) => {
+      if (tid) return { tw: 'tenant_id=$1 AND', tp: [tid, ...extraParams], off: 1 };
+      return { tw: '', tp: [...extraParams], off: 0 };
+    };
+    const qpO = (extraParams = []) => { // orders aliased as o
+      if (tid) return { tw: 'o.tenant_id=$1 AND', tp: [tid, ...extraParams], off: 1 };
+      return { tw: '', tp: [...extraParams], off: 0 };
+    };
+
+    // ── GREETING ──────────────────────────────────────────
+    if (/^(hi+|hello|hey|namaste|good\s*(morning|evening|afternoon)|howdy|sup)[\s!?.,]*$/.test(msg)) {
+      return res.json({ success: true, data: { reply:
+        "Hello! \ud83d\udc4b I'm your Reports Assistant.\n\nAsk me anything \u2014 I understand natural language:\n\n\u2022 \"show last 3 days payment\"\n\u2022 \"top 5 items this week\"\n\u2022 \"how much did we collect in january\"\n\u2022 \"gst for last month\"\n\u2022 \"which rooms have dues\"\n\u2022 \"cancelled orders last 7 days\"\n\u2022 \"stock status\"\n\u2022 \"overall summary today\"\n\nYou can mix topics and periods freely!"
+      }});
+    }
+
+    // ── DETECT ALL INTENTS (multi-intent support) ──────────
+    const wantsSummary   = is('summary','overview','report','how much','how many','total','revenue','sales','income','earn','collection','business') || msg.length < 20;
+    const wantsItems     = is('item','sell','sold','top','popular','best seller','worst','food','dish','menu','product','selling');
+    const wantsGST       = is('gst','tax','cgst','sgst','hsn','filing');
+    const wantsPayments  = is('payment','cash','upi','card','mode','collected','paid','online','offline');
+    const wantsInventory = is('stock','inventory','available','out of stock','low stock','quantity','reorder','running out','finish');
+    const wantsRooms     = is('room','due','pending','guest','checkout','owing','balance','occupied','unpaid');
+    const wantsCancel    = is('cancel','cancelled','void','rejected','refused','lost');
+    const wantsOrders    = is('order','orders','dine','takeaway','room service','table');
+    const wantsHourly    = is('hour','hourly','busiest','rush','peak','slow','time of day','which time');
+    const wantsDineIn    = is('dine','dine-in','table','sit');
+    const wantsRoomSvc   = is('room service','room order');
+    const wantsTakeaway  = is('takeaway','take away','parcel','pickup');
+
+    // Nothing matched → default to full summary
+    const nothingSpecific = !wantsItems && !wantsGST && !wantsPayments && !wantsInventory && !wantsRooms && !wantsCancel && !wantsOrders && !wantsHourly;
+
+    // ── HEADER ─────────────────────────────────────────────
+    add(`\ud83d\udcc5 ${bold(periodLabel)} \u2014 ${periodStr}`);
+    br();
+
+    // ── SUMMARY / REVENUE ─────────────────────────────────
+    if (wantsSummary || nothingSpecific || wantsOrders) {
+      const { tw, tp, off } = qp([dateFrom, dateTo]);
+      const d1 = `$${off+1}`, d2 = `$${off+2}`;
+      const r = await query(
+        `SELECT
+           COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int  AS total_orders,
+           COUNT(*) FILTER (WHERE status='completed')::int           AS completed,
+           COUNT(*) FILTER (WHERE status='cancelled')::int           AS cancelled,
+           COUNT(*) FILTER (WHERE status='new')::int                 AS new_orders,
+           COUNT(*) FILTER (WHERE status='preparing')::int           AS preparing,
+           COUNT(*) FILTER (WHERE order_type='dine-in')::int         AS dine_in,
+           COUNT(*) FILTER (WHERE order_type='room-service')::int    AS room_svc,
+           COUNT(*) FILTER (WHERE order_type='takeaway')::int        AS takeaway,
+           COALESCE(SUM(total_amount) FILTER (WHERE payment_status='paid' AND status='completed'),0)::numeric  AS collected,
+           COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric                   AS gross_sales,
+           COALESCE(SUM(tax_amount)   FILTER (WHERE status NOT IN ('cancelled')),0)::numeric                   AS total_tax,
+           COALESCE(SUM(total_amount) FILTER (WHERE payment_status='pending' AND status NOT IN ('cancelled','completed')),0)::numeric AS unpaid
+         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+      const s = r.rows[0];
+      const total = num(s.total_orders);
+      const rate  = total > 0 ? Math.round(num(s.completed)/total*100) : 0;
+
+      if (wantsDineIn) {
+        add(`\ud83e\ude91 ${bold('Dine-in Orders: '+s.dine_in)}`);
+      } else if (wantsRoomSvc) {
+        add(`\ud83d\udece ${bold('Room Service Orders: '+s.room_svc)}`);
+      } else if (wantsTakeaway) {
+        add(`\ud83e\udd61 ${bold('Takeaway Orders: '+s.takeaway)}`);
+      } else {
+        add(`\ud83d\udcb0 Gross Sales: ${bold(inr(s.gross_sales))}  |  \u2705 Collected: ${bold(inr(s.collected))}`);
+        if (parseFloat(s.unpaid) > 0) add(`\u23f3 Unpaid: ${bold(inr(s.unpaid))}`);
+        add(`\ud83e\udde7 GST in above: ${inr(s.total_tax)}`);
+        br();
+        add(`\ud83d\udce6 ${bold(total+' orders')}  |  \u2705 ${s.completed} done  |  \u274c ${s.cancelled} cancelled  |  ${rate}% rate`);
+        br();
+        add(`\ud83e\ude91 Dine-in: ${s.dine_in}  \ud83d\udece Room Svc: ${s.room_svc}  \ud83e\udd61 Takeaway: ${s.takeaway}`);
+        if (num(s.new_orders)+num(s.preparing) > 0) add(`\u26a0\ufe0f Live now: ${s.new_orders} new, ${s.preparing} preparing`);
+      }
+      br();
+    }
+
+    // ── TOP / WORST ITEMS ─────────────────────────────────
+    if (wantsItems) {
+      const lm = (msg.match(/(?:top|worst|bottom|last)\s*(\d+)/) || [])[1];
+      const limit = lm ? parseInt(lm) : 10;
+      const worst = is('worst','bottom','least','slow','low selling');
+      const { tw, tp, off } = qpO([dateFrom, dateTo]);
+      const d1=`$${off+1}`,d2=`$${off+2}`;
+      tp.push(limit);
+      const lp = `$${tp.length}`;
+      const r = await query(
+        `SELECT oi.item_name,
+                SUM(oi.quantity)::int                             AS qty_sold,
+                ROUND(SUM(oi.subtotal+oi.tax_amount)::numeric,2) AS revenue,
+                COUNT(DISTINCT o.id)::int                        AS in_orders
+         FROM order_items oi JOIN orders o ON o.id=oi.order_id
+         WHERE ${tw} o.status NOT IN ('cancelled')
+           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+         GROUP BY oi.item_name ORDER BY revenue ${worst?'ASC':'DESC'} LIMIT ${lp}`, tp);
+
+      add(`\ud83c\udf74 ${bold((worst?'Least':'Top')+' '+limit+' Items')}`);
+      if (!r.rows.length) { add('No sales data for this period.'); }
+      else {
+        const medals = ['\ud83e\udd47','\ud83e\udd48','\ud83e\udd49'];
+        r.rows.forEach((item,i) => {
+          add(`${worst?'  '+(i+1)+'.':medals[i]||' '+(i+1)+'.'} ${bold(item.item_name)}`);
+          add(`   Qty: ${item.qty_sold}  |  Revenue: ${bold(inr(item.revenue))}  |  ${item.in_orders} orders`);
+        });
+        br();
+        add(`Total revenue: ${bold(inr(r.rows.reduce((s,i)=>s+parseFloat(i.revenue),0)))}`);
+      }
+      br();
+    }
+
+    // ── PAYMENTS ──────────────────────────────────────────
+    if (wantsPayments) {
+      const p = tid ? [dateFrom, dateTo, tid] : [dateFrom, dateTo];
+      const tw = tid ? 'AND o.tenant_id=$3' : '';
+      const r = await query(
+        `SELECT p.payment_mode,
+                COUNT(p.id)::int                 AS txns,
+                ROUND(SUM(p.amount)::numeric,2)  AS total,
+                ROUND(AVG(p.amount)::numeric,2)  AS avg_txn,
+                ROUND(MIN(p.amount)::numeric,2)  AS min_txn,
+                ROUND(MAX(p.amount)::numeric,2)  AS max_txn
+         FROM payments p JOIN orders o ON o.id=p.order_id
+         WHERE p.paid_at::date BETWEEN $1 AND $2 ${tw}
+         GROUP BY p.payment_mode ORDER BY total DESC`, p);
+      const ICONS = {cash:'\ud83d\udcb5',card:'\ud83d\udcb3',upi:'\ud83d\udcf1',room_charge:'\ud83c\udfe8'};
+      add(`\ud83d\udcb3 ${bold('Payment Breakdown')}`);
+      if (!r.rows.length) { add('No payments recorded for this period.'); }
+      else {
+        let grand = 0;
+        r.rows.forEach(row => {
+          const icon = ICONS[row.payment_mode] || '\ud83d\udcb0';
+          add(`${icon} ${bold(row.payment_mode.replace(/_/g,' ').toUpperCase())}  \u2192  ${bold(inr(row.total))}  (${row.txns} txns, avg ${inr(row.avg_txn)})`);
+          grand += parseFloat(row.total);
+        });
+        br();
+        add(`\u2705 Grand Total Collected: ${bold(inr(grand))}`);
+      }
+      br();
+    }
+
+    // ── GST ───────────────────────────────────────────────
+    if (wantsGST) {
+      const { tw, tp, off } = qpO([dateFrom, dateTo]);
+      const d1=`$${off+1}`,d2=`$${off+2}`;
+      const r = await query(
+        `SELECT oi.gst_percent::text                              AS rate,
+                ROUND(SUM(oi.subtotal)::numeric,2)               AS taxable,
+                ROUND(SUM(oi.tax_amount)::numeric,2)             AS tax,
+                ROUND(SUM(oi.subtotal+oi.tax_amount)::numeric,2) AS total,
+                COUNT(DISTINCT o.id)::int                        AS orders
+         FROM order_items oi JOIN orders o ON o.id=oi.order_id
+         WHERE ${tw} o.status NOT IN ('cancelled')
+           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+         GROUP BY oi.gst_percent ORDER BY oi.gst_percent`, tp);
+      add(`\ud83e\udded ${bold('GST Breakdown')}`);
+      if (!r.rows.length) { add('No GST data for this period.'); }
+      else {
+        let tt=0, ttx=0;
+        r.rows.forEach(row => {
+          add(`${bold(row.rate+'% slab')}  \u2192  Taxable: ${inr(row.taxable)}  |  CGST: ${inr(row.tax/2)}  |  SGST: ${inr(row.tax/2)}  |  Tax: ${bold(inr(row.tax))}`);
+          tt += parseFloat(row.tax); ttx += parseFloat(row.taxable);
+        });
+        br();
+        add(`${bold('TOTAL')}  \u2192  Taxable: ${inr(ttx)}  |  Tax: ${bold(inr(tt))}  |  CGST: ${inr(tt/2)}  |  SGST: ${inr(tt/2)}`);
+      }
+      br();
+    }
+
+    // ── CANCELLATIONS ─────────────────────────────────────
+    if (wantsCancel) {
+      const { tw, tp, off } = qp([dateFrom, dateTo]);
+      const d1=`$${off+1}`,d2=`$${off+2}`;
+      const r = await query(
+        `SELECT COUNT(*)::int                                           AS cancelled,
+                COALESCE(SUM(total_amount)::numeric,0)                 AS lost_revenue,
+                COUNT(*) FILTER (WHERE order_type='dine-in')::int      AS dine_in,
+                COUNT(*) FILTER (WHERE order_type='room-service')::int AS room_svc,
+                COUNT(*) FILTER (WHERE order_type='takeaway')::int     AS takeaway
+         FROM orders WHERE ${tw} status='cancelled'
+           AND created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+      const s = r.rows[0];
+      add(`\u274c ${bold('Cancellations')}`);
+      add(`${bold(s.cancelled+' cancelled orders')}  |  Lost: ${bold(inr(s.lost_revenue))}`);
+      add(`\ud83e\ude91 Dine-in: ${s.dine_in}  \ud83d\udece Room Svc: ${s.room_svc}  \ud83e\udd61 Takeaway: ${s.takeaway}`);
+      br();
+    }
+
+    // ── HOURLY BREAKDOWN ──────────────────────────────────
+    if (wantsHourly) {
+      const { tw, tp, off } = qp([dateFrom, dateTo]);
+      const d1=`$${off+1}`,d2=`$${off+2}`;
+      const r = await query(
+        `SELECT EXTRACT(HOUR FROM created_at)::int         AS hour,
+                COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int AS orders,
+                COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric AS revenue
+         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}
+         GROUP BY hour ORDER BY hour`, tp);
+      add(`\u23f0 ${bold('Hourly Breakdown')}`);
+      if (!r.rows.length) { add('No data for this period.'); }
+      else {
+        const maxOrders = Math.max(...r.rows.map(r=>r.orders));
+        r.rows.forEach(row => {
+          const h = row.hour;
+          const label = `${String(h).padStart(2,'0')}:00`;
+          const bar = '\u2588'.repeat(Math.round(row.orders/maxOrders*10));
+          add(`${label}  ${bar.padEnd(10)}  ${bold(row.orders+' orders')}  ${inr(row.revenue)}`);
+        });
+        const peakHour = r.rows.reduce((a,b)=>a.orders>b.orders?a:b);
+        br();
+        add(`\ud83d\udd25 Peak hour: ${bold(String(peakHour.hour).padStart(2,'0')+':00')} with ${peakHour.orders} orders`);
+      }
+      br();
+    }
+
+    // ── INVENTORY ─────────────────────────────────────────
+    if (wantsInventory) {
+      const p = tid ? [tid] : [];
+      const tw = tid ? 'mi.tenant_id=$1 AND' : '';
+      const r = await query(
+        `SELECT mi.name, mi.stock_quantity, c.name AS category
+         FROM menu_items mi LEFT JOIN categories c ON c.id=mi.category_id
+         WHERE ${tw} mi.is_available=true ORDER BY mi.stock_quantity ASC`, p);
+      const out = r.rows.filter(i => i.stock_quantity === 0);
+      const low = r.rows.filter(i => i.stock_quantity > 0 && i.stock_quantity <= 5);
+      const ok  = r.rows.filter(i => i.stock_quantity > 5);
+      add(`\ud83d\udce6 ${bold('Inventory Status')}`);
+      add(`\ud83d\udeab Out of stock: ${bold(out.length)}  |  \u26a0\ufe0f Low (\u22645): ${bold(low.length)}  |  \u2705 OK: ${bold(ok.length)}`);
+      if (out.length) { br(); add(bold('\ud83d\udeab Out of Stock:')); out.forEach(i=>add(`   \u2022 ${i.name}${i.category?' ('+i.category+')':''}`)); }
+      if (low.length) { br(); add(bold('\u26a0\ufe0f Low Stock:')); low.slice(0,15).forEach(i=>add(`   \u2022 ${i.name} \u2014 ${bold(i.stock_quantity)} left`)); }
+      if (!out.length && !low.length) { br(); add('\u2705 All items are well stocked!'); }
+      br();
+    }
+
+    // ── ROOM DUES ─────────────────────────────────────────
+    if (wantsRooms) {
+      const p = tid ? [tid] : [];
+      const tw = tid ? 'rm.tenant_id=$1 AND' : '';
+      const r = await query(
+        `SELECT rm.room_number, rm.guest_name, rm.guest_phone,
+                rm.status AS room_status,
+                COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS food_due
+         FROM rooms rm LEFT JOIN orders o ON o.room_id=rm.id AND o.status NOT IN ('cancelled','completed')
+         WHERE ${tw} rm.status IN ('occupied','cleaning')
+         GROUP BY rm.room_number, rm.guest_name, rm.guest_phone, rm.status
+         ORDER BY food_due DESC`, p);
+      const withDues = r.rows.filter(row => parseFloat(row.food_due) > 0);
+      const clear    = r.rows.filter(row => parseFloat(row.food_due) === 0);
+      add(`\ud83c\udfe8 ${bold('Room Status')}  (${r.rows.length} occupied)`);
+      if (!r.rows.length) { add('No occupied rooms right now.'); }
+      else {
+        const tot = withDues.reduce((s,row)=>s+parseFloat(row.food_due),0);
+        add(`\u23f3 Rooms with dues: ${bold(withDues.length)}  |  Total pending: ${bold(inr(tot))}`);
+        add(`\u2705 Rooms clear: ${bold(clear.length)}`);
+        if (withDues.length) {
+          br();
+          withDues.forEach(row => {
+            add(`\ud83d\udeaa ${bold('Room '+row.room_number)} \u2014 ${row.guest_name||'Guest'}${row.guest_phone?'  \ud83d\udcf1 '+row.guest_phone:''}`);
+            add(`   Food due: ${bold(inr(row.food_due))}`);
+          });
+        }
+      }
+      br();
+    }
+
+    // Remove trailing blank line
+    while (lines[lines.length-1] === '') lines.pop();
+
+    return res.json({ success: true, data: { reply: lines.join('\n') } });
+
+  } catch(err) {
+    logger.error('aiChat error:', err);
+    res.status(500).json({ success: false, error: err.message || 'AI chat failed' });
+  }
+}
+
 module.exports = {
   getHotelSettings, updateHotelSettings,
   dailySalesSummary, itemWiseSales, gstSummary, paymentSummary,
@@ -571,6 +971,7 @@ module.exports = {
   roomOccupancyHistory, roomServiceHistory, paymentsHistory,
   dailyRevenueSummary, housekeepingHistory, guestStayLog, maintenanceHistory,
   gstr1Export,
+  aiChat,
 };
 // ── GSTR-1 Invoice-level Export ────────────────────────────
 // Returns individual invoice rows for B2B/B2C GSTR-1 filing.

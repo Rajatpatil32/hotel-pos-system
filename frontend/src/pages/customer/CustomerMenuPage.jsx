@@ -55,7 +55,7 @@ const STATUS_META = {
 
 function getSlug() {
   const pathParts = window.location.pathname.split('/').filter(Boolean);
-  return process.env.REACT_APP_HOTEL_SLUG
+  return import.meta.env.VITE_HOTEL_SLUG || import.meta.env.REACT_APP_HOTEL_SLUG
     || (pathParts[0] === 'qr' ? pathParts[1] : null)
     || new URLSearchParams(window.location.search).get('hotel')
     || 'hotel';
@@ -153,6 +153,15 @@ export default function CustomerMenuPage() {
           setDetailsOk(true);
         }
         if (activeOrder?.id) {
+          // Always mark details OK when there's an active order —
+          // customer may have been on another device or notes may be missing
+          setDetailsOk(true);
+          if (savedCustomer?.name) {
+            setCustomer(savedCustomer);
+          } else {
+            // Fallback: use a generic guest label so tabs render
+            setCustomer(c => c.name ? c : { name: 'Guest', phone: '' });
+          }
           setOrder(activeOrder);
           prevStatusRef.current = activeOrder.status;
           setView('status');
@@ -367,7 +376,44 @@ export default function CustomerMenuPage() {
     } catch { } finally { setSendingNote(false); }
   }
 
-  const hotelName = process.env.REACT_APP_HOTEL_NAME || 'Hotel';
+  // ── AI Food Suggestions ─────────────────────────────────
+  const [suggestPrefs, setSuggestPrefs] = useState('');
+  const [suggestBudget, setSuggestBudget] = useState('');
+  const [suggestDietary, setSuggestDietary] = useState('');
+  const [suggestions, setSuggestions] = useState(null);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [suggestError, setSuggestError] = useState('');
+
+  async function fetchSuggestions() {
+    if (!suggestPrefs.trim()) { setSuggestError('Tell us what you feel like eating!'); return; }
+    setSuggestLoading(true);
+    setSuggestError('');
+    setSuggestions(null);
+    try {
+      const slug = getSlug();
+      const r = await publicReq('POST', `/public/${slug}/suggest`, {
+        preferences: suggestPrefs.trim(),
+        budget: suggestBudget.trim() || undefined,
+        dietary: suggestDietary.trim() || undefined,
+      });
+      setSuggestions(r.data);
+    } catch (e) {
+      setSuggestError(e.message || 'Could not get suggestions. Please try again.');
+    } finally {
+      setSuggestLoading(false);
+    }
+  }
+
+  function addSuggestionToCart(item) {
+    const menuItem = menu.flatMap(g => g.items).find(i =>
+      i.id === item.id || i.name.toLowerCase() === item.name.toLowerCase()
+    );
+    if (!menuItem) { showToast('Item not found in menu', 'error'); return; }
+    addToCart(menuItem);
+    showToast(`${menuItem.name} added to cart! 🛒`, 'success');
+  }
+
+  const hotelName = import.meta.env.VITE_HOTEL_NAME || import.meta.env.REACT_APP_HOTEL_NAME || 'Hotel';
 
   const qtyBtn = (accent) => ({
     width: 30, height: 30, borderRadius: '50%', border: 'none',
@@ -411,6 +457,7 @@ export default function CustomerMenuPage() {
         <div className="cust-cat-nav" style={{ justifyContent: 'center', gap: 10 }}>
           {[
             detailsOk && { key: 'menu', label: '🍴 Menu' },
+            detailsOk && { key: 'suggest', label: '✨ Suggest' },
             detailsOk && { key: 'cart', label: `🛒 Cart${cartCount > 0 ? ` (${cartCount})` : ''}` },
             order && { key: 'status', label: '📍 Order Status' },
           ].filter(Boolean).map(t => (
@@ -879,6 +926,227 @@ export default function CustomerMenuPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          AI FOOD SUGGESTIONS VIEW
+      ════════════════════════════════════════ */}
+      {view === 'suggest' && (
+        <div style={{ padding: '16px 20px', maxWidth: 480, margin: '0 auto' }}>
+
+          {/* Intro card */}
+          {!suggestions && (
+            <div style={{
+              background: 'linear-gradient(135deg,rgba(124,58,237,.10),rgba(0,87,255,.08))',
+              border: '1px solid rgba(124,58,237,.22)', borderRadius: 18,
+              padding: '20px 18px', marginBottom: 20,
+            }}>
+              <div style={{ fontSize: 28, marginBottom: 8 }}>✨</div>
+              <div style={{
+                fontSize: 18, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 700,
+                color: 'var(--text)', marginBottom: 6,
+              }}>Not sure what to order?</div>
+              <div style={{ fontSize: 13, color: 'var(--text3)', lineHeight: 1.7 }}>
+                Tell us what you're in the mood for and our AI will suggest the perfect dishes from our menu.
+              </div>
+            </div>
+          )}
+
+          {/* Input form */}
+          {!suggestions && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label style={{
+                  fontSize: 11, color: 'var(--text3)', display: 'block',
+                  marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+                }}>What are you in the mood for? *</label>
+                <textarea
+                  className="field-ta"
+                  value={suggestPrefs}
+                  onChange={e => setSuggestPrefs(e.target.value)}
+                  placeholder="e.g. Something spicy and filling, I love street food flavours…"
+                  rows={3}
+                  maxLength={300}
+                  style={{ fontSize: 14, resize: 'none' }}
+                  autoFocus
+                />
+                <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 3 }}>
+                  {suggestPrefs.length}/300 · Be as specific as you like!
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{
+                    fontSize: 11, color: 'var(--text3)', display: 'block',
+                    marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+                  }}>Budget (₹)</label>
+                  <input
+                    className="field-inp"
+                    type="number"
+                    value={suggestBudget}
+                    onChange={e => setSuggestBudget(e.target.value)}
+                    placeholder="e.g. 500"
+                    min={0}
+                    style={{ fontSize: 14 }}
+                  />
+                </div>
+                <div>
+                  <label style={{
+                    fontSize: 11, color: 'var(--text3)', display: 'block',
+                    marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+                  }}>Dietary Needs</label>
+                  <input
+                    className="field-inp"
+                    value={suggestDietary}
+                    onChange={e => setSuggestDietary(e.target.value)}
+                    placeholder="Veg, Jain, No onion…"
+                    maxLength={80}
+                    style={{ fontSize: 14 }}
+                  />
+                </div>
+              </div>
+
+              {suggestError && (
+                <div style={{
+                  color: 'var(--red)', fontSize: 12, background: 'var(--red-s)',
+                  border: '1px solid rgba(220,38,38,.18)', borderRadius: 10, padding: '9px 13px'
+                }}>⚠ {suggestError}</div>
+              )}
+
+              <button
+                onClick={fetchSuggestions}
+                disabled={suggestLoading || !suggestPrefs.trim()}
+                style={{
+                  width: '100%', padding: '15px', borderRadius: 14,
+                  background: suggestLoading || !suggestPrefs.trim()
+                    ? 'rgba(124,58,237,.25)'
+                    : 'linear-gradient(135deg,#7C3AED,#0057FF)',
+                  border: 'none', color: '#fff', fontWeight: 800, fontSize: 15,
+                  cursor: suggestLoading || !suggestPrefs.trim() ? 'not-allowed' : 'pointer',
+                  fontFamily: 'inherit', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', gap: 10, transition: 'all .15s',
+                }}
+              >
+                {suggestLoading ? (
+                  <>
+                    <div style={{
+                      width: 18, height: 18, border: '2px solid rgba(255,255,255,.3)',
+                      borderTop: '2px solid #fff', borderRadius: '50%',
+                      animation: 'spin .7s linear infinite',
+                    }} />
+                    Finding perfect dishes for you…
+                  </>
+                ) : '✨ Get Personalised Suggestions'}
+              </button>
+            </div>
+          )}
+
+          {/* Results */}
+          {suggestions && (
+            <div>
+              {/* Greeting */}
+              {suggestions.greeting && (
+                <div style={{
+                  background: 'linear-gradient(135deg,rgba(124,58,237,.10),rgba(0,87,255,.07))',
+                  border: '1px solid rgba(124,58,237,.20)', borderRadius: 14,
+                  padding: '14px 16px', marginBottom: 18, fontSize: 13,
+                  color: 'var(--text2)', lineHeight: 1.6,
+                  display: 'flex', gap: 10, alignItems: 'flex-start',
+                }}>
+                  <span style={{ fontSize: 20, flexShrink: 0 }}>🤖</span>
+                  <span>{suggestions.greeting}</span>
+                </div>
+              )}
+
+              {/* Suggestion cards */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+                {suggestions.suggestions.map((s, idx) => (
+                  <div key={idx} style={{
+                    background: 'var(--surface)', border: s.is_surprise
+                      ? '1px solid rgba(124,58,237,.30)' : 'var(--bdr-solid)',
+                    borderRadius: 14, padding: '14px 16px',
+                    display: 'flex', alignItems: 'flex-start', gap: 12,
+                    position: 'relative', overflow: 'hidden',
+                  }}>
+                    {s.is_surprise && (
+                      <div style={{
+                        position: 'absolute', top: 0, left: 0, right: 0, height: 2,
+                        background: 'linear-gradient(90deg,#7C3AED,#0057FF)',
+                      }} />
+                    )}
+                    <div style={{ fontSize: 22, flexShrink: 0, marginTop: 2 }}>
+                      {s.is_surprise ? '🌟' : ['🍽️','😋','🥘','🍜','🧆'][idx % 5]}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 3 }}>
+                        <span style={{
+                          fontSize: 14, fontWeight: 700,
+                          fontFamily: 'Space Grotesk,sans-serif', color: 'var(--text)',
+                        }}>{s.name}</span>
+                        {s.is_surprise && (
+                          <span style={{
+                            fontSize: 9, fontWeight: 700, textTransform: 'uppercase',
+                            letterSpacing: 1, color: '#7C3AED', background: 'rgba(124,58,237,.10)',
+                            border: '1px solid rgba(124,58,237,.25)', borderRadius: 99,
+                            padding: '2px 7px',
+                          }}>Try Something New</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6, marginBottom: 8 }}>
+                        {s.reason}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--blue-ult)' }}>
+                          ₹{s.price ? Number(s.price).toFixed(0) : '—'}
+                        </span>
+                        <button
+                          onClick={() => addSuggestionToCart(s)}
+                          style={{
+                            padding: '6px 16px', borderRadius: 99, fontSize: 12, fontWeight: 700,
+                            background: 'rgba(0,87,255,.10)', border: '1px solid rgba(0,87,255,.25)',
+                            color: 'var(--blue-ult)', cursor: 'pointer', fontFamily: 'inherit',
+                            transition: 'all .13s',
+                          }}
+                          onMouseEnter={e => { e.currentTarget.style.background = 'var(--blue)'; e.currentTarget.style.color = '#fff'; }}
+                          onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,87,255,.10)'; e.currentTarget.style.color = 'var(--blue-ult)'; }}
+                        >
+                          + Add to Cart
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Action buttons */}
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  onClick={() => { setSuggestions(null); setSuggestPrefs(''); setSuggestBudget(''); setSuggestDietary(''); setSuggestError(''); }}
+                  style={{
+                    flex: 1, padding: '12px', borderRadius: 12, fontSize: 13, fontWeight: 700,
+                    background: 'var(--surface2)', border: 'var(--bdr-solid)',
+                    color: 'var(--text3)', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >← Try Again</button>
+                <button
+                  onClick={() => setView('cart')}
+                  style={{
+                    flex: 2, padding: '12px', borderRadius: 12, fontSize: 13, fontWeight: 700,
+                    background: cartCount > 0
+                      ? 'linear-gradient(135deg,var(--blue),var(--blue-dk))'
+                      : 'var(--surface2)',
+                    border: cartCount > 0 ? 'none' : 'var(--bdr-solid)',
+                    color: cartCount > 0 ? '#fff' : 'var(--text3)',
+                    cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  {cartCount > 0 ? `🛒 View Cart (${cartCount})` : 'Browse Menu'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

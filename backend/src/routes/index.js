@@ -27,6 +27,7 @@ router.post('/super/login', v.loginValidator, authCtrl.superLogin);
 router.get ('/public/:slug/menu',                qrCtrl.getPublicMenu);
 router.post('/public/:slug/orders',              qrCtrl.placePublicOrder);
 router.get ('/public/:slug/settings',            qrCtrl.getPublicSettings);
+router.post('/public/:slug/suggest',             qrCtrl.getAISuggestions);
 router.get ('/public/orders/:id/status',         qrCtrl.getPublicOrderStatus);
 router.patch('/public/orders/:id/cancel',          qrCtrl.cancelPublicOrder);
 router.get  ('/public/qr/:token/session',           qrCtrl.getQRSession);
@@ -136,6 +137,7 @@ router.get('/reports/room-dues',         A, auth.requireRole('admin','manager'),
 router.get('/reports/inventory',         A, auth.requireRole('admin','manager'), rptCtrl.inventoryReport);
 router.get('/reports/settings',          A, auth.requireRole('admin','manager'), rptCtrl.getHotelSettings);
 router.put('/reports/settings',          A, auth.requireRole('admin','manager'), rptCtrl.updateHotelSettings);
+ router.post('/reports/ai-chat',           A, auth.requireRole('admin','manager'), rptCtrl.aiChat);
 
 // Hotel Operations History (view-only)
 const A_ROLE = [A, auth.requireRole('admin','manager')];

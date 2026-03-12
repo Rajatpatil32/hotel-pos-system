@@ -108,7 +108,7 @@ async function getPublicOrderStatus(req, res) {
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
     const items = await query(
-      'SELECT item_name, quantity, unit_price, subtotal FROM order_items WHERE order_id=$1',
+      'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
       [id]
     );
     order.items = items.rows;
@@ -609,9 +609,139 @@ async function getPublicSettings(req, res) {
   }
 }
 
+// ── AI Food Suggestions (no auth — customer facing) ───────
+// Takes customer preferences text + full menu, returns suggestions via Claude API
+async function getAISuggestions(req, res) {
+  try {
+    const { slug } = req.params;
+    const { preferences, budget, dietary } = req.body;
+
+    if (!preferences?.trim())
+      return res.status(422).json({ success: false, error: 'preferences required' });
+
+    // Resolve tenant
+    let tid = null;
+    try {
+      const tenant = await query('SELECT id FROM tenants WHERE slug=$1 AND is_active=true', [slug]);
+      if (tenant.rows.length) tid = tenant.rows[0].id;
+    } catch {}
+    if (!tid) tid = await resolveTenantId();
+
+    // Fetch menu items
+    const items = tid
+      ? await query(
+          `SELECT mi.id, mi.name, mi.description, mi.price, mi.gst_percentage, c.name AS category
+           FROM menu_items mi
+           LEFT JOIN categories c ON c.id = mi.category_id
+           WHERE mi.tenant_id=$1 AND mi.is_available=true AND mi.stock_quantity>0
+           ORDER BY c.name, mi.name`,
+          [tid]
+        )
+      : await query(
+          `SELECT mi.id, mi.name, mi.description, mi.price, mi.gst_percentage, c.name AS category
+           FROM menu_items mi
+           LEFT JOIN categories c ON c.id = mi.category_id
+           WHERE mi.is_available=true AND mi.stock_quantity>0
+           ORDER BY c.name, mi.name`
+        );
+
+    if (!items.rows.length)
+      return res.json({ success: true, data: { suggestions: [], message: 'No menu items available.' } });
+
+    // Build compact menu list for the prompt
+    const menuText = items.rows
+      .map(i => `- [${i.category || 'Menu'}] ${i.name}${i.description ? ` (${i.description})` : ''} — ₹${parseFloat(i.price).toFixed(0)}`)
+      .join('\n');
+
+    const budgetLine = budget ? `Budget: ₹${budget}` : '';
+    const dietaryLine = dietary?.trim() ? `Dietary restrictions: ${dietary}` : '';
+
+    const prompt = `You are a helpful restaurant assistant. A customer wants food recommendations.
+
+Customer says: "${preferences.trim()}"
+${budgetLine}
+${dietaryLine}
+
+Available menu items:
+${menuText}
+
+Based on what the customer described, recommend 3–5 items that best match their preferences.
+For each recommendation, briefly explain why it's a good match in 1 sentence.
+Also suggest one optional "try something new" pick they might enjoy even if they didn't ask for it.
+
+Respond ONLY as JSON in this exact format (no markdown, no explanation outside JSON):
+{
+  "suggestions": [
+    { "name": "Item Name", "reason": "Why this matches", "price": 120, "is_surprise": false },
+    ...
+  ],
+  "greeting": "A warm 1-sentence personalised message to the customer"
+}`;
+
+    // Call Anthropic API
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) {
+      // No API key — return rule-based fallback
+      const fallback = items.rows.slice(0, 4).map(i => ({
+        name: i.name,
+        reason: 'Popular choice on our menu',
+        price: parseFloat(i.price),
+        is_surprise: false,
+      }));
+      return res.json({ success: true, data: { suggestions: fallback, greeting: 'Here are some items you might enjoy!' } });
+    }
+
+    const aiRes = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 600,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+
+    if (!aiRes.ok) throw new Error(`AI API error: ${aiRes.status}`);
+
+    const aiData = await aiRes.json();
+    const rawText = aiData.content?.[0]?.text || '{}';
+
+    let parsed;
+    try {
+      // Strip any accidental markdown fences
+      const clean = rawText.replace(/```json|```/g, '').trim();
+      parsed = JSON.parse(clean);
+    } catch {
+      parsed = { suggestions: [], greeting: 'Here are some items you might enjoy!' };
+    }
+
+    // Enrich suggestions with id + price from actual menu (trust DB, not AI)
+    const enriched = (parsed.suggestions || []).map(s => {
+      const match = items.rows.find(i => i.name.toLowerCase() === s.name.toLowerCase());
+      return {
+        id: match?.id || null,
+        name: s.name,
+        reason: s.reason || '',
+        price: match ? parseFloat(match.price) : s.price,
+        is_surprise: !!s.is_surprise,
+        category: match?.category || '',
+      };
+    }).filter(s => s.name);
+
+    res.json({ success: true, data: { suggestions: enriched, greeting: parsed.greeting || '' } });
+  } catch (err) {
+    logger.error('getAISuggestions:', err);
+    res.status(500).json({ success: false, error: 'Failed to get suggestions' });
+  }
+}
+
 module.exports = {
   getPublicMenu, getPublicOrderStatus, placePublicOrder, cancelPublicOrder, getQRSession,
   getStaleOrders, bulkCompleteStaleOrders,
   getPublicComments, addPublicComment,
-  getPublicSettings,
+  getPublicSettings, getAISuggestions,
 };
