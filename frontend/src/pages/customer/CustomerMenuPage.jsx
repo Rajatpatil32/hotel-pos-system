@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { INR } from '../../components/shared';
 
 const BASE = '/api';
@@ -123,6 +123,7 @@ export default function CustomerMenuPage() {
   const [detailsOk, setDetailsOk] = useState(false);
   const [order, setOrder] = useState(null);
   const [view, setView] = useState('loading');
+  const [nextView, setNextView] = useState('details');
 
   // ── Browser push notification helper ───────────────────────
   function requestNotificationPermission() {
@@ -145,7 +146,8 @@ export default function CustomerMenuPage() {
 
     if (!qr.qrToken) {
       setSessionLoaded(true);
-      setView('details');
+      setNextView('details');
+      setView('welcome');
       return;
     }
     publicReq('GET', `/public/qr/${qr.qrToken}/session`)
@@ -167,16 +169,20 @@ export default function CustomerMenuPage() {
           }
           setOrder(activeOrder);
           prevStatusRef.current = activeOrder.status;
-          setView('status');
+          setNextView('status');
+          setView('welcome');
         } else if (savedCustomer?.name) {
-          setView('menu');
+          setNextView('menu');
+          setView('welcome');
         } else if (entity_type === 'room') {
-          setView('menu');
+          setNextView('menu');
+          setView('welcome');
         } else {
-          setView('details');
+          setNextView('details');
+          setView('welcome');
         }
       })
-      .catch(() => { setView('details'); })
+      .catch(() => { setNextView('details'); setView('welcome'); })
       .finally(() => { setSessionLoaded(true); });
   }, []);
 
@@ -445,8 +451,18 @@ export default function CustomerMenuPage() {
         </div>
       )}
 
+      {/* ── 3D Welcome Card ── */}
+      {view === 'welcome' && (
+        <WelcomeCard
+          hotelName={hotelName}
+          tableNumber={qr.tableNumber}
+          roomNumber={qr.roomNumber}
+          onProceed={() => setView(nextView)}
+        />
+      )}
+
       {/* ── Tab Nav ── */}
-      {view !== 'loading' && (
+      {view !== 'loading' && view !== 'welcome' && (
         <div className="cust-cat-nav" style={{ justifyContent: 'center', gap: 10 }}>
           {[
             detailsOk && { key: 'menu', label: '🍴 Menu' },
@@ -1275,6 +1291,249 @@ function OrderStatusCard({ order }) {
           <>⟳ Auto-refreshing every 5s<br /></>
         )}
         Order placed at {new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </div>
+    </div>
+  );
+}
+
+// ── 3D Welcome Card ────────────────────────────────────────
+function WelcomeCard({ hotelName, tableNumber, roomNumber, onProceed }) {
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [exiting, setExiting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const cardRef = useRef(null);
+  const timerRef = useRef(null);
+  const startRef = useRef(Date.now());
+
+  const DURATION = 6000;
+
+  useEffect(() => {
+    startRef.current = Date.now();
+    function tick() {
+      const elapsed = Date.now() - startRef.current;
+      const pct = Math.min(elapsed / DURATION, 1);
+      setProgress(pct);
+      if (pct < 1) {
+        timerRef.current = requestAnimationFrame(tick);
+      } else {
+        handleProceed();
+      }
+    }
+    timerRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(timerRef.current);
+  }, []);
+
+  function handleProceed() {
+    if (exiting) return;
+    setExiting(true);
+    cancelAnimationFrame(timerRef.current);
+    setTimeout(() => onProceed(), 600);
+  }
+
+  function handleMove(e) {
+    if (!cardRef.current || exiting) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const normX = ((clientX - rect.left) / rect.width - 0.5) * 2;
+    const normY = ((clientY - rect.top) / rect.height - 0.5) * 2;
+    setTilt({ x: normY * -12, y: normX * 12 });
+  }
+
+  function handleLeave() {
+    setTilt({ x: 0, y: 0 });
+  }
+
+  const particles = useMemo(() =>
+    Array.from({ length: 15 }, (_, i) => ({
+      id: i,
+      left: `${5 + (i * 6.3) % 90}%`,
+      size: 2 + (i % 4),
+      duration: 5 + (i % 5) * 1.2,
+      delay: (i * 0.7) % 5,
+      color: i % 3 === 0 ? '#c9933a' : '#00d4c8',
+      opacity: 0.3 + (i % 5) * 0.12,
+    })),
+  []);
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 100,
+      background: 'linear-gradient(135deg, #0d0b08, #1a1410, #0d0b08)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      flexDirection: 'column', overflow: 'hidden',
+      animation: exiting ? 'wcOverlayOut 0.6s ease forwards' : 'wcOverlayIn 0.4s ease',
+    }}>
+      <style>{`
+        @keyframes wcOverlayIn { from { opacity: 0 } to { opacity: 1 } }
+        @keyframes wcOverlayOut { from { opacity: 1 } to { opacity: 0 } }
+        @keyframes wcCardIn {
+          0%   { opacity: 0; transform: rotateX(15deg) scale(0.85) translateY(30px); }
+          100% { opacity: 1; transform: rotateX(0) scale(1) translateY(0); }
+        }
+        @keyframes wcCardOut {
+          0%   { opacity: 1; transform: scale(1) rotateY(0); }
+          100% { opacity: 0; transform: scale(0.85) rotateY(90deg); }
+        }
+        @keyframes wcFloat {
+          0%   { transform: translateY(0) translateX(0); opacity: 0; }
+          10%  { opacity: var(--wc-p-opacity, 0.5); }
+          90%  { opacity: var(--wc-p-opacity, 0.5); }
+          100% { transform: translateY(-100vh) translateX(20px); opacity: 0; }
+        }
+        @keyframes wcGlow {
+          0%, 100% { box-shadow: 0 0 40px rgba(0,212,200,0.12), 0 0 80px rgba(201,147,58,0.06); }
+          50%      { box-shadow: 0 0 60px rgba(0,212,200,0.22), 0 0 100px rgba(201,147,58,0.12); }
+        }
+        @keyframes wcShine {
+          0%   { left: -80%; }
+          100% { left: 180%; }
+        }
+      `}</style>
+
+      {/* Floating particles */}
+      {particles.map(p => (
+        <div key={p.id} style={{
+          position: 'absolute', left: p.left, bottom: '-5%',
+          width: p.size, height: p.size, borderRadius: '50%',
+          background: p.color,
+          boxShadow: `0 0 ${p.size * 2}px ${p.color}`,
+          opacity: 0, '--wc-p-opacity': p.opacity,
+          animation: `wcFloat ${p.duration}s ease-in-out ${p.delay}s infinite`,
+          pointerEvents: 'none',
+        }} />
+      ))}
+
+      {/* Perspective container */}
+      <div
+        ref={cardRef}
+        style={{ perspective: '1000px', width: '90%', maxWidth: 380 }}
+        onMouseMove={handleMove}
+        onTouchMove={handleMove}
+        onMouseLeave={handleLeave}
+      >
+        {/* 3D Card */}
+        <div style={{
+          transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+          transition: 'transform 0.15s ease-out',
+          transformStyle: 'preserve-3d',
+          animation: exiting
+            ? 'wcCardOut 0.5s ease forwards'
+            : 'wcCardIn 0.7s cubic-bezier(0.16,1,0.3,1) forwards, wcGlow 3s ease-in-out 0.7s infinite',
+          background: 'linear-gradient(145deg, rgba(28,24,18,0.97), rgba(18,15,10,0.99))',
+          border: '1px solid rgba(201,147,58,0.25)',
+          borderRadius: 22, padding: '36px 28px 28px',
+          position: 'relative', overflow: 'hidden', textAlign: 'center',
+        }}>
+          {/* Gold shimmer sweep */}
+          <div style={{
+            position: 'absolute', top: 0, left: '-80%',
+            width: '50%', height: '100%',
+            background: 'linear-gradient(90deg, transparent, rgba(201,147,58,0.07), transparent)',
+            transform: 'skewX(-20deg)',
+            animation: 'wcShine 4s ease-in-out 1s infinite',
+            pointerEvents: 'none',
+          }} />
+
+          {/* Top gold line */}
+          <div style={{
+            position: 'absolute', top: 0, left: '15%', right: '15%', height: 2,
+            background: 'linear-gradient(90deg, transparent, #c9933a, transparent)',
+            borderRadius: 2,
+          }} />
+
+          {/* Hotel icon */}
+          <div style={{
+            fontSize: 42, marginBottom: 12,
+            filter: 'drop-shadow(0 0 18px rgba(0,212,200,0.4))',
+          }}>
+            🏨
+          </div>
+
+          {/* Hotel name */}
+          <div style={{
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontSize: 'clamp(22px, 6vw, 32px)',
+            fontWeight: 700, color: '#f5ede0',
+            marginBottom: 6, letterSpacing: '0.5px',
+          }}>
+            {hotelName}
+          </div>
+
+          {/* Divider */}
+          <div style={{
+            width: 60, height: 1, margin: '14px auto',
+            background: 'linear-gradient(90deg, transparent, #c9933a, transparent)',
+          }} />
+
+          {/* Table/Room badge */}
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            background: 'rgba(0,212,200,0.08)',
+            border: '1px solid rgba(0,212,200,0.22)',
+            borderRadius: 99, padding: '6px 16px',
+            fontSize: 13, fontWeight: 600, color: '#00d4c8',
+            marginBottom: 18,
+          }}>
+            {tableNumber && <>Table {tableNumber}</>}
+            {roomNumber && <>Room {roomNumber}</>}
+            {!tableNumber && !roomNumber && <>Welcome</>}
+          </div>
+
+          {/* Tagline */}
+          <div style={{
+            fontSize: 13, color: '#a89070',
+            lineHeight: 1.7, marginBottom: 28,
+          }}>
+            Your dining experience awaits
+          </div>
+
+          {/* CTA Button */}
+          <button
+            onClick={handleProceed}
+            style={{
+              width: '100%', padding: '15px 24px',
+              borderRadius: 14, border: 'none',
+              background: 'linear-gradient(135deg, #00d4c8, #00b8ae)',
+              color: '#0d0b08', fontWeight: 800, fontSize: 16,
+              fontFamily: 'inherit', cursor: 'pointer',
+              letterSpacing: '0.3px',
+              boxShadow: '0 4px 20px rgba(0,212,200,0.3)',
+              transition: 'transform 0.1s, box-shadow 0.1s',
+            }}
+            onMouseDown={e => e.currentTarget.style.transform = 'scale(0.97)'}
+            onMouseUp={e => e.currentTarget.style.transform = 'scale(1)'}
+          >
+            View Menu
+          </button>
+
+          {/* Progress bar */}
+          <div style={{
+            marginTop: 20, height: 3, borderRadius: 3,
+            background: 'rgba(255,248,230,0.06)', overflow: 'hidden',
+          }}>
+            <div style={{
+              height: '100%', borderRadius: 3,
+              background: 'linear-gradient(90deg, #c9933a, #00d4c8)',
+              width: `${progress * 100}%`,
+              transition: 'width 0.1s linear',
+              boxShadow: '0 0 6px rgba(0,212,200,0.4)',
+            }} />
+          </div>
+
+          {/* Skip */}
+          <button
+            onClick={handleProceed}
+            style={{
+              marginTop: 12, background: 'none', border: 'none',
+              color: '#6b5c44', fontSize: 11, fontWeight: 600,
+              cursor: 'pointer', fontFamily: 'inherit',
+              letterSpacing: '0.5px',
+            }}
+          >
+            Skip
+          </button>
+        </div>
       </div>
     </div>
   );
