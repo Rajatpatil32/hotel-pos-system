@@ -838,7 +838,7 @@ function AIReportAssistant() {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      content: "Hi! I'm your Reports AI Assistant 👋\n\nAsk me anything about your hotel's data:\n\n• *\"What was our revenue today?\"*\n• *\"Show top 5 selling items this month\"*\n• *\"Which rooms have pending dues?\"*\n• *\"How much GST did we collect this month?\"*\n• *\"Payment mode breakdown today\"*\n• *\"Which items are low on stock?\"*",
+      content: "Hi! I'm your Reports AI Assistant 👋\n\nAsk me anything about your hotel's data:\n\n• *\"What was our revenue today?\"*\n• *\"Show top 5 selling items this month\"*\n• *\"Which rooms have pending dues?\"*\n• *\"GST breakdown this month\"*\n• *\"Payment mode breakdown today\"*\n• *\"Which items are low on stock?\"*\n• *\"Average order value this week\"*\n• *\"Category wise sales\"*\n• *\"Compare today vs yesterday\"*\n• *\"Staff performance today\"*\n• *\"Search paneer butter masala\"*\n• *\"Show order ORD-0041\"*\n\nType **help** to see everything I can answer!",
       ts: new Date(),
     }
   ]);
@@ -859,7 +859,20 @@ function AIReportAssistant() {
     "Cancelled orders this week",
     "Low stock items",
     "Payment mode breakdown today",
-    "Best selling items this week",
+    "Average order value this week",
+    "Category wise sales today",
+    "Day wise breakdown last week",
+    "Table wise orders today",
+    "Staff performance today",
+    "Compare today vs yesterday",
+    "Busiest hour today",
+    "Active pending orders",
+    "Biggest order today",
+    "Order type breakdown",
+    "Room cleaning tasks",
+    "Guest requests",
+    "Checkout history this month",
+    "Staff list",
   ];
 
   async function send() {

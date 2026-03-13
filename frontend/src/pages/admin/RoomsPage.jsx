@@ -364,6 +364,7 @@ export default function RoomsPage() {
 /* ── Manage Rooms Tab ────────────────────────────────────── */
 function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, onEditGuest }) {
   const toast = useToast();
+  const { user } = useAuth();
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
@@ -415,7 +416,8 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
                       {room.qr_token && (
                         <button className="btn btn-ghost btn-sm" title="Copy QR URL"
                           onClick={() => {
-                            const url = `${window.location.origin}/room/${room.qr_token}`;
+                            const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+                            const url = `${window.location.origin}/room/${tenantSlug}/${room.qr_token}`;
                             navigator.clipboard?.writeText(url)
                               .then(() => toast('Room QR URL copied!', 'success'))
                               .catch(() => toast('Copy failed — try manually', 'warning'));
@@ -726,7 +728,8 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
     ? Math.max(1, Math.ceil((new Date(room.check_out_date)-new Date(room.check_in_date))/86400000))
     : 0;
 
-  const roomQrUrl = room.qr_token ? `${window.location.origin}/room/${room.qr_token}` : null;
+  const tenantSlug = currentUser?.encrypted_slug || currentUser?.tenant_slug || 'hotel';
+  const roomQrUrl = room.qr_token ? `${window.location.origin}/room/${tenantSlug}/${room.qr_token}` : null;
 
   return (
     <div style={{

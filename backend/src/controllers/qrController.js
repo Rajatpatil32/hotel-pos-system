@@ -1,6 +1,7 @@
 const { query, withTransaction } = require('../config/database');
 const { calculateTotals, generateOrderNumber } = require('../utils/helpers');
 const { logger } = require('../utils/logger');
+const { decryptSlug } = require('../utils/crypto');
 
 // ── Get Public Menu (no auth) ──────────────────────────────
 // Resolve tenant_id for single-tenant Supabase setup
@@ -18,6 +19,26 @@ async function resolveTenantId() {
     }
   } catch {}
   return null;
+}
+
+// ── Resolve tenant by slug (multi-tenant first, single-tenant fallback) ──
+// Accepts encrypted or plain slug — tries to decrypt first
+async function resolveTenantBySlug(slugOrEncrypted) {
+  const slug = decryptSlug(slugOrEncrypted) || slugOrEncrypted;
+  try {
+    const r = await query(
+      'SELECT id, name, slug, feature_orders, feature_rooms FROM tenants WHERE slug=$1 AND is_active=true',
+      [slug]
+    );
+    if (r.rows.length) return r.rows[0];
+    // Tenants table exists but slug not found — no fallback, strict isolation
+    return null;
+  } catch {
+    // No tenants table — single-tenant mode, any slug works
+    const tid = await resolveTenantId();
+    if (tid) return { id: tid, name: process.env.HOTEL_NAME || 'Hotel', slug: slug, feature_orders: true, feature_rooms: true };
+    return null;
+  }
 }
 
 // ── Resolve qr_payment_mode setting for a tenant ──────────
@@ -39,44 +60,36 @@ async function getQRPaymentMode(tid) {
 async function getPublicMenu(req, res) {
   try {
     const { slug } = req.params;
-    const hotelName = process.env.HOTEL_NAME || 'Hotel';
+    const { qr_token } = req.query;
 
-    // Try multi-tenant tenants table first
-    let tid = null;
-    try {
-      const tenant = await query(
-        'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true',
-        [slug]
-      );
-      if (tenant.rows.length) {
-        if (tenant.rows[0].feature_orders === false)
-          return res.status(403).json({ success:false, error:'Online ordering is not enabled for this hotel' });
-        tid = tenant.rows[0].id;
-      }
-    } catch { /* no tenants table */ }
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success:false, error:'Hotel not found' });
+    if (tenant.feature_orders === false)
+      return res.status(403).json({ success:false, error:'Online ordering is not enabled for this hotel' });
 
-    // Single-tenant: resolve tenant_id from users table
-    if (!tid) tid = await resolveTenantId();
+    const tid = tenant.id;
 
-    // Validate slug matches this hotel (reject wrong slug)
-    const expectedSlug = process.env.HOTEL_SLUG || 'hotel';
-    if (slug !== expectedSlug && slug !== 'default') {
-      // Unknown slug — could be wrong hotel, but be lenient: still serve menu
-      // (slug mismatch just means no tenants table, not a different hotel)
-    }
+    // Validate QR token — must belong to this tenant
+    if (!qr_token)
+      return res.status(403).json({ success:false, error:'Valid QR code required to view menu' });
 
-    const cats = tid
-      ? await query('SELECT id, name, sort_order FROM categories WHERE tenant_id = $1 AND is_active=true ORDER BY sort_order, name', [tid])
-      : await query('SELECT id, name, sort_order FROM categories WHERE is_active=true ORDER BY sort_order, name');
+    const qrCheck = await query(
+      `SELECT 'table' AS entity FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2
+       UNION ALL
+       SELECT 'room' AS entity FROM rooms WHERE qr_token=$1 AND tenant_id=$2
+       LIMIT 1`,
+      [qr_token, tid]
+    );
+    if (!qrCheck.rows.length)
+      return res.status(403).json({ success:false, error:'Invalid QR code' });
 
-    const items = tid
-      ? await query(
-          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE tenant_id = $1 AND is_available=true AND stock_quantity > 0 ORDER BY name',
-          [tid]
-        )
-      : await query(
-          'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE is_available=true AND stock_quantity > 0 ORDER BY name'
-        );
+    const hotelName = tenant.name || process.env.HOTEL_NAME || 'Hotel';
+
+    const cats = await query('SELECT id, name, sort_order FROM categories WHERE tenant_id = $1 AND is_active=true ORDER BY sort_order, name', [tid]);
+    const items = await query(
+      'SELECT id, name, description, price, gst_percentage, category_id, stock_quantity, image_url FROM menu_items WHERE tenant_id = $1 AND is_available=true AND stock_quantity > 0 ORDER BY name',
+      [tid]
+    );
 
     const grouped = cats.rows.map(c => ({
       ...c,
@@ -128,20 +141,26 @@ async function placePublicOrder(req, res) {
     if (!items?.length)
       return res.status(422).json({ success:false, error:'At least one item required' });
 
-    // Try multi-tenant lookup; fall back to single-tenant (no tenants table)
-    let tid = null;
-    try {
-      const tenant = await query(
-        'SELECT id, name, feature_orders FROM tenants WHERE slug=$1 AND is_active=true', [slug]
-      );
-      if (tenant.rows.length) {
-        if (tenant.rows[0].feature_orders === false)
-          return res.status(403).json({ success:false, error:'Ordering is not enabled' });
-        tid = tenant.rows[0].id;
-      }
-    } catch { /* no tenants table — single-tenant */ }
-    // Single-tenant: resolve real tenant_id so orders are scoped correctly
-    if (!tid) tid = await resolveTenantId();
+    // Resolve tenant by slug
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success:false, error:'Hotel not found' });
+    if (tenant.feature_orders === false)
+      return res.status(403).json({ success:false, error:'Ordering is not enabled' });
+    const tid = tenant.id;
+
+    // Validate QR token — must be a real table/room belonging to this tenant
+    if (!qr_token)
+      return res.status(403).json({ success:false, error:'QR code is required to place an order' });
+
+    const qrCheck = await query(
+      `SELECT 'table' AS entity FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2
+       UNION ALL
+       SELECT 'room' AS entity FROM rooms WHERE qr_token=$1 AND tenant_id=$2
+       LIMIT 1`,
+      [qr_token, tid]
+    );
+    if (!qrCheck.rows.length)
+      return res.status(403).json({ success:false, error:'Invalid QR code for this hotel' });
 
     let tableId = null, roomId = null;
 
@@ -152,9 +171,7 @@ async function placePublicOrder(req, res) {
     }
     // Fallback to table_number string lookup
     if (order_type === 'dine-in' && !tableId && table_number) {
-      const t = tid
-        ? await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id = $2', [table_number, tid])
-        : await query('SELECT id FROM restaurant_tables WHERE table_number=$1', [table_number]);
+      const t = await query('SELECT id FROM restaurant_tables WHERE table_number=$1 AND tenant_id = $2', [table_number, tid]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
     // Resolve roomId: try qr_token first (room QR scan), then room_number string
@@ -167,9 +184,7 @@ async function placePublicOrder(req, res) {
         if (r.rows.length) roomId = r.rows[0].id;
       }
       if (!roomId && room_number) {
-        const r = tid
-          ? await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id = $2 AND status IN ('occupied','cleaning')", [room_number, tid])
-          : await query("SELECT id FROM rooms WHERE room_number=$1 AND status IN ('occupied','cleaning')", [room_number]);
+        const r = await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id = $2 AND status IN ('occupied','cleaning')", [room_number, tid]);
         if (r.rows.length) roomId = r.rows[0].id;
       }
     }
@@ -196,10 +211,8 @@ async function placePublicOrder(req, res) {
       const resolvedItems = [];
       for (const item of items) {
         const r = await client.query(
-          tid
-            ? 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE'
-            : 'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 FOR UPDATE',
-          tid ? [item.menu_item_id, tid] : [item.menu_item_id]
+          'SELECT id,name,price,gst_percentage,stock_quantity,is_available FROM menu_items WHERE id=$1 AND tenant_id = $2 FOR UPDATE',
+          [item.menu_item_id, tid]
         );
         if (!r.rows.length || !r.rows[0].is_available)
           throw Object.assign(new Error(`Item not available`), { status:422 });
@@ -216,10 +229,8 @@ async function placePublicOrder(req, res) {
       // Deduct stock for all items
       for (const item of resolvedItems) {
         await client.query(
-          tid
-            ? 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id = $3'
-            : 'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2',
-          tid ? [item.quantity, item.menu_item_id, tid] : [item.quantity, item.menu_item_id]
+          'UPDATE menu_items SET stock_quantity = stock_quantity - $1 WHERE id=$2 AND tenant_id = $3',
+          [item.quantity, item.menu_item_id, tid]
         );
       }
 
@@ -594,14 +605,11 @@ async function getQRSession(req, res) {
 async function getPublicSettings(req, res) {
   try {
     const { slug } = req.params;
-    let tid = null;
-    try {
-      const tenant = await query('SELECT id FROM tenants WHERE slug=$1 AND is_active=true', [slug]);
-      if (tenant.rows.length) tid = tenant.rows[0].id;
-    } catch {}
-    if (!tid) tid = await resolveTenantId();
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success:false, error:'Hotel not found' });
+    const tid = tenant.id;
 
-    const paymentMode = tid ? await getQRPaymentMode(tid) : 'after_order';
+    const paymentMode = await getQRPaymentMode(tid);
     res.json({ success:true, data:{ qr_payment_mode: paymentMode } });
   } catch(e) {
     logger.error('getPublicSettings:', e);
@@ -620,30 +628,19 @@ async function getAISuggestions(req, res) {
       return res.status(422).json({ success: false, error: 'preferences required' });
 
     // Resolve tenant
-    let tid = null;
-    try {
-      const tenant = await query('SELECT id FROM tenants WHERE slug=$1 AND is_active=true', [slug]);
-      if (tenant.rows.length) tid = tenant.rows[0].id;
-    } catch {}
-    if (!tid) tid = await resolveTenantId();
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success:false, error:'Hotel not found' });
+    const tid = tenant.id;
 
     // Fetch menu items
-    const items = tid
-      ? await query(
-          `SELECT mi.id, mi.name, mi.description, mi.price, mi.gst_percentage, c.name AS category
-           FROM menu_items mi
-           LEFT JOIN categories c ON c.id = mi.category_id
-           WHERE mi.tenant_id=$1 AND mi.is_available=true AND mi.stock_quantity>0
-           ORDER BY c.name, mi.name`,
-          [tid]
-        )
-      : await query(
-          `SELECT mi.id, mi.name, mi.description, mi.price, mi.gst_percentage, c.name AS category
-           FROM menu_items mi
-           LEFT JOIN categories c ON c.id = mi.category_id
-           WHERE mi.is_available=true AND mi.stock_quantity>0
-           ORDER BY c.name, mi.name`
-        );
+    const items = await query(
+      `SELECT mi.id, mi.name, mi.description, mi.price, mi.gst_percentage, c.name AS category
+       FROM menu_items mi
+       LEFT JOIN categories c ON c.id = mi.category_id
+       WHERE mi.tenant_id=$1 AND mi.is_available=true AND mi.stock_quantity>0
+       ORDER BY c.name, mi.name`,
+      [tid]
+    );
 
     if (!items.rows.length)
       return res.json({ success: true, data: { suggestions: [], message: 'No menu items available.' } });

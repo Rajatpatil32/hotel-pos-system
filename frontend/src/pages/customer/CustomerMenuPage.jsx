@@ -55,10 +55,13 @@ const STATUS_META = {
 
 function getSlug() {
   const pathParts = window.location.pathname.split('/').filter(Boolean);
-  return import.meta.env.VITE_HOTEL_SLUG || import.meta.env.REACT_APP_HOTEL_SLUG
-    || (pathParts[0] === 'qr' ? pathParts[1] : null)
-    || new URLSearchParams(window.location.search).get('hotel')
-    || 'hotel';
+  // 1. URL path: /qr/{slug}/{token}
+  if (pathParts[0] === 'qr' && pathParts[1]) return pathParts[1];
+  // 2. Query param: ?hotel=slug
+  const qp = new URLSearchParams(window.location.search).get('hotel');
+  if (qp) return qp;
+  // 3. Env fallback (single-tenant deploys)
+  return import.meta.env.VITE_HOTEL_SLUG || import.meta.env.REACT_APP_HOTEL_SLUG || 'hotel';
 }
 
 // ── In-page toast notification (no alert(), no external toast dep) ──
@@ -180,7 +183,8 @@ export default function CustomerMenuPage() {
   // ── Load public menu ────────────────────────────────────────
   useEffect(() => {
     const slug = getSlug();
-    publicReq('GET', `/public/${slug}/menu`)
+    const tokenParam = qr.qrToken ? `?qr_token=${encodeURIComponent(qr.qrToken)}` : '';
+    publicReq('GET', `/public/${slug}/menu${tokenParam}`)
       .then(r => {
         const groups = (r.data || []).map(g => ({
           ...g,
@@ -189,18 +193,7 @@ export default function CustomerMenuPage() {
         setMenu(groups);
         setMenuLoaded(true);
       })
-      .catch(() => {
-        publicReq('GET', '/menu/public')
-          .then(r => {
-            const groups = (r.data || []).map(g => ({
-              ...g,
-              items: (g.items || []).map(normaliseItem),
-            }));
-            setMenu(groups);
-            setMenuLoaded(true);
-          })
-          .catch(e => { setError(e.message); setMenuLoaded(true); });
-      });
+      .catch(e => { setError(e.message); setMenuLoaded(true); });
   }, []);
 
   // ── Live order status polling with smart notifications ──────

@@ -82,7 +82,7 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 .page-hd{flex-shrink:0;padding:14px 24px;background:var(--surface);border-bottom:var(--bdr-solid);display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:var(--sh-xs);}
 .page-title{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:10px;}
 .page-sub{font-size:11px;color:var(--text4);margin-top:1px;}
-.page-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 24px;min-height:0;}
+.page-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 24px 60px;min-height:0;}
 
 /* Cards */
 .card{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-lg);box-shadow:var(--sh-xs);}
@@ -153,7 +153,7 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 .modal-actions{display:flex;gap:8px;margin-top:20px;justify-content:flex-end;}
 
 /* Toast */
-.toast-stack{position:fixed;bottom:24px;right:24px;z-index:9000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:360px;pointer-events:none;}
+.toast-stack{position:fixed;bottom:24px;right:24px;z-index:9700;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:360px;pointer-events:none;}
 .toast{display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:var(--r-md);font-size:13px;font-weight:600;line-height:1.4;box-shadow:var(--sh-lg);animation:slideInRight .22s ease;pointer-events:auto;cursor:pointer;border:var(--bdr-solid);}
 .toast-success{background:#F0FDF8;border-color:rgba(5,150,105,.25);color:var(--green);}
 .toast-error{background:#FFF4F4;border-color:rgba(220,38,38,.25);color:var(--red);}
@@ -279,7 +279,7 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 /* ── WALKTHROUGH ── */
 .wt-overlay{position:fixed;inset:0;z-index:8000;pointer-events:none;}
 .wt-spotlight{position:fixed;pointer-events:none;border:2px solid rgba(0,87,255,.7);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.52);transition:all .25s ease;z-index:8000;}
-.wt-tooltip{position:fixed;z-index:8001;width:320px;background:var(--navy);border:1px solid rgba(0,87,255,.35);border-radius:var(--r-xl);padding:20px;box-shadow:0 24px 64px rgba(0,14,60,.6);pointer-events:auto;}
+.wt-tooltip{position:fixed;z-index:8001;width:320px;max-height:calc(100vh - 40px);overflow-y:auto;background:var(--navy);border:1px solid rgba(0,87,255,.35);border-radius:var(--r-xl);padding:20px;box-shadow:0 24px 64px rgba(0,14,60,.6);pointer-events:auto;}
 .wt-tooltip::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),var(--violet-lt));border-radius:var(--r-xl) var(--r-xl) 0 0;}
 .wt-badge{display:inline-flex;align-items:center;background:var(--blue-s15);border:1px solid rgba(0,87,255,.3);color:var(--blue-ult);border-radius:var(--r-full);padding:3px 10px;font-size:10px;font-weight:700;letter-spacing:.5px;margin-bottom:12px;text-transform:uppercase;}
 .wt-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#fff;margin-bottom:8px;}
@@ -334,10 +334,10 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 .qr-phone-frame{max-width:400px;margin:0 auto;}
 
 /* Demo Landing */
-.demo-landing{position:fixed;inset:0;z-index:9000;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:20px;}
-.demo-landing::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(0,87,255,.2) 0%,transparent 60%),radial-gradient(ellipse 50% 60% at 100% 100%,rgba(124,58,237,.15) 0%,transparent 55%);}
-.demo-landing::after{content:'';position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;}
-.demo-inner{position:relative;z-index:1;max-width:680px;width:100%;text-align:center;}
+.demo-landing{position:fixed;inset:0;z-index:9000;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto;}
+.demo-landing::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(0,87,255,.2) 0%,transparent 60%),radial-gradient(ellipse 50% 60% at 100% 100%,rgba(124,58,237,.15) 0%,transparent 55%);pointer-events:none;}
+.demo-landing::after{content:'';position:fixed;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;}
+.demo-inner{position:relative;z-index:1;max-width:740px;width:100%;text-align:center;}
 .demo-logo{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:48px;}
 .demo-mark{width:56px;height:56px;background:linear-gradient(135deg,var(--blue),var(--blue-dk));border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:var(--sh-blue-lg),0 0 0 1px rgba(255,255,255,.1);}
 .demo-name{font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;color:#fff;}
@@ -345,7 +345,7 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 .demo-tagline span{color:var(--blue-ult);}
 .demo-sub{font-size:15px;color:rgba(255,255,255,.50);line-height:1.75;margin-bottom:44px;max-width:500px;margin-left:auto;margin-right:auto;}
 .demo-pills{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:44px;}
-.demo-pill{display:flex;align-items:center;gap:7px;padding:7px 16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:var(--r-full);font-size:12px;color:rgba(255,255,255,.65);font-weight:500;}
+.demo-pill{display:flex;align-items:center;gap:7px;padding:7px 16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:var(--r-md);font-size:12px;color:rgba(255,255,255,.65);font-weight:500;text-align:left;line-height:1.5;}
 .demo-start-btn{background:var(--blue);color:#fff;border:none;border-radius:var(--r-md);padding:16px 40px;font-size:16px;font-weight:700;cursor:pointer;font-family:'Space Grotesk',sans-serif;box-shadow:var(--sh-blue-lg);transition:all .2s;display:inline-flex;align-items:center;gap:10px;}
 .demo-start-btn:hover{background:var(--blue-dk);transform:translateY(-2px);box-shadow:0 12px 40px rgba(0,87,255,.45);}
 .demo-note{margin-top:20px;font-size:11px;color:rgba(255,255,255,.25);}
@@ -357,14 +357,61 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 @keyframes spin{to{transform:rotate(360deg);}}
 @keyframes contentFadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
 
+/* Demo Mode Banner */
+.demo-banner{position:fixed;bottom:0;left:0;right:0;z-index:90;background:linear-gradient(90deg,#0a0e27 0%,#111640 100%);border-top:1px solid rgba(0,87,255,.25);padding:8px 16px;display:none;align-items:center;justify-content:center;gap:12px;font-size:12px;color:rgba(255,255,255,.55);height:36px;box-sizing:content-box;}
+.demo-banner.visible{display:flex;}
+.demo-banner-dot{width:7px;height:7px;border-radius:50%;background:var(--amber);animation:pulse 2s infinite;flex-shrink:0;}
+.demo-banner-cta{background:var(--blue);color:#fff;border:none;border-radius:var(--r-full);padding:5px 16px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;}
+.demo-banner-cta:hover{background:var(--blue-dk);transform:scale(1.03);}
+
+/* Contact Form Modal */
+.contact-ov{position:fixed;inset:0;z-index:9600;background:rgba(0,4,20,.7);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px);}
+.contact-box{background:var(--surface);border:var(--bdr-solid);border-radius:var(--r-xl);padding:32px 28px;max-width:440px;width:100%;box-shadow:0 24px 64px rgba(0,14,60,.4);animation:floatIn .3s ease;position:relative;}
+.contact-box h2{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.contact-box .contact-sub{font-size:13px;color:var(--text4);margin-bottom:20px;line-height:1.6;}
+.contact-box .contact-free{display:inline-block;background:var(--green-s);color:var(--green);border:1px solid rgba(5,150,105,.2);border-radius:var(--r-full);padding:4px 12px;font-size:11px;font-weight:700;margin-bottom:16px;}
+.contact-box .contact-info{background:var(--surface2);border:var(--bdr-solid);border-radius:var(--r-md);padding:12px 14px;margin-top:16px;font-size:12px;color:var(--text3);line-height:1.8;}
+
+/* Mobile Nav — hidden on desktop */
+.mobile-nav{display:none;}
+
 @media(max-width:900px){.login-panel-left{display:none;}.login-panel-right{width:100%;padding:36px 28px;}}
 @media(max-width:768px){
   :root{--top:54px;}
   .sidebar{display:none!important;}
+  .mobile-nav{
+    position:fixed;bottom:0;left:0;right:0;height:60px;
+    background:var(--surface);border-top:var(--bdr-solid);
+    display:flex;align-items:stretch;z-index:100;
+    box-shadow:0 -2px 12px rgba(0,14,60,.08);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .mobile-nav-item{
+    flex:1;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:2px;font-size:9px;color:var(--text4);
+    cursor:pointer;transition:color .15s;padding:4px 0;position:relative;
+    min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  }
+  .mobile-nav-item.active{color:var(--blue);}
+  .mobile-nav-item .nav-icon{font-size:20px;}
+  .mobile-nav-item.active::after{
+    content:'';position:absolute;top:0;left:20%;right:20%;
+    height:2px;background:var(--blue);border-radius:0 0 3px 3px;
+  }
+  .mobile-nav-badge{
+    position:absolute;top:4px;right:calc(50% - 18px);
+    background:var(--red-lt);color:#fff;font-size:8px;font-weight:900;
+    min-width:15px;height:15px;border-radius:var(--r-full);
+    display:flex;align-items:center;justify-content:center;
+    border:1.5px solid var(--surface);
+  }
+  .mobile-nav,.stat-card,.order-card,.menu-item-card,.room-card,.cat-chip{user-select:none;-webkit-user-select:none;}
   .topbar{padding:0 14px;}
   .topbar-brand{width:auto;padding:0 14px;}
   .topbar-clock{display:none;}
-  .page-body{padding:12px 14px 76px;}
+  .page-body{padding:12px 14px 110px!important;}
+  .demo-banner{bottom:60px!important;}
+  .demo-banner{bottom:60px!important;}
   .stats-grid{grid-template-columns:repeat(2,1fr);gap:10px;}
   .orders-grid{grid-template-columns:1fr;}
   .menu-grid{grid-template-columns:repeat(2,1fr);}
@@ -375,7 +422,14 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
   .modal-actions .btn{width:100%;justify-content:center;}
   .co-layout{grid-template-columns:1fr;height:auto;gap:0;}
   .co-divider{display:none;}
+  .demo-inner{max-width:100%;}
 }
+@media(max-width:600px){
+  .demo-pills{grid-template-columns:1fr!important;}
+  .demo-logo{margin-bottom:28px;}
+  .demo-sub{margin-bottom:24px;}
+}
+@media(max-width:480px){.contact-box{padding:24px 18px;}.demo-banner{font-size:11px;gap:8px;padding:6px 10px;}}
 /* Fix orders grid overflow */
 </style>
 </head>
@@ -391,6 +445,11 @@ input,select,textarea{font-family:inherit;outline:none;-webkit-appearance:none;}
 </div>
 <div id="cust-wrap" class="cust-wrap"></div>
 <div class="toast-stack" id="toastStack"></div>
+<div class="demo-banner" id="demo-banner">
+  <span class="demo-banner-dot"></span>
+  <span>This is a demo — for viewing purposes only. What you see is what you get.</span>
+  <button class="demo-banner-cta" onclick="openContactForm()">Start Free Trial →</button>
+</div>
 
 <script>
 /* ══════════════════════════════════════════
@@ -484,84 +543,84 @@ let wtActive=false;
 const STEPS=[
   // 0
   {title:'Login — Staff Portal',
-   desc:'This is the Netra POS login page. Staff enter their email and password to sign in. The left panel shows key features; the right panel has the login form.',
-   sel:'#login-card',place:'right'},
+   desc:'Staff sign in with email and password. Role-based access: Admin sees everything, Manager handles operations, Cashier only orders & payments. Click "Sign in" to continue.',
+   sel:null,place:'center'},
   // 1
   {title:'Dashboard — Live Overview',
-   desc:'After login you land on the Dashboard. It shows today\'s order counts, revenue collected, GST, and active orders — all updating in real time.',
+   desc:'The command center. Shows today\'s orders, completed count, active orders needing attention, revenue collected, gross sales, and GST — all live. Click any card to jump to its detailed page.',
    sel:'#stat-grid',place:'below'},
   // 2
-  {title:'Stat Cards',
-   desc:'Each card shows a key metric for today. Click any card to jump to the related page — e.g. click Revenue to go to Reports.',
+  {title:'Stat Cards — Clickable Navigation',
+   desc:'Each stat card is clickable — "Orders" goes to Orders page, "Revenue" and "GST" go to Reports. Colour-coded: gold = orders, green = completed, amber = active needing attention, blue = revenue.',
    sel:'#stat-grid',place:'below'},
   // 3
   {title:'Live Incoming Orders',
-   desc:'New orders appear in this table as they come in. It auto-refreshes every 8 seconds so you never miss an order.',
+   desc:'New orders stream in from staff, customer QR, and room service. Each row shows order number, customer/table, type badge, amount, status, and elapsed time. Auto-refreshes every 8 seconds — you never miss an order.',
    sel:'#dash-orders-table',place:'below'},
   // 4
   {title:'Room Pending Dues',
-   desc:'This panel shows rooms with outstanding balances so your front desk can follow up quickly.',
+   desc:'Rooms with unsettled balances are flagged here — room number, guest name, and amount due. Helps front desk follow up before checkout. Below this, "Low Stock Items" warns about menu items running low.',
    sel:'#dash-dues-card',place:'left'},
   // 5 — navigate to orders
-  {title:'Orders Page',
-   desc:'Let\'s go to the Orders page. Here you see all dine-in and takeaway orders. You can filter by status, type, and date.',
+  {title:'Orders Page — Full Order Lifecycle',
+   desc:'All dine-in and takeaway orders in one place. Top: search bar + status filter pills with counts (New, Preparing, Ready, Delivered, etc.) + type filter + date filter. "New Order" button lets staff create orders manually with item selection, table assignment, and cart.',
    sel:'#nav-orders',place:'right',onEnter:'navOrders'},
   // 6
-  {title:'Active Order Cards',
-   desc:'Each card shows the order number, customer/table, items, amount, and elapsed time. Top border colours: amber = new, blue = preparing, green = ready.',
+  {title:'Order Cards — Everything at a Glance',
+   desc:'Each card shows: order number, customer/table, type & status badges, payment status, elapsed time (green <10m, amber <20m, red >20m), item list as chips, staff assignment, subtotal + GST = total. Top border colour: amber = new, blue = preparing, green = ready.',
    sel:'#first-order-card',place:'right'},
   // 7
-  {title:'One-click Status Advance',
-   desc:'The teal "▶ Start Prep" button advances an order to the next status with one click — no dropdowns needed.',
+  {title:'One-Click Status Advance',
+   desc:'The "▶ Start Prep" button advances to the next logical status with one click — New → Preparing → Ready → Delivered → Completed. No dropdowns or forms. Kitchen staff can process orders in seconds.',
    sel:'#first-advance-btn',place:'below'},
   // 8
-  {title:'Status Buttons',
-   desc:'The full status row lets you jump directly to any status — New, Prep, Ready, Delivered, Done, or Cancel.',
+  {title:'Full Status Row + Pay Wait',
+   desc:'Jump directly to any status: New, Prep, Ready, Delivered, Done, Cancel. "Pay Wait" is for QR pre-pay flow — when a customer places a QR order with "Pay before order" mode, the order goes to Awaiting Payment until admin confirms.',
    sel:'#first-status-row',place:'below'},
   // 9
-  {title:'Invoice & Payment',
-   desc:'"🧾 Invoice" generates a printable GST invoice. "💳 Pay" opens the payment modal to record cash, card, or UPI.',
+  {title:'Invoice, Payment & Notes',
+   desc:'"🧾 Invoice" — printable GST invoice with hotel GSTIN, line items, CGST+SGST tax breakdown. "💳 Pay" — record payment via Cash, Card, or UPI with optional transaction reference. "💬 Notes" — chat-like comments for internal staff communication on the order. "✎ Edit" — modify items before payment.',
    sel:'#first-order-actions',place:'above'},
   // 10 — navigate to menu
   {title:'Menu Management',
-   desc:'Let\'s look at the Menu page where you manage your food and beverage catalogue.',
+   desc:'Two tabs: "Menu Items" shows all items grouped by category with stock levels and GST %. "Categories" manages the category structure. Staff can add/edit items, update stock, set prices, and toggle visibility. Out-of-stock items are automatically hidden from the customer QR menu.',
    sel:'#nav-menu',place:'right',onEnter:'navMenu'},
   // 11
-  {title:'Category Chips',
-   desc:'Use these chips to filter items by category — Main Course, Breads, Beverages, Desserts.',
+  {title:'Category Filter Chips',
+   desc:'Quick filter chips to view items by category — All, Main Course, Breads, Beverages, Desserts. Each chip shows the item count. Click to instantly filter the view.',
    sel:'#menu-cat-chips',place:'below'},
   // 12
-  {title:'Menu Item Cards',
-   desc:'Each card shows name, description, price, GST%, and current stock. Left border: green = available, amber = low stock (≤5), red = out of stock.',
+  {title:'Menu Item Cards — Stock & GST',
+   desc:'Each card: item name, description, price in ₹, GST %, and current stock. Left border colour-coded: green = available, amber = low stock (≤5 left), red = out of stock. Actions: "✎ Edit" details, "📦 Stock" to update quantity, eye icon to toggle visibility on/off.',
    sel:'#first-menu-card',place:'right'},
   // 13 — navigate to rooms
-  {title:'Rooms Module',
-   desc:'The Rooms page handles guest check-in, checkout, room billing, and housekeeping requests.',
+  {title:'Rooms — Dashboard, Manage & History',
+   desc:'Three tabs: "Room Dashboard" shows visual cards grouped by status (Occupied → Cleaning → Vacant → Maintenance). "Manage Rooms" shows a data table for adding/editing rooms. "Room History" lists past checkouts. Status filter buttons at top show counts per status.',
    sel:'#nav-rooms',place:'right',onEnter:'navRooms'},
   // 14
-  {title:'Room Status Cards',
-   desc:'Each card shows room number, type, guest name, and outstanding balance. Left border: green = vacant, red = occupied, amber = maintenance.',
+  {title:'Room Cards — Guest Info & Actions',
+   desc:'Each card: room number, type, status badge, guest name, check-in/checkout dates, and pending dues in red. Actions: "📋 Ledger" — full billing breakdown (room rent × nights + food charges − advance = balance due). "💳 Settle" — checkout with Cash/Card/UPI. "📋 Requests" — guest requests for housekeeping, maintenance, food, amenities.',
    sel:'#first-room-card',place:'right'},
   // 15 — navigate to staff
-  {title:'Staff Management',
-   desc:'The Staff page manages operational staff — kitchen, housekeeping, maintenance, reception. Assign them to orders and rooms for accountability.',
+  {title:'Staff — Operational & System Accounts',
+   desc:'Two tabs: "Operational Staff" shows kitchen, housekeeping, reception, maintenance staff as visual cards with role icon, phone, assignments, and edit/disable/delete actions. "System Accounts" manages login credentials with roles — Admin (full access), Manager (operations), Cashier (orders & payments only).',
    sel:'#nav-staff',place:'right',onEnter:'navStaff'},
   // 16
-  {title:'Staff List',
-   desc:'Each row shows the staff member\'s role, phone number, and active status. Admins can enable/disable accounts and edit details.',
+  {title:'Staff Cards & Role Management',
+   desc:'Each card shows role icon, name, phone number, current assignments, and active/inactive status. Admins can edit details, deactivate (soft-disable preserving data), or remove staff. The System Accounts tab shows email, role badge, and creation date in a data table.',
    sel:'#staff-list',place:'below'},
   // 17 — navigate to reports
-  {title:'Reports',
-   desc:'The Reports page has Daily, Items, GST, Payments, Inventory, and Room Dues tabs — all exportable to CSV.',
+  {title:'Reports — 8 Tabs + AI',
+   desc:'Eight tabs: Daily (overall sales & payment breakdown), Items (item-wise revenue), GST (CGST+SGST by rate slab), Payments (mode-wise), Inventory (stock health), Room Dues (outstanding balances), Settings (hotel info, default GST, QR payment mode), and AI Assistant (chat-based insights). All data tabs export to CSV.',
    sel:'#nav-reports',place:'right',onEnter:'navReports'},
   // 18
   {title:'Daily Sales Report',
-   desc:'The Daily tab shows gross sales, collected revenue, GST, and payment-mode breakdown for any date range. One-click presets for Today, This Week, This Month.',
+   desc:'Shows gross sales, collected revenue, total GST, order & cancellation counts. Below: order type breakdown (Dine-in vs Room Service vs Takeaway) and payment mode split (Cash, Card, UPI). Date presets: Today, Yesterday, Last 7 Days, This Month, Last Month — or pick custom range. One-click CSV export.',
    sel:'#reports-daily-card',place:'below'},
   // 19
-  {title:'You\'re all set! 🎉',
-   desc:'That\'s the full Netra POS walkthrough — Orders, Menu, Rooms, Staff, and Reports. Click "Restart" to run the tour again.',
-   sel:null,place:'center'},
+  {title:'Tour Complete! 🎉',
+   desc:'You\'ve seen the full Netra POS — Dashboard, Orders, Menu, Rooms, Staff, and Reports. Switch to the "📱 Customer QR Menu" tab to see the guest experience. Ready to use this for your business? Try 2 months free!',
+   sel:null,place:'center',isFinal:true},
 ];
 
 /* ══════════════════════════════════════════
@@ -619,18 +678,42 @@ function _positionTooltip(step){
     }
     tooltip.style.left = left+'px';
     tooltip.style.top  = top+'px';
+    tooltip.style.maxHeight = (vh-top-M)+'px';
   } else {
     spotlight.style.display='none';
-    tooltip.style.left='50%'; tooltip.style.top='50%';
-    tooltip.style.transform='translate(-50%,-50%)';
+    tooltip.style.left='50%';
+    tooltip.style.top=wtStep===0?'20px':'50%';
+    tooltip.style.transform=wtStep===0?'translateX(-50%)':'translate(-50%,-50%)';
+    tooltip.style.maxHeight = 'calc(100vh - 40px)';
   }
 
   // Content
   document.getElementById('wt-badge').textContent = 'Step '+(wtStep+1)+' of '+STEPS.length;
   document.getElementById('wt-title').textContent = step.title;
   document.getElementById('wt-desc').textContent  = step.desc;
+  // Show/hide CTA on final step
+  let ctaEl = document.getElementById('wt-cta');
+  if(ctaEl) ctaEl.remove();
+  if(step.isFinal){
+    ctaEl = document.createElement('button');
+    ctaEl.id='wt-cta';
+    ctaEl.style.cssText='width:100%;padding:12px;border-radius:8px;background:var(--blue);border:none;color:#fff;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;margin-bottom:12px;box-shadow:0 4px 16px rgba(0,87,255,.35);transition:all .15s;';
+    ctaEl.textContent='🚀 Start Free Trial — 2 Months Free';
+    ctaEl.onmouseenter=function(){this.style.background='var(--blue-dk)';this.style.transform='translateY(-1px)';};
+    ctaEl.onmouseleave=function(){this.style.background='var(--blue)';this.style.transform='';};
+    ctaEl.onclick=function(){openContactForm();};
+    const descEl = document.getElementById('wt-desc');
+    descEl.parentNode.insertBefore(ctaEl, descEl.nextSibling);
+  }
   const nextBtn = document.getElementById('wt-next');
-  if(nextBtn) nextBtn.textContent = wtStep===STEPS.length-1 ? 'Restart Demo →' : 'Next →';
+  if(nextBtn){
+    if(wtStep===0){
+      nextBtn.style.display='none';
+    } else {
+      nextBtn.style.display='';
+      nextBtn.textContent = wtStep===STEPS.length-1 ? 'Restart Demo →' : 'Next →';
+    }
+  }
   const dotsEl = document.getElementById('wt-dots');
   if(dotsEl){
     dotsEl.innerHTML='';
@@ -740,6 +823,16 @@ function renderApp(){
           </div>
         </div>
       </div>
+      <nav class="mobile-nav">
+        ${navItems.map(n=>{
+          const newCount=n.id==='orders'?ORDERS.filter(o=>o.status==='new').length:0;
+          return `<div class="mobile-nav-item${page===n.id?' active':''}" onclick="navTo('${n.id}')">
+            ${newCount>0?`<span class="mobile-nav-badge">${newCount>9?'9+':newCount}</span>`:''}
+            <span class="nav-icon">${n.icon}</span>
+            <span>${n.label}</span>
+          </div>`;
+        }).join('')}
+      </nav>
     </div>`;
 
   // Clock
@@ -1309,6 +1402,7 @@ function renderReports(){
     <div style="display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap">
       ${['📅 Daily','🍴 Items','🧾 GST','💳 Payments','📦 Inventory','🏨 Room Dues','⚙️ Settings'].map((t,i)=>`
         <button class="btn btn-sm${i===0?' btn-primary':' btn-ghost'}" onclick="toast('Tab: ${t}','info')">${t}</button>`).join('')}
+      <button class="btn btn-sm btn-ghost" style="background:linear-gradient(135deg,rgba(124,58,237,.08),rgba(0,87,255,.06));border:1px solid rgba(124,58,237,.25);color:#7C3AED" onclick="demoAITab()">🤖 AI Assistant</button>
     </div>
     <div id="reports-daily-card">
       <div style="margin-bottom:16px">
@@ -1344,6 +1438,78 @@ function renderReports(){
     </div>`;
 }
 
+/* ── Demo AI Assistant Tab (mock) ── */
+const DEMO_AI_RESPONSES = {
+  "today's revenue summary": "📅 **Today** — 13 Mar 2026\n\n💰 Gross Sales: **₹26,200.00**  |  ✅ Collected: **₹14,200.00**\n⏳ Unpaid: **₹12,000.00**\n🧮 GST in above: ₹2,829.00\n📊 Avg Order Value: **₹655.00**\n\n📦 **40 orders**  |  ✅ 22 done  |  ❌ 3 cancelled  |  85% completion\n\n🪑 Dine-in: 24  🛎 Room Svc: 8  🥡 Takeaway: 8\n⚠️ Live now: 4 new, 3 preparing, 2 ready",
+  "top 5 selling items this month": "📅 **This Month** — 01 Mar – 13 Mar 2026\n\n🍴 **Top 5 Items**\n🥇 **Paneer Butter Masala**\n   Qty: 48  |  Revenue: **₹7,200.00**  |  32 orders\n🥈 **Butter Roti**\n   Qty: 120  |  Revenue: **₹3,600.00**  |  45 orders\n🥉 **Dal Makhani**\n   Qty: 35  |  Revenue: **₹5,250.00**  |  28 orders\n 4. **Chicken Tikka**\n   Qty: 22  |  Revenue: **₹4,400.00**  |  18 orders\n 5. **Veg Biryani**\n   Qty: 30  |  Revenue: **₹4,200.00**  |  24 orders\n\nTotal revenue: **₹24,650.00**",
+  "rooms with pending dues": "📅 **Today**\n\n🏨 **Room Status**  (20 total rooms)\n🟢 Vacant: **12**  |  🔴 Occupied: **6**  |  🟡 Cleaning: **1**  |  🛠 Maintenance: **1**\n\n⏳ Rooms with dues: **3**  |  Total pending: **₹4,850.00**\n✅ Rooms clear: **3**\n\n🚪 **Room 301** — Rahul Mehta  📱 9876543210 | Deluxe | Since 10 Mar 2026\n   Food due: **₹2,400.00**\n🚪 **Room 205** — Priya S  📱 9988776655 | Standard | Since 12 Mar 2026\n   Food due: **₹1,450.00**\n🚪 **Room 102** — Guest | Suite | Since 11 Mar 2026\n   Food due: **₹1,000.00**",
+  "average order value this week": "📅 **This Week** — 10 Mar – 13 Mar 2026\n\n📊 **Average Order Value**\n🎯 Overall AOV: **₹655.00**  (85 orders)\n📉 Min: ₹120.00  |  📈 Max: ₹2,400.00\n\nBy order type:\n   🪑 Dine-in AVG: **₹580.00**\n   🥡 Takeaway AVG: **₹420.00**\n   🛎 Room Service AVG: **₹890.00**",
+  "category wise sales today": "📅 **Today** — 13 Mar 2026\n\n📋 **Category-wise Sales**\n1. **Main Course**  →  **₹12,500.00**  (48%)  |  65 items  |  28 orders\n2. **Breads**  →  **₹4,200.00**  (16%)  |  120 items  |  38 orders\n3. **Starters**  →  **₹3,800.00**  (15%)  |  32 items  |  22 orders\n4. **Beverages**  →  **₹2,900.00**  (11%)  |  45 items  |  30 orders\n5. **Desserts**  →  **₹2,800.00**  (10%)  |  18 items  |  15 orders\n\n🎯 Top Category: **Main Course** with **₹12,500.00** revenue",
+  "compare today vs yesterday": "🔄 **Comparison: Today vs Yesterday**\n\n**Metric**  |  **Today**  |  **Yesterday**  |  **Change**\n⬆ Gross Sales  |  ₹26,200.00  |  ₹22,800.00  |  **+15%**\n⬆ Collected  |  ₹14,200.00  |  ₹12,400.00  |  **+15%**\n⬆ Orders  |  40  |  35  |  **+14%**\n⬆ GST  |  ₹2,829.00  |  ₹2,462.00  |  **+15%**\n⬇ Cancelled  |  3  |  2  |  ⚠️ increased\n\n📈 Revenue is **UP** by ₹3,400.00",
+  "staff performance today": "📅 **Today** — 13 Mar 2026\n\n👥 **Staff Performance**\n🥇 **Amit Kumar**  →  **12 orders**  |  Revenue: ₹7,800.00  |  ✅ 10 completed\n🥈 **Ravi Sharma**  →  **10 orders**  |  Revenue: ₹6,200.00  |  ✅ 8 completed\n🥉 **Deepak Singh**  →  **8 orders**  |  Revenue: ₹5,400.00  |  ✅ 7 completed\n 4. **Pooja Patel**  →  **6 orders**  |  Revenue: ₹3,800.00  |  ✅ 5 completed\n 5. **Suresh Yadav**  →  **4 orders**  |  Revenue: ₹3,000.00  |  ✅ 4 completed",
+  "busiest hour today": "📅 **Today** — 13 Mar 2026\n\n⏰ **Hourly Breakdown**\n10:00  ██          **3 orders**  ₹1,200.00\n11:00  ████        **5 orders**  ₹2,800.00\n12:00  ████████    **9 orders**  ₹5,400.00\n13:00  ██████████  **12 orders**  ₹7,200.00\n14:00  ██████      **7 orders**  ₹4,100.00\n15:00  ██          **2 orders**  ₹900.00\n16:00  ████        **4 orders**  ₹2,200.00\n17:00  ██████      **6 orders**  ₹3,800.00\n\n🔥 Peak hour: **13:00** with 12 orders\n🐤 Slowest hour: **15:00** with 2 orders",
+  "day wise breakdown last week": "📅 **Last Week** — 03 Mar – 09 Mar 2026\n\n📅 **Day-wise Breakdown**\nMon 03 Mar  ████      **18 orders**  **₹11,200.00**  (collected: ₹9,800.00)\nTue 04 Mar  ██████    **24 orders**  **₹15,600.00**  (collected: ₹12,200.00)\nWed 05 Mar  ████      **20 orders**  **₹13,000.00**  (collected: ₹10,500.00)\nThu 06 Mar  ████████  **32 orders**  **₹20,800.00**  (collected: ₹17,400.00)\nFri 07 Mar  ████████  **35 orders**  **₹22,400.00**  (collected: ₹19,200.00)\nSat 08 Mar  ██████████  **42 orders**  **₹28,600.00**  (collected: ₹24,200.00)\nSun 09 Mar  ████████  **38 orders**  **₹24,800.00**  (collected: ₹21,600.00)\n\nTotal: **209 orders**  |  Revenue: **₹136,400.00**  |  Avg/day: **₹19,486.00**\n🔥 Best day: **08 Mar 2026** with ₹28,600.00",
+};
+function demoAITab(){
+  const el=document.getElementById('reports-daily-card');
+  if(!el)return;
+  const chips=Object.keys(DEMO_AI_RESPONSES);
+  el.innerHTML=`
+    <div style="display:flex;flex-direction:column;height:420px;max-width:680px;margin:0 auto">
+      <div style="background:linear-gradient(135deg,rgba(124,58,237,.12),rgba(0,87,255,.08));border:1px solid rgba(124,58,237,.22);border-radius:14px;padding:14px 18px;margin-bottom:14px;display:flex;align-items:center;gap:14px">
+        <div style="width:44px;height:44px;border-radius:12px;flex-shrink:0;background:linear-gradient(135deg,#7C3AED,#0057FF);display:flex;align-items:center;justify-content:center;font-size:22px">🤖</div>
+        <div>
+          <div style="font-size:15px;font-weight:800;font-family:'Space Grotesk',sans-serif;color:var(--text)">AI Reports Assistant</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px">Ask anything in plain English — I'll fetch live data and answer instantly</div>
+        </div>
+      </div>
+      <div id="demo-ai-msgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px;margin-bottom:12px">
+        <div style="display:flex;gap:10px;align-items:flex-end">
+          <div style="width:32px;height:32px;border-radius:10px;flex-shrink:0;background:linear-gradient(135deg,#7C3AED,#4F46E5);display:flex;align-items:center;justify-content:center;font-size:15px">🤖</div>
+          <div style="max-width:75%;background:var(--surface);border:1px solid rgba(0,87,255,.08);border-radius:14px 14px 14px 4px;padding:12px 14px;color:var(--text);font-size:13px;line-height:1.65">
+            Hi! I'm your Reports AI Assistant 👋<br><br>Ask me anything about your hotel's data — try the quick chips below or type your own question!
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        ${chips.map(c=>`<button onclick="demoAIAsk('${c.replace(/'/g,"\\'")}')" style="padding:5px 12px;border-radius:99px;font-size:11px;font-weight:600;background:var(--surface2);border:1px solid rgba(124,58,237,.18);color:#7C3AED;cursor:pointer;font-family:inherit">${c}</button>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;background:var(--surface);border:1px solid rgba(124,58,237,.25);border-radius:14px;padding:10px 12px">
+        <input id="demo-ai-input" class="field-inp" style="flex:1;border:none;background:transparent;font-size:13px" placeholder="Ask anything about your reports… (Enter to send)" onkeydown="if(event.key==='Enter'){event.preventDefault();demoAIAsk(this.value);this.value=''}"/>
+        <button onclick="demoAIAsk(document.getElementById('demo-ai-input').value);document.getElementById('demo-ai-input').value=''" style="width:38px;height:38px;border-radius:10px;border:none;flex-shrink:0;background:linear-gradient(135deg,#7C3AED,#0057FF);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px">▲</button>
+      </div>
+      <div style="font-size:10px;color:var(--text3);text-align:center;margin-top:5px">Live data from your POS · Enter to send</div>
+    </div>`;
+}
+function demoAIAsk(text){
+  if(!text||!text.trim())return;
+  text=text.trim();
+  const box=document.getElementById('demo-ai-msgs');if(!box)return;
+  // Add user message
+  box.innerHTML+=`<div style="display:flex;gap:10px;align-items:flex-end;flex-direction:row-reverse">
+    <div style="width:32px;height:32px;border-radius:10px;flex-shrink:0;background:linear-gradient(135deg,var(--blue),var(--blue-dk));display:flex;align-items:center;justify-content:center;font-size:15px">👤</div>
+    <div style="max-width:75%;background:linear-gradient(135deg,var(--blue),var(--blue-dk));border-radius:14px 14px 4px 14px;padding:12px 14px;color:#fff;font-size:13px;line-height:1.65">${text}</div>
+  </div>`;
+  // Find matching response
+  const key=text.toLowerCase();
+  let reply=DEMO_AI_RESPONSES[key];
+  if(!reply){
+    const keys=Object.keys(DEMO_AI_RESPONSES);
+    for(const k of keys){if(key.includes(k.split(' ')[0])&&key.includes(k.split(' ').pop())){reply=DEMO_AI_RESPONSES[k];break;}}
+  }
+  if(!reply) reply="📅 **Today** — 13 Mar 2026\n\n💰 Gross Sales: **₹26,200.00**  |  ✅ Collected: **₹14,200.00**\n⏳ Unpaid: **₹12,000.00**\n🧮 GST in above: ₹2,829.00\n📊 Avg Order Value: **₹655.00**\n\n📦 **40 orders**  |  ✅ 22 done  |  ❌ 3 cancelled  |  85% completion\n\n🪑 Dine-in: 24  🛎 Room Svc: 8  🥡 Takeaway: 8";
+  // Format reply
+  const formatted=reply.replace(/\n/g,'<br>').replace(/\*\*([^*]+)\*\*/g,'<strong style="color:var(--blue-ult)">$1</strong>');
+  setTimeout(()=>{
+    box.innerHTML+=`<div style="display:flex;gap:10px;align-items:flex-end">
+      <div style="width:32px;height:32px;border-radius:10px;flex-shrink:0;background:linear-gradient(135deg,#7C3AED,#4F46E5);display:flex;align-items:center;justify-content:center;font-size:15px">🤖</div>
+      <div style="max-width:75%;background:var(--surface);border:1px solid rgba(0,87,255,.08);border-radius:14px 14px 14px 4px;padding:12px 14px;color:var(--text);font-size:13px;line-height:1.65">${formatted}</div>
+    </div>`;
+    box.scrollTop=box.scrollHeight;
+  },600);
+  box.scrollTop=box.scrollHeight;
+}
+
 /* ══════════════════════════════════════════
    LANDING + DEMO START
 ══════════════════════════════════════════ */
@@ -1356,18 +1522,20 @@ function showLanding(){
         <div class="demo-mark">🏨</div>
         <div class="demo-name">Netra POS</div>
       </div>
-      <h1 class="demo-tagline">Hotel management,<br/><span>done right.</span></h1>
-      <p class="demo-sub">A complete POS system for orders, rooms, staff and billing. Take the guided tour to see every feature.</p>
-      <div class="demo-pills">
-        <div class="demo-pill">📋 Live Order Management</div>
-        <div class="demo-pill">🏨 Room Check-in & Billing</div>
-        <div class="demo-pill">🧾 GST-Compliant Invoices</div>
-        <div class="demo-pill">📊 Sales & GST Reports</div>
-        <div class="demo-pill">👥 Staff Management</div>
-        <div class="demo-pill">📱 QR Menu Ordering</div>
+      <h1 class="demo-tagline">Complete Hotel POS<br/><span>& Operations Platform</span></h1>
+      <p class="demo-sub">One platform to manage orders, rooms, staff, billing, and reports — from guest QR scan to GST invoice. Multi-tenant SaaS with role-based access for each hotel.</p>
+      <div class="demo-pills" style="margin-bottom:28px;display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left">
+        <div class="demo-pill">📋 Orders — dine-in, takeaway, room service with real-time status tracking & one-click advance</div>
+        <div class="demo-pill">🏨 Rooms — check-in, checkout, room ledger, guest requests & housekeeping</div>
+        <div class="demo-pill">🍴 Menu — items, categories, GST %, stock levels with low-stock alerts</div>
+        <div class="demo-pill">📊 Reports — daily sales, item-wise, GST (CGST+SGST), payments, inventory & AI assistant</div>
+        <div class="demo-pill">👥 Staff — operational staff + system accounts with Admin / Manager / Cashier roles</div>
+        <div class="demo-pill">📱 Customer QR — guest scans QR → browses menu → places order → tracks status on phone</div>
+        <div class="demo-pill">🧾 GST Invoices — printable invoices with GSTIN, tax breakdown, Cash / Card / UPI payment</div>
+        <div class="demo-pill">🔔 Notifications — live order alerts & room request updates</div>
       </div>
       <button class="demo-start-btn" onclick="startDemo()">Start Interactive Demo <span style="font-size:18px">→</span></button>
-      <p class="demo-note">No login required · Guided walkthrough · Mock data only</p>
+      <p class="demo-note">No login required · Guided walkthrough covers every page · Mock data only · Switch to "Customer QR Menu" tab to see the guest experience</p>
     </div>`;
   document.body.appendChild(el);
 }
@@ -1375,6 +1543,7 @@ function showLanding(){
 function startDemo(){
   document.getElementById('demo-landing').remove();
   document.getElementById('demo-tab-bar').classList.add('visible');
+  document.getElementById('demo-banner').classList.add('visible');
   // Shift admin-wrap down for tab bar (already done via CSS top:44px)
   wtStep=0; wtActive=true;
   page='login'; renderApp();
@@ -1681,6 +1850,69 @@ function cCancel(){
   ORDERS=ORDERS.map(o=>o.id===cOrder.id?{...o,status:'cancelled'}:o);
   cOrder={...cOrder,status:'cancelled'};
   renderCustomer();toast('Order cancelled','info');
+}
+
+/* ══════════════════════════════════════════
+   CONTACT FORM — "Start Free Trial"
+══════════════════════════════════════════ */
+function openContactForm(){
+  const old=document.getElementById('contact-modal');if(old)old.remove();
+  const el=document.createElement('div');el.className='contact-ov';el.id='contact-modal';
+  el.innerHTML=`
+    <div class="contact-box">
+      <div class="contact-free">🎉 2 MONTHS FREE TRIAL</div>
+      <h2>Start Using Netra POS</h2>
+      <div class="contact-sub">Fill in your details and our team will set up your hotel on the platform within 24 hours.</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div><label class="field-label">Your Name *</label><input class="field-inp" id="cf-name" placeholder="Full name" maxlength="60"/></div>
+        <div><label class="field-label">Hotel / Business Name *</label><input class="field-inp" id="cf-hotel" placeholder="e.g. Hotel Sunrise" maxlength="80"/></div>
+        <div><label class="field-label">Phone Number *</label><input class="field-inp" id="cf-phone" type="tel" placeholder="10-digit mobile" maxlength="10"/></div>
+        <div><label class="field-label">Email</label><input class="field-inp" id="cf-email" type="email" placeholder="your@email.com"/></div>
+        <div><label class="field-label">City</label><input class="field-inp" id="cf-city" placeholder="e.g. Bengaluru" maxlength="40"/></div>
+      </div>
+      <button class="btn btn-primary" onclick="submitContactForm()" style="width:100%;justify-content:center;padding:14px;font-size:15px;margin-top:18px">Submit — Start Free Trial →</button>
+      <div class="contact-info">
+        Or reach us directly:<br/>
+        📧 <strong>biz@netraa.co.in</strong><br/>
+        📞 <strong>8370060350</strong>
+      </div>
+      <button onclick="document.getElementById('contact-modal').remove()" style="position:absolute;top:16px;right:16px;background:none;border:none;font-size:18px;cursor:pointer;color:var(--text4);font-family:inherit">✕</button>
+    </div>`;
+  document.body.appendChild(el);
+}
+function submitContactForm(){
+  const name=(document.getElementById('cf-name')||{}).value||'';
+  const hotel=(document.getElementById('cf-hotel')||{}).value||'';
+  const phone=(document.getElementById('cf-phone')||{}).value||'';
+  const email=(document.getElementById('cf-email')||{}).value||'';
+  const city=(document.getElementById('cf-city')||{}).value||'';
+  if(!name.trim()){toast('Please enter your name','error');return;}
+  if(!hotel.trim()){toast('Please enter your hotel name','error');return;}
+  if(!/^[6-9]\d{9}$/.test(phone)){toast('Enter valid 10-digit mobile number','error');return;}
+  const subject=encodeURIComponent('Netra POS Free Trial — '+hotel.trim());
+  const plainBody='Name: '+name.trim()+'\nHotel: '+hotel.trim()+'\nPhone: '+phone+'\nEmail: '+(email.trim()||'—')+'\nCity: '+(city.trim()||'—')+'\n\nI would like to start the 2-month free trial of Netra POS.';
+  const waText=encodeURIComponent('Hi, I want to start the Netra POS free trial.\n\nName: '+name.trim()+'\nHotel: '+hotel.trim()+'\nPhone: '+phone+'\nEmail: '+(email.trim()||'—')+'\nCity: '+(city.trim()||'—'));
+  const waUrl='https://wa.me/918370060350?text='+waText;
+  const gmailUrl='https://mail.google.com/mail/?view=cm&to=biz@netraa.co.in&su='+subject+'&body='+encodeURIComponent(plainBody);
+  // Store body for copy
+  window._cfBody=plainBody;
+  // Replace form with send options
+  const box=document.querySelector('#contact-modal .contact-box');
+  if(box) box.innerHTML=`
+    <div style="text-align:center;padding:8px 0">
+      <div style="font-size:48px;margin-bottom:12px">✅</div>
+      <h2 style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--text);margin-bottom:6px">Details Ready!</h2>
+      <div style="font-size:13px;color:var(--text4);margin-bottom:24px;line-height:1.6">Tap a button below to send your details to our team.</div>
+      <a href="${waUrl}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:10px;background:#25D366;color:#fff;font-weight:700;font-size:15px;text-decoration:none;border:none;cursor:pointer;font-family:inherit;margin-bottom:10px">📱 Send via WhatsApp</a>
+      <a href="${gmailUrl}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:10px;background:#EA4335;color:#fff;font-weight:700;font-size:15px;text-decoration:none;border:none;cursor:pointer;font-family:inherit;margin-bottom:10px">📧 Send via Gmail</a>
+      <button onclick="navigator.clipboard.writeText(window._cfBody).then(()=>toast('Details copied! Paste in any email to biz@netraa.co.in','success'))" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:10px;background:var(--surface3);border:var(--bdr-solid);color:var(--text);font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;margin-bottom:16px">📋 Copy Details &amp; Email Manually</button>
+      <div style="background:var(--surface2);border:var(--bdr-solid);border-radius:var(--r-md);padding:12px 14px;font-size:12px;color:var(--text3);line-height:1.8;text-align:left">
+        Or reach us directly:<br/>
+        📧 <strong>biz@netraa.co.in</strong><br/>
+        📞 <strong>8370060350</strong>
+      </div>
+      <button onclick="document.getElementById('contact-modal').remove()" style="margin-top:14px;background:none;border:none;color:var(--text4);font-size:12px;cursor:pointer;font-family:inherit">Close</button>
+    </div>`;
 }
 
 /* INIT */

@@ -41,7 +41,7 @@ async function requireAuth(req, res, next) {
         `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
                 t.is_active AS tenant_active, t.plan, t.plan_expires_at,
                 t.feature_rooms, t.feature_orders, t.feature_reports,
-                t.theme
+                t.theme, t.slug AS tenant_slug, t.name AS tenant_name
          FROM users u JOIN tenants t ON t.id = u.tenant_id
          WHERE u.id = $1`, [decoded.id]
       );

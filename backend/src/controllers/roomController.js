@@ -286,8 +286,10 @@ async function getRoomByQR(req, res) {
   try {
     const { qrToken } = req.params;
     const r = await query(
-      `SELECT rm.id, rm.room_number, rm.room_type, rm.floor, rm.status, rm.guest_name, rm.tenant_id
+      `SELECT rm.id, rm.room_number, rm.room_type, rm.floor, rm.status, rm.guest_name, rm.tenant_id,
+              t.slug AS tenant_slug, t.name AS hotel_name
        FROM rooms rm
+       LEFT JOIN tenants t ON t.id = rm.tenant_id
        WHERE rm.qr_token = $1`,
       [qrToken]
     );
@@ -295,7 +297,7 @@ async function getRoomByQR(req, res) {
     const room = r.rows[0];
     if (room.status !== 'occupied')
       return res.status(422).json({ success:false, error:'This room is not currently occupied' });
-    res.json({ success:true, data:{ ...room, hotel_name: process.env.HOTEL_NAME || 'Hotel' } });
+    res.json({ success:true, data:{ ...room, hotel_name: room.hotel_name || process.env.HOTEL_NAME || 'Hotel' } });
   } catch(e) {
     logger.error('getRoomByQR:', e);
     res.status(500).json({ success:false, error:'Failed to load room information' });

@@ -20,12 +20,16 @@ async function pub(method, path, body) {
 
 function getQRToken() {
   const parts = window.location.pathname.split('/').filter(Boolean);
-  return (parts[0] === 'room' && parts[1]) ? parts[1]
-       : new URLSearchParams(window.location.search).get('token') || '';
+  // /room/{slug}/{qrToken} (new) or /room/{qrToken} (legacy)
+  if (parts[0] === 'room') return parts.length >= 3 ? parts[2] : parts[1] || '';
+  return new URLSearchParams(window.location.search).get('token') || '';
 }
 
 function getSlug() {
-  return process.env.REACT_APP_HOTEL_SLUG || 'hotel';
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  // URL: /room/{slug}/{qrToken}
+  if (parts[0] === 'room' && parts.length >= 3) return parts[1];
+  return import.meta.env.VITE_HOTEL_SLUG || import.meta.env.REACT_APP_HOTEL_SLUG || 'hotel';
 }
 
 const INR = (v) => '₹' + (parseFloat(v)||0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
@@ -138,7 +142,8 @@ function FoodOrderTab({ qrToken, roomInfo }) {
 
   // Load menu
   useEffect(() => {
-    pub('GET', `/public/${slug}/menu`)
+    const tokenParam = qrToken ? `?qr_token=${encodeURIComponent(qrToken)}` : '';
+    pub('GET', `/public/${slug}/menu${tokenParam}`)
       .then(r => {
         setMenu((r.data||[]).map(g => ({ ...g, items:(g.items||[]).map(normalise) })));
         setMenuLoaded(true);

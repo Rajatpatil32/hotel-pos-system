@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const { query } = require('../config/database');
 const { signToken, signSuperToken } = require('../middleware/auth');
 const { logger } = require('../utils/logger');
+const { encryptSlug } = require('../utils/crypto');
 
 async function login(req, res) {
   try {
@@ -44,6 +45,8 @@ async function login(req, res) {
       id:user.id, name:user.name, email:user.email, role:user.role,
       tenant_id:effectiveTenantId,
       tenant_name:user.tenant_name,
+      tenant_slug:user.tenant_slug,
+      encrypted_slug: encryptSlug(user.tenant_slug),
       assigned_floor:user.assigned_floor,
       plan:user.plan, plan_expires_at:user.plan_expires_at,
       features:{ rooms:user.feature_rooms, orders:user.feature_orders, reports:user.feature_reports },
@@ -73,9 +76,13 @@ async function superLogin(req, res) {
 }
 
 async function getMe(req, res) {
+  const slug = req.user.tenant_slug || null;
   res.json({ success:true, user:{
     id:req.user.id, name:req.user.name, email:req.user.email, role:req.user.role,
     tenant_id:req.user.tenant_id, assigned_floor:req.user.assigned_floor,
+    tenant_name:req.user.tenant_name,
+    tenant_slug: slug,
+    encrypted_slug: slug ? encryptSlug(slug) : null,
     plan:req.user.plan, plan_expires_at:req.user.plan_expires_at,
     features:{ rooms:req.user.feature_rooms, orders:req.user.feature_orders, reports:req.user.feature_reports },
     theme: req.user.theme || null,

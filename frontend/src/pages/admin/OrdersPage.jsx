@@ -1445,11 +1445,17 @@ function TableModal({ table, onClose, onSaved }) {
 function QRCodeModal({ table, onClose }) {
   const { user } = useAuth();
   const toast = useToast();
-  // Use env slug first (hotel-specific), then user's tenant_slug
-  const tenantSlug = import.meta.env.VITE_HOTEL_SLUG
-    || user?.tenant_slug
-    || 'hotel';
-  const fullUrl = table.qr_token
+  const [tenantSlug, setTenantSlug] = useState(user?.encrypted_slug || user?.tenant_slug || '');
+
+  // Fetch encrypted_slug from server if not available in user object
+  useEffect(() => {
+    if (tenantSlug) return;
+    api.me().then(r => {
+      setTenantSlug(r.user?.encrypted_slug || r.user?.tenant_slug || 'hotel');
+    }).catch(() => setTenantSlug('hotel'));
+  }, [tenantSlug]);
+
+  const fullUrl = (table.qr_token && tenantSlug)
     ? `${window.location.origin}/qr/${tenantSlug}/${table.qr_token}`
     : null;
 
