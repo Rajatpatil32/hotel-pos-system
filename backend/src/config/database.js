@@ -10,11 +10,13 @@ const pool = new Pool(
   process.env.DATABASE_URL
     ? {
         connectionString: process.env.DATABASE_URL,
-        ssl: { rejectUnauthorized: false },
+        // Supabase uses self-signed certs — default false, opt-in to strict via env
+        ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true' },
         min: parseInt(process.env.DB_POOL_MIN || '2'),
         max: parseInt(process.env.DB_POOL_MAX || '10'),
         idleTimeoutMillis:       30000,
-        connectionTimeoutMillis: 10000,
+        connectionTimeoutMillis: 5000,
+        statement_timeout:       30000,
       }
     : {
         host:     process.env.DB_HOST     || 'localhost',
@@ -22,11 +24,14 @@ const pool = new Pool(
         database: process.env.DB_NAME     || 'hotel_pos',
         user:     process.env.DB_USER     || 'postgres',
         password: process.env.DB_PASSWORD || '',
-        ssl:      process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+        ssl:      process.env.DB_SSL === 'true'
+          ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+          : false,
         min:      parseInt(process.env.DB_POOL_MIN || '2'),
         max:      parseInt(process.env.DB_POOL_MAX || '10'),
         idleTimeoutMillis:       30000,
-        connectionTimeoutMillis: 10000,
+        connectionTimeoutMillis: 5000,
+        statement_timeout:       30000,
       }
 );
 
@@ -64,7 +69,9 @@ async function withTransaction(callback) {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    try { await client.query('ROLLBACK'); } catch (rollbackErr) {
+      logger.error('ROLLBACK failed:', rollbackErr);
+    }
     throw err;
   } finally {
     client.release();

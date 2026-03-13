@@ -8,6 +8,10 @@ async function recordPayment(req, res) {
     const orderId = req.params.id;
     const tid = req.tenantId;
 
+    const validModes = ['cash', 'card', 'upi', 'room_charge', 'online', 'wallet'];
+    if (!payment_mode || !validModes.includes(payment_mode))
+      return res.status(422).json({ success:false, error:`Invalid payment_mode. Allowed: ${validModes.join(', ')}` });
+
     await withTransaction(async (client) => {
       const r = await client.query('SELECT * FROM orders WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [orderId, tid]);
       if (!r.rows.length) throw Object.assign(new Error('Order not found'), { status:404 });
@@ -48,7 +52,7 @@ async function recordPayment(req, res) {
     const updated = await query(
       `SELECT o.*,p.payment_mode,p.amount AS paid_amount,p.paid_at
        FROM orders o LEFT JOIN payments p ON p.order_id=o.id
-       WHERE o.id=$1 ORDER BY p.paid_at DESC LIMIT 1`, [orderId]
+       WHERE o.id=$1 AND o.tenant_id=$2 ORDER BY p.paid_at DESC LIMIT 1`, [orderId, tid]
     );
     res.json({ success:true, data:updated.rows[0] });
   } catch (err) {
@@ -147,6 +151,10 @@ async function settleRoomLedger(req, res) {
     const { room_id } = req.params;
     const { payment_mode, transaction_reference='' } = req.body;
     const tid = req.tenantId;
+
+    const validModes = ['cash', 'card', 'upi', 'room_charge', 'online', 'wallet'];
+    if (!payment_mode || !validModes.includes(payment_mode))
+      return res.status(422).json({ success:false, error:`Invalid payment_mode. Allowed: ${validModes.join(', ')}` });
 
     const rm = await query(
       `SELECT * FROM rooms WHERE id=$1 AND tenant_id = $2`,
@@ -265,92 +273,6 @@ async function settleRoomLedger(req, res) {
     res.status(500).json({ success:false, error:'Failed to settle ledger' });
   }
 }
-// async function getRoomLedger(req, res) {
-//   try {
-//     const { room_id } = req.params;
-//     const tid = req.tenantId;
-//     const rm = await query('SELECT * FROM rooms WHERE id=$1 AND tenant_id = $2', [room_id, tid]);
-//     if (!rm.rows.length) return res.status(404).json({ success:false, error:'Room not found' });
-
-//     const orders = await query(`
-//   SELECT o.*,
-//     (SELECT COALESCE(SUM(amount),0)
-//      FROM payments
-//      WHERE order_id=o.id) AS amount_paid
-//   FROM orders o
-//   WHERE o.room_id=$1
-//     AND o.payment_status='pending'
-//     AND o.tenant_id = $2
-//   ORDER BY o.created_at ASC
-// `, [room_id, tid]);
-
-// const totalDue = orders.rows.reduce(
-//   (s, o) =>
-//     s + (parseFloat(o.total_amount) - parseFloat(o.amount_paid)),
-//   0
-// );
-//     for (const order of orders.rows) {
-//       const items = await query('SELECT * FROM order_items WHERE order_id=$1', [order.id]);
-//       order.items = items.rows;
-//     }
-//     res.json({ success:true, data:{ room:rm.rows[0], orders:orders.rows, total_due:+totalDue.toFixed(2) } });
-//   } catch (err) { res.status(500).json({ success:false, error:'Failed to fetch room ledger' }); }
-// }
-
-// async function settleRoomLedger(req, res) {
-//   try {
-//     const { room_id } = req.params;
-//     const { payment_mode, transaction_reference='' } = req.body;
-//     const tid = req.tenantId;
-
-//     const pending = await query(
-//   `SELECT id,total_amount
-//    FROM orders
-//    WHERE room_id=$1
-//      AND tenant_id = $2
-//      AND payment_status='pending'`,
-//   [room_id, tid]
-// );
-
-// await withTransaction(async (client) => {
-
-//   for (const order of pending.rows) {
-
-//     await client.query(
-//       `INSERT INTO payments
-//        (order_id,payment_mode,amount,transaction_reference,processed_by)
-//        VALUES ($1,$2,$3,$4,$5)`,
-//       [order.id, payment_mode, order.total_amount, transaction_reference, req.user.id]
-//     );
-
-//     await client.query(
-//       `UPDATE orders
-//        SET payment_status='paid',
-//            status='completed'
-//        WHERE id=$1`,
-//       [order.id]
-//     );
-//   }
-
-//   await client.query(
-//     `UPDATE rooms
-//      SET status='vacant',
-//          guest_name=NULL,
-//          guest_phone=NULL,
-//          check_in_date=NULL,
-//          check_out_date=NULL
-//      WHERE id=$1 AND tenant_id = $2`,
-//     [room_id, tid]
-//   );
-// });
-
-//     const total = pending.rows.reduce((s, o) => s + parseFloat(o.total_amount), 0);
-//     res.json({ success:true, message:'Room ledger settled', total_collected:+total.toFixed(2) });
-//   } catch (err) {
-//     logger.error('Settle ledger:', err);
-//     res.status(500).json({ success:false, error:'Failed to settle ledger' });
-//   }
-// }
 
 // ── Admin: Approve QR payment + activate order ─────────────
 // Called by admin/cashier after verifying customer's payment proof.
@@ -360,6 +282,10 @@ async function approveQRPayment(req, res) {
     const orderId = req.params.id;
     const tid     = req.tenantId;
     const { payment_mode = 'cash', transaction_reference = '' } = req.body;
+
+    const validModes = ['cash', 'card', 'upi', 'online', 'wallet'];
+    if (!validModes.includes(payment_mode))
+      return res.status(422).json({ success:false, error:`Invalid payment_mode. Allowed: ${validModes.join(', ')}` });
 
     await withTransaction(async (client) => {
       const r = await client.query(
@@ -393,8 +319,8 @@ async function approveQRPayment(req, res) {
     const updated = await query(
       `SELECT o.*, p.payment_mode, p.amount AS paid_amount, p.paid_at
        FROM orders o LEFT JOIN payments p ON p.order_id=o.id
-       WHERE o.id=$1 ORDER BY p.paid_at DESC LIMIT 1`,
-      [orderId]
+       WHERE o.id=$1 AND o.tenant_id=$2 ORDER BY p.paid_at DESC LIMIT 1`,
+      [orderId, tid]
     );
 
     res.json({ success: true, data: updated.rows[0] });

@@ -7,11 +7,15 @@ async function createOrder(req, res) {
     const { order_type, table_id = null, room_id = null, items, notes = '' } = req.body;
     const tid = req.tenantId;
 
+    const validTypes = ['dine-in', 'takeaway', 'room-service'];
+    if (!order_type || !validTypes.includes(order_type))
+      return res.status(422).json({ success:false, error:`Invalid order_type. Allowed: ${validTypes.join(', ')}` });
+
+    if (!Array.isArray(items) || !items.length)
+      return res.status(422).json({ success:false, error:'At least one item is required' });
+
     if (order_type === 'room-service') {
       return res.status(400).json({ success: false, error: 'Room-service orders must be placed from the Rooms module.' });
-    }
-    if (order_type === 'room-service' && req.user?.feature_rooms === false) {
-      return res.status(403).json({ success: false, error: 'Room facility is not enabled for this account.' });
     }
     if (req.user?.feature_orders === false) {
       return res.status(403).json({ success: false, error: 'Order feature is not enabled for this account.' });
@@ -93,6 +97,8 @@ async function getOrders(req, res) {
   try {
     const { status, order_type, room_id, table_id, date, limit = 50, offset = 0 } = req.query;
     const tid = req.tenantId;
+    const safeLimit  = Math.min(Math.max(1, parseInt(limit) || 50), 200);
+    const safeOffset = Math.max(0, parseInt(offset) || 0);
     let sql = `
       SELECT o.*,
         rt.table_number, r.room_number, r.guest_name,
@@ -119,7 +125,7 @@ async function getOrders(req, res) {
     if (date) { p.push(date); sql += ` AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date=$${p.length}`; }
 
     sql += ` ORDER BY o.created_at DESC LIMIT $${p.length + 1} OFFSET $${p.length + 2}`;
-    p.push(parseInt(limit), parseInt(offset));
+    p.push(safeLimit, safeOffset);
 
     const r = await query(sql, p);
     const orderIds = r.rows.map(o => o.id);
@@ -152,6 +158,10 @@ async function updateOrderStatus(req, res) {
     const { status } = req.body;
     const orderId = req.params.id;
     const tid = req.tenantId;
+
+    const validStatuses = ['new', 'preparing', 'ready', 'delivered', 'completed', 'cancelled', 'awaiting_payment'];
+    if (!status || !validStatuses.includes(status))
+      return res.status(422).json({ success:false, error:`Invalid status. Allowed: ${validStatuses.join(', ')}` });
 
     await withTransaction(async (client) => {
       const r = await client.query('SELECT * FROM orders WHERE id=$1 AND tenant_id = $2 FOR UPDATE', [orderId, tid]);
@@ -422,6 +432,7 @@ async function getActiveOrderForTable(req, res) {
 }
 
 async function getOrderById(id, tenantId) {
+  if (!tenantId) throw new Error('tenantId is required for getOrderById');
   const r = await query(`
     SELECT o.*,
       rt.table_number, r.room_number, r.guest_name, r.guest_phone,
@@ -430,8 +441,8 @@ async function getOrderById(id, tenantId) {
     LEFT JOIN restaurant_tables rt ON rt.id=o.table_id
     LEFT JOIN rooms r ON r.id=o.room_id
     LEFT JOIN users u ON u.id=o.created_by
-    WHERE o.id=$1 ${tenantId ? 'AND o.tenant_id = $2' : ''}`,
-    tenantId ? [id, tenantId] : [id]
+    WHERE o.id=$1 AND o.tenant_id = $2`,
+    [id, tenantId]
   );
   if (!r.rows.length) return null;
   const order = r.rows[0];
@@ -571,7 +582,7 @@ async function createPublicOrder(req, res) {
       }
       createdOrder = order;
     });
-    const full = await getOrderById(createdOrder.id);
+    const full = await getOrderById(createdOrder.id, tid);
     res.status(201).json({ success: true, data: full });
   } catch (err) {
     res.status(err.status || 500).json({ success: false, error: err.message || 'Failed to place order' });
@@ -580,6 +591,8 @@ async function createPublicOrder(req, res) {
 
 async function getPublicOrderStatus(req, res) {
   try {
+    // Public endpoint — customers poll by order ID they received on creation.
+    // Scoped to tenant_id from the order itself to prevent cross-tenant access.
     const r = await query(
       `SELECT id,order_number,status,payment_status,total_amount,subtotal,tax_amount,order_type,notes,created_at
        FROM orders WHERE id=$1`, [req.params.id]

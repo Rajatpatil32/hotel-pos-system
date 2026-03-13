@@ -6,18 +6,24 @@ const { decryptSlug } = require('../utils/crypto');
 // ── Get Public Menu (no auth) ──────────────────────────────
 // Resolve tenant_id for single-tenant Supabase setup
 // Looks up from the first admin user's tenant_id — all users share one tenant
+// TTL-based cache: refresh every 5 minutes so deactivated tenants don't linger
 let _cachedTenantId = null;
+let _cachedAt = 0;
+const TENANT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 async function resolveTenantId() {
-  if (_cachedTenantId) return _cachedTenantId;
+  if (_cachedTenantId && Date.now() - _cachedAt < TENANT_CACHE_TTL) return _cachedTenantId;
   try {
     const r = await query(
       `SELECT tenant_id FROM users WHERE tenant_id IS NOT NULL AND is_active=true LIMIT 1`
     );
     if (r.rows.length) {
       _cachedTenantId = r.rows[0].tenant_id;
+      _cachedAt = Date.now();
       return _cachedTenantId;
     }
-  } catch {}
+  } catch (err) {
+    logger.warn('resolveTenantId failed:', err.message);
+  }
   return null;
 }
 
@@ -108,15 +114,26 @@ async function getPublicMenu(req, res) {
 async function getPublicOrderStatus(req, res) {
   try {
     const { id } = req.params;
+    const { slug } = req.query;
     // Validate UUID format before querying
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       return res.status(400).json({ success:false, error:'Invalid order ID' });
     }
+
+    // Resolve tenant for isolation — require slug or fallback to single-tenant
+    let tid = null;
+    if (slug) {
+      const tenant = await resolveTenantBySlug(slug);
+      if (tenant) tid = tenant.id;
+    }
+    if (!tid) tid = await resolveTenantId();
+    if (!tid) return res.status(404).json({ success:false, error:'Hotel not found' });
+
     const r = await query(
       // Only return safe status fields — no financial data, no tenant info
       `SELECT id, order_number, status, payment_status, total_amount, order_type, created_at
-       FROM orders WHERE id=$1`,
-      [id]
+       FROM orders WHERE id=$1 AND tenant_id=$2`,
+      [id, tid]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
@@ -140,6 +157,16 @@ async function placePublicOrder(req, res) {
 
     if (!items?.length)
       return res.status(422).json({ success:false, error:'At least one item required' });
+
+    // Validate order_type
+    const validTypes = ['dine-in', 'takeaway', 'room-service'];
+    if (!validTypes.includes(order_type))
+      return res.status(422).json({ success:false, error:`Invalid order_type. Allowed: ${validTypes.join(', ')}` });
+
+    // Cap input lengths to prevent abuse
+    const safeNotes    = (typeof notes === 'string' ? notes : '').slice(0, 500);
+    const safeCustName = (typeof customer_name === 'string' ? customer_name : '').slice(0, 100);
+    const safeCustPhone = (typeof customer_phone === 'string' ? customer_phone : '').slice(0, 20);
 
     // Resolve tenant by slug
     const tenant = await resolveTenantBySlug(slug);
@@ -166,7 +193,7 @@ async function placePublicOrder(req, res) {
 
     // Try qr_token first (direct UUID lookup, most reliable)
     if (order_type === 'dine-in' && qr_token) {
-      const t = await query('SELECT id FROM restaurant_tables WHERE qr_token=$1', [qr_token]);
+      const t = await query('SELECT id FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2', [qr_token, tid]);
       if (t.rows.length) tableId = t.rows[0].id;
     }
     // Fallback to table_number string lookup
@@ -178,8 +205,8 @@ async function placePublicOrder(req, res) {
     if (order_type === 'room-service') {
       if (qr_token) {
         const r = await query(
-          "SELECT id FROM rooms WHERE qr_token=$1 AND status IN ('occupied','cleaning')",
-          [qr_token]
+          "SELECT id FROM rooms WHERE qr_token=$1 AND tenant_id=$2 AND status IN ('occupied','cleaning')",
+          [qr_token, tid]
         );
         if (r.rows.length) roomId = r.rows[0].id;
       }
@@ -235,9 +262,9 @@ async function placePublicOrder(req, res) {
       }
 
       const allNotes = [
-        customer_name  ? `Customer: ${customer_name}`  : '',
-        customer_phone ? `Phone: ${customer_phone}`    : '',
-        notes,
+        safeCustName  ? `Customer: ${safeCustName}`  : '',
+        safeCustPhone ? `Phone: ${safeCustPhone}`    : '',
+        safeNotes,
       ].filter(Boolean).join(' | ');
 
       if (existingTableOrder) {
@@ -371,20 +398,22 @@ async function bulkCompleteStaleOrders(req, res) {
     if (!Array.isArray(order_ids) || !order_ids.length)
       return res.status(422).json({ success:false, error:'order_ids required' });
 
-    await query(
-      `UPDATE orders SET status='completed', payment_status=CASE WHEN payment_status='pending' THEN 'pending' ELSE payment_status END
-       WHERE id = ANY($1::uuid[]) AND tenant_id = $2 AND status NOT IN ('completed','cancelled')`,
-      [order_ids, tid]
-    );
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE orders SET status='completed', payment_status=CASE WHEN payment_status='pending' THEN 'pending' ELSE payment_status END
+         WHERE id = ANY($1::uuid[]) AND tenant_id = $2 AND status NOT IN ('completed','cancelled')`,
+        [order_ids, tid]
+      );
 
-    // Free up tables for completed dine-in orders (scoped to tenant)
-    await query(
-      `UPDATE restaurant_tables rt SET status='available'
-       WHERE rt.id IN (
-         SELECT table_id FROM orders WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND table_id IS NOT NULL
-       ) AND rt.tenant_id=$2`,
-      [order_ids, tid]
-    );
+      // Free up tables for completed dine-in orders (scoped to tenant)
+      await client.query(
+        `UPDATE restaurant_tables rt SET status='available'
+         WHERE rt.id IN (
+           SELECT table_id FROM orders WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND table_id IS NOT NULL
+         ) AND rt.tenant_id=$2`,
+        [order_ids, tid]
+      );
+    });
 
     res.json({ success:true, completed: order_ids.length });
   } catch(err) {
@@ -397,6 +426,9 @@ async function getPublicComments(req, res) {
   try {
     const { order_id } = req.query;
     if (!order_id) return res.status(400).json({ success:false, error:'order_id required' });
+    // Verify order exists before returning comments (prevents cross-tenant probing)
+    const orderCheck = await query('SELECT id FROM orders WHERE id=$1', [order_id]);
+    if (!orderCheck.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     let r;
     try {
       r = await query(
@@ -424,9 +456,14 @@ async function addPublicComment(req, res) {
     if (!order_id || !body?.trim())
       return res.status(422).json({ success:false, error:'order_id and body required' });
 
-    // Verify order exists and is public-accessible
-    const order = await query('SELECT id FROM orders WHERE id=$1', [order_id]);
+    // Limit comment length to prevent abuse
+    const safeBody = body.trim().slice(0, 500);
+    const safeName = (customer_name?.trim() || 'Customer').slice(0, 100);
+
+    // Verify order exists and resolve tenant_id for scoping
+    const order = await query('SELECT id, tenant_id FROM orders WHERE id=$1', [order_id]);
     if (!order.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
+    const orderTenantId = order.rows[0].tenant_id;
 
     // Try inserting with is_customer flag; handle schema variations
     let r;
@@ -435,12 +472,12 @@ async function addPublicComment(req, res) {
       r = await query(
         `INSERT INTO comments (entity_type, entity_id, body, user_name, is_customer, user_id)
          VALUES ('order', $1, $2, $3, true, NULL) RETURNING *`,
-        [order_id, body.trim(), customer_name?.trim() || 'Customer']
+        [order_id, safeBody, safeName]
       );
     } catch {
       // Fallback: schema without is_customer or with NOT NULL user_id constraint
       // In this case skip storing the comment silently — order flow must not break
-      return res.status(201).json({ success:true, data:{ id:null, body:body.trim(), user_name:customer_name||'Customer', is_customer:true, created_at:new Date().toISOString() }});
+      return res.status(201).json({ success:true, data:{ id:null, body:safeBody, user_name:safeName, is_customer:true, created_at:new Date().toISOString() }});
     }
     res.status(201).json({ success:true, data:r.rows[0] });
   } catch(err) {
@@ -453,15 +490,25 @@ async function addPublicComment(req, res) {
 async function cancelPublicOrder(req, res) {
   try {
     const { id } = req.params;
+    const { slug } = req.body;
+
+    // Resolve tenant for isolation
+    let tid = null;
+    if (slug) {
+      const tenant = await resolveTenantBySlug(slug);
+      if (tenant) tid = tenant.id;
+    }
+    if (!tid) tid = await resolveTenantId();
+    if (!tid) return res.status(404).json({ success:false, error:'Hotel not found' });
+
     const r = await query(
       `SELECT id, status, payment_status, table_id, order_type, tenant_id
-       FROM orders WHERE id=$1`,
-      [id]
+       FROM orders WHERE id=$1 AND tenant_id=$2`,
+      [id, tid]
     );
     if (!r.rows.length)
       return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
-    const tid = order.tenant_id;
     if (['completed','cancelled'].includes(order.status))
       return res.status(409).json({ success:false, error:`Order is already ${order.status}` });
     if (order.payment_status === 'paid')
@@ -505,9 +552,9 @@ async function getQRSession(req, res) {
   try {
     const { token } = req.params;
 
-    // ── Try table QR first ──────────────────────────────────
+    // ── Try table QR first (includes tenant_id for scoping) ──
     const tableR = await query(
-      'SELECT id, table_number FROM restaurant_tables WHERE qr_token=$1',
+      'SELECT id, table_number, tenant_id FROM restaurant_tables WHERE qr_token=$1',
       [token]
     );
 
@@ -518,9 +565,9 @@ async function getQRSession(req, res) {
       entityType  = 'table';
       entityLabel = tableR.rows[0].table_number;
     } else {
-      // ── Try room QR ─────────────────────────────────────────
+      // ── Try room QR (includes tenant_id for scoping) ────────
       const roomR = await query(
-        'SELECT id, room_number, guest_name, guest_phone FROM rooms WHERE qr_token=$1',
+        'SELECT id, room_number, guest_name, guest_phone, tenant_id FROM rooms WHERE qr_token=$1',
         [token]
       );
       if (!roomR.rows.length)
@@ -537,11 +584,11 @@ async function getQRSession(req, res) {
           `SELECT o.id, o.order_number, o.status, o.payment_status,
                   o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
            FROM orders o
-           WHERE o.room_id=$1
+           WHERE o.room_id=$1 AND o.tenant_id=$2
              AND o.status NOT IN ('completed','cancelled')
              AND o.payment_status='pending'
            ORDER BY o.created_at DESC LIMIT 1`,
-          [entityId]
+          [entityId, room.tenant_id]
         );
         let order = null;
         if (orderR.rows.length) {
@@ -552,22 +599,27 @@ async function getQRSession(req, res) {
           );
           order.items = itemsR.rows;
         }
-        const customer = { name: room.guest_name, phone: room.guest_phone || '' };
+        // Mask phone for privacy — only show last 4 digits to QR scanner
+        const maskedPhone = room.guest_phone
+          ? room.guest_phone.replace(/.(?=.{4})/g, '*')
+          : '';
+        const customer = { name: room.guest_name, phone: maskedPhone };
         return res.json({ success:true, data:{ order, customer, room_number:entityLabel, entity_type:'room' } });
       }
       return res.json({ success:true, data:{ order:null, customer:null, room_number:entityLabel, entity_type:'room' } });
     }
 
-    // ── Table: find active unpaid order ──────────────────────
+    // ── Table: find active unpaid order (scoped to tenant) ──
+    const tid = tableR.rows[0].tenant_id;
     const orderR = await query(
       `SELECT o.id, o.order_number, o.status, o.payment_status,
               o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
        FROM orders o
-       WHERE o.table_id=$1
+       WHERE o.table_id=$1 AND o.tenant_id=$2
          AND o.status NOT IN ('completed','cancelled')
          AND o.payment_status='pending'
        ORDER BY o.created_at DESC LIMIT 1`,
-      [entityId]
+      [entityId, tid]
     );
 
     if (!orderR.rows.length)

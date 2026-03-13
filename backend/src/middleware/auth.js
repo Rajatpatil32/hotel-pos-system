@@ -1,6 +1,7 @@
 const jwt  = require('jsonwebtoken');
 const { query } = require('../config/database');
 const { logger } = require('../utils/logger');
+const cache = require('../utils/cache');
 
 const JWT_SECRET  = process.env.JWT_SECRET;
 const JWT_EXPIRES = process.env.JWT_EXPIRES || '8h';
@@ -29,32 +30,39 @@ async function requireAuth(req, res, next) {
   const token = header.slice(7);
   let decoded;
   try {
-    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos' });
+    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos', algorithms:['HS256'] });
   } catch (err) {
     return res.status(401).json({ success:false, error: err.name==='TokenExpiredError' ? 'Session expired. Please log in again.' : 'Invalid token' });
   }
   try {
-    // Try with tenants JOIN first (multi-tenant); fall back to users-only (Supabase single-tenant)
-    let user;
-    try {
-      const r = await query(
-        `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
-                t.is_active AS tenant_active, t.plan, t.plan_expires_at,
-                t.feature_rooms, t.feature_orders, t.feature_reports,
-                t.theme, t.slug AS tenant_slug, t.name AS tenant_name
-         FROM users u JOIN tenants t ON t.id = u.tenant_id
-         WHERE u.id = $1`, [decoded.id]
-      );
-      user = r.rows[0];
-    } catch {
-      // tenants table doesn't exist (Supabase single-tenant) — query users directly
-      const r = await query(
-        `SELECT id, name, email, role, is_active, tenant_id,
-                true AS tenant_active, 'basic' AS plan, NULL AS plan_expires_at,
-                true AS feature_rooms, true AS feature_orders, true AS feature_reports
-         FROM users WHERE id = $1`, [decoded.id]
-      );
-      user = r.rows[0];
+    // ── Check cache first (avoids DB hit on every request) ──
+    const cacheKey = `auth:user:${decoded.id}`;
+    let user = await cache.get(cacheKey);
+
+    if (!user) {
+      // Try with tenants JOIN first (multi-tenant); fall back to users-only (Supabase single-tenant)
+      try {
+        const r = await query(
+          `SELECT u.id, u.name, u.email, u.role, u.is_active, u.tenant_id,
+                  t.is_active AS tenant_active, t.plan, t.plan_expires_at,
+                  t.feature_rooms, t.feature_orders, t.feature_reports,
+                  t.theme, t.slug AS tenant_slug, t.name AS tenant_name
+           FROM users u JOIN tenants t ON t.id = u.tenant_id
+           WHERE u.id = $1`, [decoded.id]
+        );
+        user = r.rows[0];
+      } catch {
+        // tenants table doesn't exist (Supabase single-tenant) — query users directly
+        const r = await query(
+          `SELECT id, name, email, role, is_active, tenant_id,
+                  true AS tenant_active, 'basic' AS plan, NULL AS plan_expires_at,
+                  true AS feature_rooms, true AS feature_orders, true AS feature_reports
+           FROM users WHERE id = $1`, [decoded.id]
+        );
+        user = r.rows[0];
+      }
+      // Cache for 5 minutes
+      if (user) await cache.set(cacheKey, user, 300);
     }
     if (!user || !user.is_active)
       return res.status(401).json({ success:false, error:'Account not found or disabled' });
@@ -86,7 +94,7 @@ async function requireSuperAuth(req, res, next) {
   const token = header.slice(7);
   let decoded;
   try {
-    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos-super' });
+    decoded = jwt.verify(token, _JWT_SECRET, { issuer:'hotel-pos-super', algorithms:['HS256'] });
   } catch {
     return res.status(401).json({ success:false, error:'Invalid or expired token' });
   }

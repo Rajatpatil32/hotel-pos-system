@@ -150,7 +150,9 @@ function StaleOrdersBanner({ user }) {
         data.forEach(o => allSelected[o.id] = true);
         setSelected(allSelected);
       }
-    } catch {}
+    } catch (err) {
+      console.error('Failed to fetch stale orders:', err);
+    }
   }
 
   async function completeSelected() {
@@ -162,7 +164,9 @@ function StaleOrdersBanner({ user }) {
       setStale(prev => prev.filter(o => !ids.includes(o.id)));
       setSelected({});
       setShowModal(false);
-    } catch {} finally { setSaving(false); }
+    } catch (err) {
+      console.error('Failed to complete stale orders:', err);
+    } finally { setSaving(false); }
   }
 
   const selectedCount = Object.values(selected).filter(Boolean).length;
@@ -440,7 +444,10 @@ function Shell({ user }) {
   const [notifTab,     setNotifTab]     = useState(() => features.rooms !== false ? 'requests' : 'orders');
   const [notifOrders,  setNotifOrders]  = useState([]);
 
-  const pollNotifications = useCallback(async () => {
+  /* ── Unified poller (replaces separate pollBadge + pollNotifications) ── */
+  const pollAll = useCallback(async () => {
+    // Skip polling when tab is hidden — saves ~50%+ server load
+    if (document.visibilityState === 'hidden') return;
     try {
       const results = await Promise.allSettled([
         features.rooms !== false ? api.allRoomRequests({ limit: 30 }) : Promise.resolve({ data: [] }),
@@ -448,38 +455,18 @@ function Shell({ user }) {
       ]);
       const requests = results[0].status === 'fulfilled' ? (results[0].value?.data || []) : [];
       const newOrds  = results[1].status === 'fulfilled' ? (results[1].value?.data || []) : [];
+
       setNotifItems(requests);
       setNotifOrders(newOrds);
       setNotifCount(requests.filter(x => x.status === 'open').length + newOrds.length);
-    } catch {}
-  }, [features.rooms, hasOrders]);
 
-  useEffect(() => {
-    pollNotifications();
-    const id = setInterval(pollNotifications, 15000);
-    return () => clearInterval(id);
-  }, [pollNotifications]);
-
-  async function handleResolveRequest(reqId) {
-    try {
-      await api.updateRoomRequest(reqId, { status: 'resolved' });
-      pollNotifications();
-    } catch {}
-  }
-
-  /* Poll new orders for badge + tab flash */
-  const pollBadge = useCallback(async () => {
-    if (!hasOrders) return;
-    try {
-      const r = await api.orders({ status: 'new' });
-      const cnt = r.data?.length || 0;
+      // Badge + tab flash for new orders
+      const cnt = newOrds.length;
       setCount(prev => {
         if (cnt > prev && cnt > 0) {
           document.title = `🔔 ${cnt} New Order${cnt>1?'s':''}! — Netra POS`;
           setTimeout(() => { document.title = 'Netra POS'; }, 6000);
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-
-          // Native browser notification — works even if tab is not focused
           toast.native(
             `🔔 ${cnt} New Order${cnt > 1 ? 's' : ''} — Netra POS`,
             `You have ${cnt} new order${cnt > 1 ? 's' : ''} waiting for action.`,
@@ -490,14 +477,28 @@ function Shell({ user }) {
         }
         return cnt;
       });
-    } catch {}
-  }, [hasOrders, toast]);
+    } catch (err) {
+      console.error('Notification poll failed:', err);
+    }
+  }, [features.rooms, hasOrders, toast]);
 
   useEffect(() => {
-    pollBadge();
-    const id = setInterval(pollBadge, 8000);
-    return () => clearInterval(id);
-  }, [pollBadge]);
+    pollAll();
+    const id = setInterval(pollAll, 15000);
+    // Poll immediately when tab becomes visible again
+    const onVisChange = () => { if (document.visibilityState === 'visible') pollAll(); };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisChange); };
+  }, [pollAll]);
+
+  async function handleResolveRequest(reqId) {
+    try {
+      await api.updateRoomRequest(reqId, { status: 'resolved' });
+      pollAll();
+    } catch (err) {
+      console.error('Failed to resolve request:', err);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -520,7 +521,7 @@ function Shell({ user }) {
           {/* ── Notification Bell ── */}
           <div style={{ position:'relative' }}>
             <button
-              onClick={() => { setNotifOpen(o => !o); if (!notifOpen) pollNotifications(); }}
+              onClick={() => { setNotifOpen(o => !o); if (!notifOpen) pollAll(); }}
               title="Room Requests & Activity"
               style={{
                 position:'relative', background:'var(--surface2)', border:'var(--bdr2)',
@@ -578,7 +579,7 @@ function Shell({ user }) {
                           {notifCount} pending
                         </span>
                       )}
-                      <button onClick={pollNotifications}
+                      <button onClick={pollAll}
                         style={{ background:'none', border:'none', cursor:'pointer',
                           color:'var(--text3)', fontSize:13 }}>↻</button>
                       <button onClick={() => setNotifOpen(false)}

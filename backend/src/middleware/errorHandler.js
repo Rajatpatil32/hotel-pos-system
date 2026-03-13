@@ -34,6 +34,9 @@ const errorHandler = (err, req, res, _next) => {
   // Payload too large
   if (err.type === 'entity.too.large') { status = 413; message = 'Request body too large'; }
 
+  // CORS rejection
+  if (err.message && err.message.startsWith('CORS:')) { status = 403; message = 'Origin not allowed'; }
+
   // Structured log (stack only in dev)
   if (status >= 500) {
     logger.error(`[${req.method} ${req.path}] ${message}`, {

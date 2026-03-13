@@ -64,9 +64,12 @@ async function updateHotelSettings(req, res) {
 }
 
 // ── Helper: get GSTIN ──────────────────────────────────────
-async function getGSTIN() {
+async function getGSTIN(tenantId) {
   try {
-    const r = await query("SELECT value FROM hotel_settings WHERE key='hotel_gst_number'");
+    const r = await query(
+      "SELECT value FROM hotel_settings WHERE key='hotel_gst_number' AND (tenant_id=$1 OR tenant_id IS NULL) ORDER BY tenant_id DESC NULLS LAST LIMIT 1",
+      [tenantId]
+    );
     if (r.rows.length && r.rows[0].value) return r.rows[0].value;
   } catch {}
   return process.env.HOTEL_GST_NUMBER || process.env.HOTEL_GST || 'NOT SET';
@@ -193,7 +196,7 @@ async function gstSummary(req, res) {
       { taxable_value:0, tax_amount:0, total:0 }
     );
 
-    const hotel_gst = await getGSTIN();
+    const hotel_gst = await getGSTIN(tid);
 
     res.json({
       success: true,
@@ -455,14 +458,15 @@ async function dailyRevenueSummary(req, res) {
     const r = await query(`
       SELECT
         o.created_at::date AS date,
-        -- FIX: food = dine-in + room-service + takeaway; split by type
-        COALESCE(SUM(o.total_amount) FILTER (WHERE o.order_type IN ('dine-in','takeaway')),0)::numeric AS dine_revenue,
-        COALESCE(SUM(o.total_amount) FILTER (WHERE o.order_type='room-service'),0)::numeric            AS room_service_revenue,
-        COALESCE(SUM(o.total_amount),0)::numeric AS total_revenue,
+        -- Use DISTINCT o.id to avoid double-counting when orders have multiple payments
+        COUNT(DISTINCT o.id)::int AS order_count,
+        COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.order_type IN ('dine-in','takeaway')),0)::numeric AS dine_revenue,
+        COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.order_type='room-service'),0)::numeric            AS room_service_revenue,
+        COALESCE(SUM(DISTINCT o.total_amount),0)::numeric AS total_revenue,
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='cash'),0)::numeric  AS cash_payments,
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='card'),0)::numeric  AS card_payments,
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='upi'),0)::numeric   AS upi_payments,
-        COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS pending_payments
+        COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS pending_payments
       FROM orders o
       LEFT JOIN payments p ON p.order_id=o.id
       WHERE o.tenant_id = $1

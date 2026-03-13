@@ -19,6 +19,8 @@ async function getCategories(req, res) {
 async function createCategory(req, res) {
   try {
     const { name, description='', sort_order=0 } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim())
+      return res.status(422).json({ success:false, error:'Category name is required' });
     const r = await query(
       `INSERT INTO categories (name,description,sort_order,tenant_id) VALUES ($1,$2,$3,$4) RETURNING *`,
       [name.trim(), description, sort_order, req.tenantId]
@@ -36,7 +38,7 @@ async function updateCategory(req, res) {
     const r = await query(
       `UPDATE categories SET name=COALESCE($1,name), description=COALESCE($2,description),
          sort_order=COALESCE($3,sort_order), is_active=COALESCE($4,is_active)
-       WHERE id=$5 AND (tenant_id=$6 OR tenant_id IS NULL) RETURNING *`,
+       WHERE id=$5 AND tenant_id=$6 RETURNING *`,
       [name,description,sort_order,is_active,req.params.id,req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Category not found' });
@@ -77,6 +79,12 @@ async function getMenuPublic(req, res) {
 async function createMenuItem(req, res) {
   try {
     const { category_id,name,description='',price,gst_percentage=5,stock_quantity=0,is_available=true } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim())
+      return res.status(422).json({ success:false, error:'Item name is required' });
+    if (price == null || isNaN(Number(price)) || Number(price) < 0)
+      return res.status(422).json({ success:false, error:'Valid price is required (>= 0)' });
+    if (!category_id)
+      return res.status(422).json({ success:false, error:'category_id is required' });
     const r = await query(
       `INSERT INTO menu_items (category_id,name,description,price,gst_percentage,stock_quantity,is_available,tenant_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -94,7 +102,7 @@ async function updateMenuItem(req, res) {
          description=COALESCE($3,description), price=COALESCE($4,price),
          gst_percentage=COALESCE($5,gst_percentage), is_available=COALESCE($6,is_available),
          stock_quantity=COALESCE($7,stock_quantity)
-       WHERE id=$8 AND (tenant_id=$9 OR tenant_id IS NULL) RETURNING *`,
+       WHERE id=$8 AND tenant_id=$9 RETURNING *`,
       [category_id,name,description,price,gst_percentage,is_available,stock_quantity,req.params.id,req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Item not found' });
@@ -118,7 +126,7 @@ async function deleteCategory(req, res) {
     }
     // Soft delete (set is_active = false)
     const r = await query(
-      'UPDATE categories SET is_active=false WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING id',
+      'UPDATE categories SET is_active=false WHERE id=$1 AND tenant_id=$2 RETURNING id',
       [req.params.id, tid]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Category not found' });
@@ -130,12 +138,12 @@ async function deleteCategory(req, res) {
 
 async function deleteMenuItem(req, res) {
   try {
-    // Check if referenced in any active/pending orders
+    // Check if referenced in any active/pending orders for THIS tenant
     const check = await query(
       `SELECT COUNT(*)::int AS cnt FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
-       WHERE oi.menu_item_id=$1 AND o.status NOT IN ('completed','cancelled')`,
-      [req.params.id]
+       WHERE oi.menu_item_id=$1 AND o.tenant_id=$2 AND o.status NOT IN ('completed','cancelled')`,
+      [req.params.id, req.tenantId]
     );
     if (check.rows[0].cnt > 0) {
       return res.status(409).json({
@@ -143,7 +151,7 @@ async function deleteMenuItem(req, res) {
         error: 'Item is in active orders. Cannot delete until those orders are completed.',
       });
     }
-    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [req.params.id, req.tenantId]);
+    await query('UPDATE menu_items SET is_available=false WHERE id=$1 AND tenant_id=$2', [req.params.id, req.tenantId]);
     res.json({ success:true, message:'Item hidden from menu' });
   } catch (err) { res.status(500).json({ success:false, error:'Failed to delete item' }); }
 }

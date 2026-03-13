@@ -7,6 +7,8 @@ const { encryptSlug } = require('../utils/crypto');
 async function login(req, res) {
   try {
     const { email, password } = req.body;
+    if (!email || !password)
+      return res.status(400).json({ success:false, error:'Email and password required' });
     // Try multi-tenant join first; fall back to single-tenant (Supabase)
     let user;
     try {
@@ -32,8 +34,8 @@ async function login(req, res) {
     }
     const dummy = '$2b$10$YKpZ3J3GQG4F6vY8MXmNROZ9.RfB6gQKG0l7sN1bZkJ1tOBbNhNcq';
     const match = await bcrypt.compare(password, user?.password || dummy);
-    // if (!user || !user.is_active)
-    //   return res.status(401).json({ success:false, error:'Invalid email or password' });
+    if (!user || !match || !user.is_active)
+      return res.status(401).json({ success:false, error:'Invalid email or password' });
     if (!user.tenant_active)
       return res.status(403).json({ success:false, error:'Your account has been suspended. Contact your administrator.' });
 
@@ -121,6 +123,15 @@ async function updateUser(req, res) {
     if (password && password.length < 6)
       return res.status(400).json({ success:false, error:'Password must be at least 6 characters' });
 
+    // Validate role if provided
+    const validRoles = ['admin','manager','cashier','staff'];
+    if (role && !validRoles.includes(role))
+      return res.status(400).json({ success:false, error:`Role must be one of: ${validRoles.join(', ')}` });
+
+    // Prevent admin from changing their own role
+    if (req.params.id === req.user.id && role && role !== req.user.role)
+      return res.status(403).json({ success:false, error:'Cannot change your own role' });
+
     const sets = ['updated_at=NOW()'];
     const p    = [req.params.id, req.tenantId];
     if (name?.trim())          { p.push(name.trim());           sets.push(`name=$${p.length}`); }
@@ -157,6 +168,9 @@ async function listUsers(req, res) {
 
 async function toggleUser(req, res) {
   try {
+    // Prevent admin from deactivating themselves
+    if (req.params.id === req.user.id)
+      return res.status(403).json({ success:false, error:'Cannot deactivate your own account' });
     const r = await query(
       'UPDATE users SET is_active=NOT is_active,updated_at=NOW() WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL) RETURNING id,name,is_active',
       [req.params.id, req.tenantId]

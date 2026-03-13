@@ -113,8 +113,8 @@ async function deleteStaff(req, res) {
     let activeTasks = 0;
     try {
       const taskCheck = await query(
-        `SELECT COUNT(*) FROM room_tasks WHERE assigned_staff_id=$1 AND status NOT IN ('completed','cancelled')`,
-        [req.params.id]
+        `SELECT COUNT(*) FROM room_tasks WHERE assigned_staff_id=$1 AND tenant_id=$2 AND status NOT IN ('completed','cancelled')`,
+        [req.params.id, req.tenantId]
       );
       activeTasks = parseInt(taskCheck.rows[0].count);
     } catch { /* room_tasks table may not exist yet */ }
@@ -126,8 +126,9 @@ async function deleteStaff(req, res) {
       });
     }
 
-    await query('DELETE FROM staff WHERE id=$1 AND tenant_id = $2', [req.params.id, req.tenantId]);
-    res.json({ success: true });
+    // Soft-delete to preserve FK references in historical orders/tasks
+    await query('UPDATE staff SET is_active=false, updated_at=NOW() WHERE id=$1 AND tenant_id = $2', [req.params.id, req.tenantId]);
+    res.json({ success: true, message: 'Staff member deactivated' });
   } catch(e) {
     logger.error('deleteStaff:', e);
     res.status(500).json({ success: false, error: 'Failed to delete staff' });

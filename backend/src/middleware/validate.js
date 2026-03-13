@@ -66,7 +66,8 @@ const updateOrderStatusValidator = [
 ];
 
 const paymentValidator = [
-  body('payment_mode').isIn(['cash','card','upi','room_charge']).withMessage('Invalid payment_mode'),
+  body('payment_mode').isIn(['cash','card','upi','room_charge','online','wallet']).withMessage('Invalid payment_mode'),
+  body('transaction_reference').optional().isLength({ max: 200 }).withMessage('Reference too long (max 200 chars)'),
   // amount is intentionally NOT accepted from the frontend — calculated server-side
   handleValidation,
 ];

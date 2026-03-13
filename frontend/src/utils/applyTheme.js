@@ -7,6 +7,25 @@
 
 const STYLE_ID = 'hpos-tenant-theme';
 
+// Sanitize CSS values — strip anything that could break out of a CSS declaration
+function sanitizeCSS(val) {
+  if (typeof val !== 'string') return '';
+  // Remove characters that could inject new rules or escape context
+  return val.replace(/[;{}\\<>"'`()]/g, '').trim().slice(0, 100);
+}
+
+// Validate that a value looks like a CSS color (#hex, rgb, rgba, named)
+function isValidColor(val) {
+  if (!val || typeof val !== 'string') return false;
+  return /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s,.%]+\)|[a-zA-Z]{3,20})$/.test(val.trim());
+}
+
+// Validate font name (letters, digits, spaces only)
+function isValidFont(val) {
+  if (!val || typeof val !== 'string') return false;
+  return /^[a-zA-Z0-9 ]+$/.test(val.trim()) && val.trim().length <= 60;
+}
+
 export function applyTheme(theme) {
   // Remove any previously injected tenant theme
   const existing = document.getElementById(STYLE_ID);
@@ -23,24 +42,27 @@ export function applyTheme(theme) {
     borderRadius,
   } = theme;
 
-  // Build CSS var overrides
+  // Build CSS var overrides — all values are sanitized
   const vars = [];
 
-  if (primary)     vars.push(`--blue:        ${primary}`);
-  if (primaryLt)   vars.push(`--blue-lt:     ${primaryLt}`);
-  if (primaryDk)   vars.push(`--blue-dk:     ${primaryDk}`);
-  if (accent)      vars.push(`--blue-ult:    ${accent}`);
-  if (navBg)       vars.push(`--navy:        ${navBg}`,
-                              `--navy2:       ${navBg}`,
-                              `--navy3:       ${navBg}`);
-  if (topBar)      vars.push(`--topbar-bg:   ${topBar}`);
-  if (topBarText)  vars.push(`--topbar-text: ${topBarText}`);
-  if (pageBg)      vars.push(`--bg:          ${pageBg}`);
-  if (surface)     vars.push(`--surface:     ${surface}`);
-  if (borderRadius) vars.push(`--r-md:        ${borderRadius}px`,
-                               `--r-sm:        ${Math.max(0, Number(borderRadius) - 4)}px`,
-                               `--r-lg:        ${Math.min(28, Number(borderRadius) + 4)}px`,
-                               `--r-xl:        ${Math.min(32, Number(borderRadius) + 8)}px`);
+  if (isValidColor(primary))     vars.push(`--blue:        ${sanitizeCSS(primary)}`);
+  if (isValidColor(primaryLt))   vars.push(`--blue-lt:     ${sanitizeCSS(primaryLt)}`);
+  if (isValidColor(primaryDk))   vars.push(`--blue-dk:     ${sanitizeCSS(primaryDk)}`);
+  if (isValidColor(accent))      vars.push(`--blue-ult:    ${sanitizeCSS(accent)}`);
+  if (isValidColor(navBg))       vars.push(`--navy:        ${sanitizeCSS(navBg)}`,
+                              `--navy2:       ${sanitizeCSS(navBg)}`,
+                              `--navy3:       ${sanitizeCSS(navBg)}`);
+  if (isValidColor(topBar))      vars.push(`--topbar-bg:   ${sanitizeCSS(topBar)}`);
+  if (isValidColor(topBarText))  vars.push(`--topbar-text: ${sanitizeCSS(topBarText)}`);
+  if (isValidColor(pageBg))      vars.push(`--bg:          ${sanitizeCSS(pageBg)}`);
+  if (isValidColor(surface))     vars.push(`--surface:     ${sanitizeCSS(surface)}`);
+  if (borderRadius && Number.isFinite(Number(borderRadius))) {
+    const br = Math.max(0, Math.min(32, Number(borderRadius)));
+    vars.push(`--r-md:        ${br}px`,
+              `--r-sm:        ${Math.max(0, br - 4)}px`,
+              `--r-lg:        ${Math.min(28, br + 4)}px`,
+              `--r-xl:        ${Math.min(32, br + 8)}px`);
+  }
 
   // Derived alpha vars from primary
   if (primary) {
@@ -56,9 +78,11 @@ export function applyTheme(theme) {
 
   if (vars.length === 0) return;
 
-  // Inject font link if custom fonts selected
-  if (fontDisplay || fontBody) {
-    const fonts = [fontDisplay, fontBody].filter(Boolean).map(f => f.replace(/ /g, '+')).join('&family=');
+  // Inject font link if custom fonts selected (validated)
+  const safeDisplay = isValidFont(fontDisplay) ? fontDisplay.trim() : null;
+  const safeBody    = isValidFont(fontBody) ? fontBody.trim() : null;
+  if (safeDisplay || safeBody) {
+    const fonts = [safeDisplay, safeBody].filter(Boolean).map(f => f.replace(/ /g, '+')).join('&family=');
     const linkId = 'hpos-tenant-fonts';
     let link = document.getElementById(linkId);
     if (!link) {
@@ -71,18 +95,20 @@ export function applyTheme(theme) {
   }
 
   // Font overrides
-  if (fontBody)    vars.push(`--font-body:   '${fontBody}', sans-serif`);
-  if (fontDisplay) vars.push(`--font-display:'${fontDisplay}', sans-serif`);
+  if (safeBody)    vars.push(`--font-body:   '${safeBody}', sans-serif`);
+  if (safeDisplay) vars.push(`--font-display:'${safeDisplay}', sans-serif`);
 
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `:root {\n  ${vars.join(';\n  ')};\n}`;
 
   // Also apply topbar background directly since topbar uses inline navy var
-  if (navBg || topBar) {
-    const topbarRule = `.topbar { background: ${navBg || topBar} !important; }`;
-    const sidebarRule = `.sidebar { background: ${navBg} !important; }`;
-    style.textContent += `\n${navBg ? sidebarRule : ''}\n${topBar ? topbarRule.replace('topbar-bg', topBar) : ''}`;
+  if (isValidColor(navBg) || isValidColor(topBar)) {
+    const safeNavBg = isValidColor(navBg) ? sanitizeCSS(navBg) : null;
+    const safeTopBar = isValidColor(topBar) ? sanitizeCSS(topBar) : null;
+    const topbarRule = `.topbar { background: ${safeNavBg || safeTopBar} !important; }`;
+    const sidebarRule = `.sidebar { background: ${safeNavBg} !important; }`;
+    style.textContent += `\n${safeNavBg ? sidebarRule : ''}\n${safeTopBar ? topbarRule : ''}`;
   }
 
   document.head.appendChild(style);
