@@ -190,48 +190,37 @@ Generate QR codes pointing to these URLs and place on each table/room.
 
 
 ----------------env-backend---------------
-
-# ── Server ───────────────────────────────────────────────
-NODE_ENV=development
-PORT=4000
-
-# ── Supabase / PostgreSQL ─────────────────────────────────
-# Option A — Supabase (RECOMMENDED)
-# Get from: Supabase Dashboard → Project Settings → Database → Connection String (URI mode)
-# Use port 5432 for Session mode (supports transactions) or 6543 for Transaction mode
+# Database
 DATABASE_URL=postgresql://postgres.mxakuakhllvruqzctoqi:postgres123p@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
 
-# Option B — Local Postgres (used only if DATABASE_URL is NOT set)
-# DB_HOST=localhost
-# DB_PORT=5432
-# DB_NAME=hotel_pos
-# DB_USER=postgres
-# DB_PASSWORD=postgres
-# DB_SSL=false
-
-DB_POOL_MIN=2
-DB_POOL_MAX=10
-
-# ── JWT ──────────────────────────────────────────────────
-JWT_SECRET=REPLACE_WITH_MINIMUM_64_CHAR_RANDOM_SECRET_STRING_IN_PRODUCTION
+# JWT
+JWT_SECRET=cf06d954f71dd45075828c4f7ffb6cd73007af39ba65d821d31e6f9e77e3234fb87894ac1ef9dfe27a23cf9f159dc6fa471d9692928523ea3a6f385ff0c13788
 JWT_EXPIRES=8h
 
-# ── CORS ─────────────────────────────────────────────────
+# Server
+PORT=4000
+NODE_ENV=development
 FRONTEND_ORIGIN=http://localhost:3000
 
-# ── Hotel Info (used in invoices) ───────────────────────
-HOTEL_NAME=Grand Palace Hotel
-HOTEL_ADDRESS=123 Main Street, City - 400001
-HOTEL_PHONE=+91-9876543210
-HOTEL_GST_NUMBER=27AAAPL1234C1Z5
+# ── WhatsApp Cloud API (Meta / Facebook) ──────────────────────
+# Get from: https://developers.facebook.com → Your App → WhatsApp → API Setup
+WA_PHONE_ID=         # e.g. 123456789012345
+WA_ACCESS_TOKEN=     # System user permanent token
+WA_VERIFY_TOKEN=     # Your chosen secret for webhook verification
 
-# ── Rate Limiting ─────────────────────────────────────────
+# Rate limiting
+AUTH_RATE_LIMIT_MAX=30
 RATE_LIMIT_WINDOW_MS=900000
-RATE_LIMIT_MAX=300
-AUTH_RATE_LIMIT_MAX=20
+RATE_LIMIT_MAX=3000
 
-# ── Logging ──────────────────────────────────────────────
-LOG_LEVEL=info
+HOTEL_SLUG=hotel
+HOTEL_NAME=Grand Palace Hotel
+
+# ── Email (Gmail SMTP for PIN delivery) ───────────────────────
+# Use a Gmail account with an App Password (2FA must be enabled)
+# Get App Password: Google Account → Security → App passwords
+SMTP_USER=netra.robotics@gmail.com
+SMTP_PASS=ytrb hoar qpgx tkzn
 
 
 

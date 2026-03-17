@@ -32,6 +32,11 @@ router.get ('/public/orders/:id/status',         qrCtrl.getPublicOrderStatus);
 router.patch('/public/orders/:id/cancel',          qrCtrl.cancelPublicOrder);
 router.get  ('/public/qr/:token/session',           qrCtrl.getQRSession);
 
+// Table PIN session (no auth — customer QR flow)
+router.get ('/public/:slug/table/:qrToken',              qrCtrl.getTableStatus);
+router.post('/public/:slug/table/:qrToken/request-pin',  qrCtrl.requestPin);
+router.post('/public/:slug/table/:qrToken/verify-pin',   qrCtrl.verifyPin);
+
 // Customer comments on their order (no auth — by order ID)
 router.get ('/public/comments',                  qrCtrl.getPublicComments);
 router.post('/public/comments',                  qrCtrl.addPublicComment);

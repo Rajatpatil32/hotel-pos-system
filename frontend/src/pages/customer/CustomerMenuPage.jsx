@@ -64,6 +64,18 @@ function getSlug() {
   return import.meta.env.VITE_HOTEL_SLUG || import.meta.env.REACT_APP_HOTEL_SLUG || 'hotel';
 }
 
+// ── URL hash session token (no localStorage/sessionStorage) ──
+function getSessionToken() {
+  const hash = window.location.hash;
+  if (!hash) return null;
+  const match = hash.match(/^#s=([a-f0-9-]{36})$/i);
+  return match ? match[1] : null;
+}
+
+function setSessionTokenInHash(token) {
+  if (token) window.location.hash = `#s=${token}`;
+}
+
 // ── In-page toast notification (no alert(), no external toast dep) ──
 function useToast() {
   const [toasts, setToasts] = useState([]);
@@ -125,6 +137,16 @@ export default function CustomerMenuPage() {
   const [view, setView] = useState('loading');
   const [nextView, setNextView] = useState('details');
 
+  // ── PIN session state ────────────────────────────────────
+  const [sessionToken, setSessionToken] = useState(() => getSessionToken());
+  const [pinEmail, setPinEmail] = useState('');
+  const [pinCode, setPinCode] = useState('');
+  const [pinSending, setPinSending] = useState(false);
+  const [pinVerifying, setPinVerifying] = useState(false);
+  const [pinEmailMasked, setPinEmailMasked] = useState('');
+  const [tableLocked, setTableLocked] = useState(false);
+  const [lockMessage, setLockMessage] = useState('');
+
   // ── Browser push notification helper ───────────────────────
   function requestNotificationPermission() {
     if ('Notification' in window && Notification.permission === 'default') {
@@ -150,39 +172,80 @@ export default function CustomerMenuPage() {
       setView('welcome');
       return;
     }
-    publicReq('GET', `/public/qr/${qr.qrToken}/session`)
+
+    const slug = getSlug();
+    const token = getSessionToken();
+    const sessionParam = token ? `?session_token=${encodeURIComponent(token)}` : '';
+
+    // Try new PIN-based table status endpoint first
+    publicReq('GET', `/public/${slug}/table/${qr.qrToken}${sessionParam}`)
       .then(r => {
-        const { order: activeOrder, customer: savedCustomer, entity_type } = r.data || {};
-        if (savedCustomer?.name) {
-          setCustomer(savedCustomer);
+        const data = r.data;
+
+        if (data.status === 'locked') {
+          setTableLocked(true);
+          setLockMessage(data.message || 'This table is already booked.');
+          setSessionLoaded(true);
+          setView('locked');
+        } else if (data.status === 'pin_required') {
+          // Table is occupied — guest rescanned or refreshed without their session token.
+          // They must enter the original PIN they received by email.
+          setNextView('pin-status');
+          setView('welcome');
+        } else if (data.status === 'session_active') {
+          setSessionToken(data.session_token);
+          setSessionTokenInHash(data.session_token);
+          setCustomer({ name: data.customer?.name || 'Guest', phone: '' });
           setDetailsOk(true);
-        }
-        if (activeOrder?.id) {
-          // Always mark details OK when there's an active order —
-          // customer may have been on another device or notes may be missing
-          setDetailsOk(true);
-          if (savedCustomer?.name) {
-            setCustomer(savedCustomer);
+          if (data.order) {
+            setOrder(data.order);
+            prevStatusRef.current = data.order.status;
+            setNextView('status');
           } else {
-            // Fallback: use a generic guest label so tabs render
-            setCustomer(c => c.name ? c : { name: 'Guest', phone: '' });
+            setNextView('menu');
           }
-          setOrder(activeOrder);
-          prevStatusRef.current = activeOrder.status;
-          setNextView('status');
           setView('welcome');
-        } else if (savedCustomer?.name) {
-          setNextView('menu');
-          setView('welcome');
-        } else if (entity_type === 'room') {
-          setNextView('menu');
+        } else if (data.status === 'available') {
+          setNextView('pin-request');
           setView('welcome');
         } else {
           setNextView('details');
           setView('welcome');
         }
       })
-      .catch(() => { setNextView('details'); setView('welcome'); })
+      .catch(() => {
+        // Fallback to old getQRSession for backward compatibility (non-table QRs, rooms, etc.)
+        publicReq('GET', `/public/qr/${qr.qrToken}/session`)
+          .then(r => {
+            const { order: activeOrder, customer: savedCustomer, entity_type } = r.data || {};
+            if (savedCustomer?.name) {
+              setCustomer(savedCustomer);
+              setDetailsOk(true);
+            }
+            if (activeOrder?.id) {
+              setDetailsOk(true);
+              if (savedCustomer?.name) {
+                setCustomer(savedCustomer);
+              } else {
+                setCustomer(c => c.name ? c : { name: 'Guest', phone: '' });
+              }
+              setOrder(activeOrder);
+              prevStatusRef.current = activeOrder.status;
+              setNextView('status');
+              setView('welcome');
+            } else if (savedCustomer?.name) {
+              setNextView('menu');
+              setView('welcome');
+            } else if (entity_type === 'room') {
+              setNextView('menu');
+              setView('welcome');
+            } else {
+              setNextView('details');
+              setView('welcome');
+            }
+          })
+          .catch(() => { setNextView('details'); setView('welcome'); });
+      })
       .finally(() => { setSessionLoaded(true); });
   }, []);
 
@@ -296,6 +359,7 @@ export default function CustomerMenuPage() {
         qr_token: qr.qrToken || undefined,
         table_number: qr.tableNumber || undefined,
         room_number: qr.roomNumber || undefined,
+        session_token: sessionToken || undefined,
         customer_name: customer.name || undefined,
         customer_phone: customer.phone || undefined,
         notes: [
@@ -319,6 +383,77 @@ export default function CustomerMenuPage() {
       showToast(e.message || 'Failed to place order', 'error');
     } finally {
       setPlacing(false);
+    }
+  }
+
+  // ── PIN request handler ─────────────────────────────────────
+  async function handleRequestPin() {
+    if (!customer.name.trim()) { setError('Please enter your name'); return; }
+    if (!pinEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pinEmail)) {
+      setError('Please enter a valid email address'); return;
+    }
+    setError('');
+    setPinSending(true);
+    try {
+      const slug = getSlug();
+      const r = await publicReq('POST', `/public/${slug}/table/${qr.qrToken}/request-pin`, {
+        name: customer.name.trim(),
+        email: pinEmail.trim(),
+        phone: customer.phone || undefined,
+      });
+      setPinEmailMasked(r.email_masked);
+      if (r._dev_pin) setPinCode(r._dev_pin);
+      setView('pin-verify');
+      showToast('PIN sent to your email!', 'success');
+    } catch (e) {
+      setError(e.message || 'Failed to send PIN');
+      if (e.message?.includes('already booked')) {
+        setTableLocked(true);
+        setLockMessage(e.message);
+        setView('locked');
+      }
+    } finally {
+      setPinSending(false);
+    }
+  }
+
+  // ── PIN verify handler ──────────────────────────────────────
+  async function handleVerifyPin() {
+    if (pinCode.length !== 6) return;
+    setError('');
+    setPinVerifying(true);
+    try {
+      const slug = getSlug();
+      const r = await publicReq('POST', `/public/${slug}/table/${qr.qrToken}/verify-pin`, {
+        pin: pinCode,
+      });
+      const token = r.data.session_token;
+      setSessionToken(token);
+      setSessionTokenInHash(token);
+      setCustomer(c => ({ ...c, name: r.data.customer_name || c.name }));
+      setDetailsOk(true);
+
+      if (r.data.resuming) {
+        // Returning guest — fetch their active order then show status
+        try {
+          const statusR = await publicReq('GET', `/public/${slug}/table/${qr.qrToken}?session_token=${encodeURIComponent(token)}`);
+          // statusR.data is the response wrapper, statusR.data.data has the actual table data
+          const tableData = statusR.data;
+          if (tableData?.order) {
+            setOrder(tableData.order);
+            prevStatusRef.current = tableData.order.status;
+          }
+        } catch {}
+        setView('status');
+        showToast('Welcome back! Here is your order status.', 'success');
+      } else {
+        setView('menu');
+        showToast('Session started! Browse the menu.', 'success');
+      }
+    } catch (e) {
+      setError(e.message || 'PIN verification failed');
+    } finally {
+      setPinVerifying(false);
     }
   }
 
@@ -462,7 +597,7 @@ export default function CustomerMenuPage() {
       )}
 
       {/* ── Tab Nav ── */}
-      {view !== 'loading' && view !== 'welcome' && (
+      {view !== 'loading' && view !== 'welcome' && view !== 'pin-request' && view !== 'pin-verify' && view !== 'pin-status' && view !== 'locked' && (
         <div className="cust-cat-nav" style={{ justifyContent: 'center', gap: 10 }}>
           {[
             detailsOk && { key: 'menu', label: '🍴 Menu' },
@@ -484,6 +619,193 @@ export default function CustomerMenuPage() {
               )}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          TABLE LOCKED VIEW
+      ════════════════════════════════════════ */}
+      {view === 'locked' && (
+        <div style={{ padding: '60px 20px', textAlign: 'center', maxWidth: 420, margin: '0 auto' }}>
+          <div style={{ fontSize: 64, marginBottom: 16 }}>🔒</div>
+          <div style={{
+            fontSize: 22, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 800,
+            color: '#DC2626', marginBottom: 12
+          }}>Table In Use</div>
+          <div style={{ fontSize: 14, color: 'var(--text2)', lineHeight: 1.7 }}>
+            {lockMessage || 'This table is already booked.'}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 20 }}>
+            Please ask the staff for assistance or try scanning again later.
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          PIN REQUEST VIEW
+      ════════════════════════════════════════ */}
+      {view === 'pin-request' && (
+        <div style={{ padding: '24px 20px', maxWidth: 420, margin: '0 auto' }}>
+          <div style={{
+            background: 'linear-gradient(135deg,rgba(0,87,255,.08),rgba(0,87,255,.04))',
+            border: '1px solid rgba(0,87,255,.18)', borderRadius: 18, padding: '22px 20px',
+            marginBottom: 22,
+          }}>
+            <div style={{
+              fontSize: 24, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 700,
+              color: 'var(--blue-ult)', marginBottom: 8
+            }}>Verify Your Identity</div>
+            <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>
+              Enter your details and we'll send a PIN to your email to start your session.
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={{
+                fontSize: 11, color: 'var(--text3)', display: 'block',
+                marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+              }}>Your Name *</label>
+              <input className="field-inp" value={customer.name}
+                onChange={e => setCustomer(c => ({ ...c, name: e.target.value }))}
+                placeholder="e.g. Rahul Sharma" autoFocus maxLength={60}
+                style={{ fontSize: 15, padding: '12px 14px' }} />
+            </div>
+            <div>
+              <label style={{
+                fontSize: 11, color: 'var(--text3)', display: 'block',
+                marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+              }}>Email Address *</label>
+              <input className="field-inp" type="email" value={pinEmail}
+                onChange={e => setPinEmail(e.target.value)}
+                placeholder="your@email.com" maxLength={200}
+                style={{ fontSize: 15, padding: '12px 14px' }} />
+            </div>
+            <div>
+              <label style={{
+                fontSize: 11, color: 'var(--text3)', display: 'block',
+                marginBottom: 5, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 700
+              }}>WhatsApp Number</label>
+              <input className="field-inp" type="tel" value={customer.phone}
+                onChange={e => {
+                  const value = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  setCustomer(c => ({ ...c, phone: value }));
+                }}
+                placeholder="10-digit mobile (optional)" maxLength={10}
+                style={{ fontSize: 15, padding: '12px 14px' }} />
+            </div>
+          </div>
+
+          <button disabled={pinSending} onClick={handleRequestPin}
+            style={{
+              width: '100%', marginTop: 22, padding: '15px', borderRadius: 14,
+              background: 'linear-gradient(135deg,var(--blue),var(--blue-dk))',
+              border: 'none', color: '#0c0a07', fontWeight: 900, fontSize: 16,
+              cursor: pinSending ? 'wait' : 'pointer', opacity: pinSending ? 0.7 : 1,
+            }}>
+            {pinSending ? 'Sending PIN...' : 'Send PIN to Email'}
+          </button>
+          {error && <div className="alert alert-warn" style={{ marginTop: 10 }}>{error}</div>}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          PIN VERIFY VIEW
+      ════════════════════════════════════════ */}
+      {view === 'pin-verify' && (
+        <div style={{ padding: '24px 20px', maxWidth: 420, margin: '0 auto', textAlign: 'center' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>📧</div>
+          <div style={{
+            fontSize: 20, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 700, marginBottom: 8
+          }}>Check Your Email</div>
+          <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 24 }}>
+            We've sent a 6-digit PIN to <strong>{pinEmailMasked}</strong>
+          </div>
+
+          <input className="field-inp" value={pinCode} maxLength={6}
+            onChange={e => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="Enter 6-digit PIN"
+            style={{ fontSize: 28, textAlign: 'center', letterSpacing: 12, padding: '16px' }}
+            autoFocus inputMode="numeric" />
+
+          <button disabled={pinVerifying || pinCode.length !== 6} onClick={handleVerifyPin}
+            style={{
+              width: '100%', marginTop: 22, padding: '15px', borderRadius: 14,
+              background: pinCode.length === 6
+                ? 'linear-gradient(135deg,var(--blue),var(--blue-dk))'
+                : 'rgba(0,87,255,.15)',
+              border: 'none', fontWeight: 900, fontSize: 16,
+              cursor: pinCode.length === 6 ? 'pointer' : 'not-allowed',
+            }}>
+            {pinVerifying ? 'Verifying...' : 'Verify PIN'}
+          </button>
+
+          <button onClick={() => { setView('pin-request'); setPinCode(''); setError(''); }}
+            style={{ marginTop: 12, background: 'none', border: 'none',
+              color: 'var(--text3)', fontSize: 12, cursor: 'pointer' }}>
+            Didn't receive? Go back and send again
+          </button>
+          {error && <div className="alert alert-warn" style={{ marginTop: 10 }}>{error}</div>}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════
+          PIN STATUS VIEW
+          Shown when guest rescans / refreshes
+          after placing an order. Table is locked
+          until marked available — they must enter
+          their original PIN to view order status.
+      ════════════════════════════════════════ */}
+      {view === 'pin-status' && (
+        <div style={{ padding: '24px 20px', maxWidth: 420, margin: '0 auto', textAlign: 'center' }}>
+          <div style={{ fontSize: 56, marginBottom: 16 }}>🔐</div>
+          <div style={{
+            fontSize: 22, fontFamily: 'Space Grotesk,sans-serif', fontWeight: 700, marginBottom: 8,
+          }}>Enter Your PIN</div>
+          <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8, lineHeight: 1.7 }}>
+            This table is currently occupied. Enter the 6-digit PIN that was sent to your email when you first ordered.
+          </div>
+          <div style={{
+            fontSize: 11, color: 'var(--text3)', marginBottom: 28,
+            background: 'rgba(0,87,255,.05)', border: '1px solid rgba(0,87,255,.12)',
+            borderRadius: 10, padding: '10px 14px',
+          }}>
+            🔒 Your PIN stays valid until this table is marked available again
+          </div>
+
+          <input className="field-inp" value={pinCode} maxLength={6}
+            onChange={e => { setPinCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+            placeholder="Enter 6-digit PIN"
+            style={{ fontSize: 28, textAlign: 'center', letterSpacing: 12, padding: '16px' }}
+            autoFocus inputMode="numeric" />
+
+          <button disabled={pinVerifying || pinCode.length !== 6} onClick={handleVerifyPin}
+            style={{
+              width: '100%', marginTop: 18, padding: '15px', borderRadius: 14,
+              background: pinCode.length === 6
+                ? 'linear-gradient(135deg,var(--blue),var(--blue-dk))'
+                : 'rgba(0,87,255,.15)',
+              border: 'none', color: pinCode.length === 6 ? '#0c0a07' : 'var(--text3)',
+              fontWeight: 900, fontSize: 16, fontFamily: 'inherit',
+              cursor: pinCode.length === 6 ? 'pointer' : 'not-allowed',
+            }}>
+            {pinVerifying ? 'Verifying...' : 'View My Order →'}
+          </button>
+
+          {error && (
+            <div style={{
+              marginTop: 16, background: 'rgba(220,38,38,.06)',
+              border: '1px solid rgba(220,38,38,.22)', borderRadius: 12,
+              padding: '14px 16px',
+            }}>
+              <div style={{ fontSize: 13, color: '#DC2626', fontWeight: 700, marginBottom: 4 }}>
+                ❌ Incorrect PIN
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.6 }}>
+                Please check your email for the original PIN, or ask a staff member for assistance.
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -798,11 +1120,24 @@ export default function CustomerMenuPage() {
       {/* ════════════════════════════════════════
           STEP 3: Order Status View
       ════════════════════════════════════════ */}
-      {view === 'status' && order && (
+      {view === 'status' && (
         <div style={{ padding: 20, maxWidth: 480, margin: '0 auto' }}>
 
-          {/* ── AWAITING PAYMENT SCREEN ── */}
-          {order.status === 'awaiting_payment' ? (
+          {/* No active order — completed or not yet placed */}
+          {!order && (
+            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
+              <div style={{ fontSize: 56, marginBottom: 16 }}>✅</div>
+              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>No Active Order</div>
+              <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7, marginBottom: 24 }}>
+                Your previous order has been completed. Feel free to place a new order!
+              </div>
+              <button className="btn btn-primary" style={{ padding: '12px 28px' }}
+                onClick={() => setView('menu')}>Browse Menu</button>
+            </div>
+          )}
+
+          {/* Awaiting payment */}
+          {order && order.status === 'awaiting_payment' && (
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 64, marginBottom: 12, animation: 'pulse 2s ease infinite' }}>💳</div>
               <div style={{ fontSize: 22, fontWeight: 900, color: '#c06ef0', marginBottom: 10 }}>
@@ -812,23 +1147,16 @@ export default function CustomerMenuPage() {
                 Your order has been received but needs payment before it goes to the kitchen.
                 Please show this screen or pay at the counter.
               </div>
-
               <div style={{
                 background: 'rgba(192,110,240,.12)', border: '2px solid rgba(192,110,240,.4)',
                 borderRadius: 18, padding: '22px 24px', marginBottom: 20,
               }}>
-                <div style={{
-                  fontSize: 12, color: '#c06ef0', fontWeight: 700,
-                  textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8
-                }}>Order Total</div>
+                <div style={{ fontSize: 12, color: '#c06ef0', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8 }}>Order Total</div>
                 <div style={{ fontSize: 42, fontWeight: 900, color: '#c06ef0' }}>
                   ₹{Number(parseFloat(order.total_amount || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>
-                  Order #{order.order_number}
-                </div>
+                <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 6 }}>Order #{order.order_number}</div>
               </div>
-
               <div style={{
                 background: 'rgba(5,150,105,.06)', border: '1px solid rgba(5,150,105,.16)',
                 borderRadius: 12, padding: '14px 18px', marginBottom: 20,
@@ -839,21 +1167,19 @@ export default function CustomerMenuPage() {
                 2. Staff will verify and confirm your payment<br />
                 3. Your order will immediately go to the kitchen 🍳
               </div>
-
               <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 10, animation: 'pulse 2s ease infinite' }}>
                 ⟳ Auto-refreshing… page will update when payment is confirmed
               </div>
             </div>
-          ) : (
+          )}
+
+          {/* Normal order status */}
+          {order && order.status !== 'awaiting_payment' && (
             <>
               <OrderStatusCard order={order} />
-
-              {/* Cancel button */}
               {['new', 'preparing'].includes(order.status) && (
                 <div style={{ marginTop: 14, textAlign: 'center' }}>
-                  <button
-                    onClick={cancelOrder}
-                    disabled={cancelling}
+                  <button onClick={cancelOrder} disabled={cancelling}
                     style={{
                       padding: '9px 22px', borderRadius: 10, fontSize: 13, fontWeight: 700,
                       background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.22)',
@@ -870,71 +1196,54 @@ export default function CustomerMenuPage() {
             </>
           )}
 
-          {/* Customer ↔ Staff notes */}
-          <div style={{
-            marginTop: 22, background: 'var(--surface)', borderRadius: 14,
-            border: '1px solid rgba(0,87,255,.06)', padding: 16
-          }}>
-            <div style={{
-              fontSize: 12, fontWeight: 700, color: 'var(--text2)', marginBottom: 12,
-              display: 'flex', alignItems: 'center', gap: 6
-            }}>
-              <span>💬</span> Notes / Requests
-              {custComments.length > 0 && (
-                <span style={{
-                  background: 'rgba(0,87,255,.12)', color: 'var(--blue-ult)',
-                  border: '1px solid rgba(0,87,255,.30)', borderRadius: 99,
-                  padding: '1px 7px', fontSize: 10
-                }}>{custComments.length}</span>
-              )}
-            </div>
-            <div style={{
-              maxHeight: 200, overflowY: 'auto', display: 'flex',
-              flexDirection: 'column', gap: 8, marginBottom: 12
-            }}>
-              {custComments.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--text3)', fontSize: 12, padding: '14px 0' }}>
-                  Have a special request? Write us a note!
-                </div>
-              ) : custComments.map(cc => (
-                <div key={cc.id} style={{
-                  padding: '8px 12px', borderRadius: 10, fontSize: 12,
-                  background: cc.is_customer ? 'linear-gradient(135deg,rgba(0,87,255,.12),rgba(0,87,255,.06))' : 'var(--surface2)',
-                  border: cc.is_customer ? '1px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.06)',
-                  alignSelf: cc.is_customer ? 'flex-end' : 'flex-start',
-                  maxWidth: '85%',
-                }}>
-                  <div style={{ fontSize: 9, color: 'var(--text3)', marginBottom: 3 }}>
-                    {cc.is_customer ? `👤 ${customer.name || 'You'}` : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {/* Customer ↔ Staff notes — only show when there's an active order */}
+          {order && (
+            <div style={{ marginTop: 22, background: 'var(--surface)', borderRadius: 14, border: '1px solid rgba(0,87,255,.06)', padding: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text2)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span>💬</span> Notes / Requests
+                {custComments.length > 0 && (
+                  <span style={{ background: 'rgba(0,87,255,.12)', color: 'var(--blue-ult)', border: '1px solid rgba(0,87,255,.30)', borderRadius: 99, padding: '1px 7px', fontSize: 10 }}>
+                    {custComments.length}
+                  </span>
+                )}
+              </div>
+              <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                {custComments.length === 0 ? (
+                  <div style={{ textAlign: 'center', color: 'var(--text3)', fontSize: 12, padding: '14px 0' }}>
+                    Have a special request? Write us a note!
                   </div>
-                  <div style={{ color: 'var(--text)', lineHeight: 1.5 }}>{cc.body}</div>
-                </div>
-              ))}
+                ) : custComments.map(cc => (
+                  <div key={cc.id} style={{
+                    padding: '8px 12px', borderRadius: 10, fontSize: 12,
+                    background: cc.is_customer ? 'linear-gradient(135deg,rgba(0,87,255,.12),rgba(0,87,255,.06))' : 'var(--surface2)',
+                    border: cc.is_customer ? '1px solid rgba(0,87,255,.30)' : '1px solid rgba(0,87,255,.06)',
+                    alignSelf: cc.is_customer ? 'flex-end' : 'flex-start', maxWidth: '85%',
+                  }}>
+                    <div style={{ fontSize: 9, color: 'var(--text3)', marginBottom: 3 }}>
+                      {cc.is_customer ? `👤 ${customer.name || 'You'}` : '🏨 Staff'} · {new Date(cc.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                    <div style={{ color: 'var(--text)', lineHeight: 1.5 }}>{cc.body}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input value={custNote} onChange={e => setCustNote(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && sendNote()}
+                  placeholder="Type a request or note…"
+                  style={{ flex: 1, padding: '9px 12px', borderRadius: 10, background: 'var(--surface2)', border: '1px solid rgba(0,87,255,.06)', color: 'var(--text)', fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
+                <button onClick={sendNote} disabled={!custNote.trim() || sendingNote}
+                  style={{
+                    padding: '9px 14px', borderRadius: 10, fontSize: 13, fontWeight: 700,
+                    background: custNote.trim() ? 'var(--blue)' : 'var(--surface3)',
+                    color: custNote.trim() ? '#1a0e00' : 'var(--text3)',
+                    border: 'none', cursor: custNote.trim() ? 'pointer' : 'default',
+                    transition: 'all .15s', fontFamily: 'inherit',
+                  }}>
+                  {sendingNote ? '…' : '▲'}
+                </button>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input
-                value={custNote}
-                onChange={e => setCustNote(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendNote()}
-                placeholder="Type a request or note…"
-                style={{
-                  flex: 1, padding: '9px 12px', borderRadius: 10,
-                  background: 'var(--surface2)', border: '1px solid rgba(0,87,255,.06)',
-                  color: 'var(--text)', fontSize: 12, fontFamily: 'inherit', outline: 'none',
-                }}
-              />
-              <button onClick={sendNote} disabled={!custNote.trim() || sendingNote}
-                style={{
-                  padding: '9px 14px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                  background: custNote.trim() ? 'var(--blue)' : 'var(--surface3)',
-                  color: custNote.trim() ? '#1a0e00' : 'var(--text3)',
-                  border: 'none', cursor: custNote.trim() ? 'pointer' : 'default',
-                  transition: 'all .15s', fontFamily: 'inherit',
-                }}>
-                {sendingNote ? '…' : '▲'}
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       )}
 

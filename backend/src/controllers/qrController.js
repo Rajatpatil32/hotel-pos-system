@@ -2,6 +2,9 @@ const { query, withTransaction } = require('../config/database');
 const { calculateTotals, generateOrderNumber } = require('../utils/helpers');
 const { logger } = require('../utils/logger');
 const { decryptSlug } = require('../utils/crypto');
+const bcrypt = require('bcryptjs');
+const { v4: uuidv4 } = require('uuid');
+const emailService = require('../services/emailService');
 
 // ── Get Public Menu (no auth) ──────────────────────────────
 // Resolve tenant_id for single-tenant Supabase setup
@@ -132,8 +135,8 @@ async function getPublicOrderStatus(req, res) {
     const r = await query(
       // Only return safe status fields — no financial data, no tenant info
       `SELECT id, order_number, status, payment_status, total_amount, order_type, created_at
-       FROM orders WHERE id=$1 AND tenant_id=$2`,
-      [id, tid]
+       FROM orders WHERE id=$1`,
+      [id]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Order not found' });
     const order = r.rows[0];
@@ -153,7 +156,7 @@ async function getPublicOrderStatus(req, res) {
 async function placePublicOrder(req, res) {
   try {
     const { slug } = req.params;
-    const { items, notes='', order_type='takeaway', table_number, room_number, customer_name, customer_phone, qr_token } = req.body;
+    const { items, notes='', order_type='takeaway', table_number, room_number, customer_name, customer_phone, qr_token, session_token } = req.body;
 
     if (!items?.length)
       return res.status(422).json({ success:false, error:'At least one item required' });
@@ -165,8 +168,8 @@ async function placePublicOrder(req, res) {
 
     // Cap input lengths to prevent abuse
     const safeNotes    = (typeof notes === 'string' ? notes : '').slice(0, 500);
-    const safeCustName = (typeof customer_name === 'string' ? customer_name : '').slice(0, 100);
-    const safeCustPhone = (typeof customer_phone === 'string' ? customer_phone : '').slice(0, 20);
+    let safeCustName = (typeof customer_name === 'string' ? customer_name : '').slice(0, 100);
+    let safeCustPhone = (typeof customer_phone === 'string' ? customer_phone : '').slice(0, 20);
 
     // Resolve tenant by slug
     const tenant = await resolveTenantBySlug(slug);
@@ -213,6 +216,26 @@ async function placePublicOrder(req, res) {
       if (!roomId && room_number) {
         const r = await query("SELECT id FROM rooms WHERE room_number=$1 AND tenant_id = $2 AND status IN ('occupied','cleaning')", [room_number, tid]);
         if (r.rows.length) roomId = r.rows[0].id;
+      }
+    }
+
+    // ── PIN session validation for dine-in ────────────────────────────────
+    if (order_type === 'dine-in' && tableId) {
+      const sessionCheck = await query(
+        'SELECT pin_session_token, session_customer_name, pin_email, pin_phone FROM restaurant_tables WHERE id=$1 AND tenant_id=$2',
+        [tableId, tid]
+      );
+      const tableRow = sessionCheck.rows[0];
+      if (tableRow?.pin_session_token) {
+        if (!session_token || session_token !== tableRow.pin_session_token) {
+          return res.status(403).json({
+            success: false,
+            error: 'Invalid session. This table is locked to another guest.',
+          });
+        }
+        // Override customer details from session (source of truth)
+        safeCustName = tableRow.session_customer_name || safeCustName;
+        safeCustPhone = tableRow.pin_phone || safeCustPhone;
       }
     }
 
@@ -413,6 +436,15 @@ async function bulkCompleteStaleOrders(req, res) {
          ) AND rt.tenant_id=$2`,
         [order_ids, tid]
       );
+      // Clear PIN sessions on freed tables
+      await client.query(
+        `UPDATE restaurant_tables SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+                pin_session_token=NULL, session_customer_name=NULL
+         WHERE id IN (
+           SELECT table_id FROM orders WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND table_id IS NOT NULL
+         ) AND tenant_id=$2`,
+        [order_ids, tid]
+      );
     });
 
     res.json({ success:true, completed: order_ids.length });
@@ -534,6 +566,7 @@ async function cancelPublicOrder(req, res) {
         );
         if (!active.rows.length) {
           await client.query("UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2", [order.table_id, tid]);
+          await clearTableSession(client, order.table_id, tid);
         }
       }
     });
@@ -554,7 +587,7 @@ async function getQRSession(req, res) {
 
     // ── Try table QR first (includes tenant_id for scoping) ──
     const tableR = await query(
-      'SELECT id, table_number, tenant_id FROM restaurant_tables WHERE qr_token=$1',
+      'SELECT id, table_number, tenant_id, pin_session_token, session_customer_name, pin_email, pin_phone FROM restaurant_tables WHERE qr_token=$1',
       [token]
     );
 
@@ -564,6 +597,19 @@ async function getQRSession(req, res) {
       entityId    = tableR.rows[0].id;
       entityType  = 'table';
       entityLabel = tableR.rows[0].table_number;
+
+      // PIN session check: if table has active session, validate token
+      const table = tableR.rows[0];
+      if (table.pin_session_token) {
+        const sessionToken = req.query.session_token;
+        if (!sessionToken || sessionToken !== table.pin_session_token) {
+          return res.json({
+            success: true,
+            data: { locked: true, table_number: entityLabel, entity_type: 'table',
+                    message: 'This table is currently in use.' }
+          });
+        }
+      }
     } else {
       // ── Try room QR (includes tenant_id for scoping) ────────
       const roomR = await query(
@@ -788,9 +834,252 @@ Respond ONLY as JSON in this exact format (no markdown, no explanation outside J
   }
 }
 
+// ── Clear Table Session Helper ────────────────────────────────
+async function clearTableSession(client, tableId, tenantId) {
+  await client.query(
+    `UPDATE restaurant_tables
+     SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+         pin_session_token=NULL, session_customer_name=NULL
+     WHERE id=$1 AND tenant_id=$2`,
+    [tableId, tenantId]
+  );
+}
+
+// ── Get Table Status (PIN session check) ──────────────────────
+async function getTableStatus(req, res) {
+  try {
+    const { slug, qrToken } = req.params;
+    const { session_token } = req.query;
+
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success: false, error: 'Hotel not found' });
+    const tid = tenant.id;
+
+    const tableR = await query(
+      `SELECT id, table_number, status, pin_session_token, session_customer_name, pin_email
+       FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2`,
+      [qrToken, tid]
+    );
+    if (!tableR.rows.length)
+      return res.status(404).json({ success: false, error: 'Invalid QR code' });
+
+    const table = tableR.rows[0];
+
+    // CASE 1: Table has an active session
+    if (table.pin_session_token) {
+      if (session_token && session_token === table.pin_session_token) {
+        // Valid session owner — return full data
+        const orderR = await query(
+          `SELECT o.id, o.order_number, o.status, o.payment_status,
+                  o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
+           FROM orders o
+           WHERE o.table_id=$1 AND o.tenant_id=$2
+             AND o.status NOT IN ('completed','cancelled')
+           ORDER BY o.created_at DESC LIMIT 1`,
+          [table.id, tid]
+        );
+        let order = null;
+        if (orderR.rows.length) {
+          order = orderR.rows[0];
+          const itemsR = await query(
+            'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
+            [order.id]
+          );
+          order.items = itemsR.rows;
+        }
+        return res.json({
+          success: true,
+          data: {
+            status: 'session_active',
+            session_token: table.pin_session_token,
+            customer: { name: table.session_customer_name, email: table.pin_email },
+            table_number: table.table_number,
+            order,
+          }
+        });
+      }
+      // No token or wrong token — table occupied, ask for PIN to re-enter
+      return res.json({
+        success: true,
+        data: {
+          status: 'pin_required',
+          table_number: table.table_number,
+          message: 'This table is occupied. Enter your PIN to view your order status.',
+        }
+      });
+    }
+
+    // CASE 2: No active session — needs PIN
+    return res.json({
+      success: true,
+      data: {
+        status: 'available',
+        table_number: table.table_number,
+        hotel_name: tenant.name,
+      }
+    });
+  } catch (err) {
+    logger.error('getTableStatus:', err);
+    res.status(500).json({ success: false, error: 'Failed to get table status' });
+  }
+}
+
+// ── Request PIN (generate + email) ────────────────────────────
+async function requestPin(req, res) {
+  try {
+    const { slug, qrToken } = req.params;
+    const { email, phone, name } = req.body;
+
+    if (!email || !name)
+      return res.status(422).json({ success: false, error: 'Name and email are required' });
+
+    const safeName  = (typeof name === 'string' ? name : '').trim().slice(0, 100);
+    const safeEmail = (typeof email === 'string' ? email : '').trim().slice(0, 200).toLowerCase();
+    const safePhone = (typeof phone === 'string' ? phone : '').replace(/\D/g, '').slice(0, 20);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail))
+      return res.status(422).json({ success: false, error: 'Valid email is required' });
+
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success: false, error: 'Hotel not found' });
+    const tid = tenant.id;
+
+    const tableR = await query(
+      'SELECT id, table_number, status, pin_session_token FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2',
+      [qrToken, tid]
+    );
+    if (!tableR.rows.length)
+      return res.status(404).json({ success: false, error: 'Invalid QR code' });
+
+    const table = tableR.rows[0];
+
+    // If table already has a verified session, reject
+    if (table.pin_session_token) {
+      return res.status(403).json({
+        success: false,
+        error: 'This table is already booked by another guest.',
+      });
+    }
+
+    // Generate 6-digit PIN
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    const pinHash = await bcrypt.hash(pin, 10);
+
+    // Store PIN hash and customer details (session not active until verified)
+    await query(
+      `UPDATE restaurant_tables
+       SET pin_hash=$1, pin_email=$2, pin_phone=$3,
+           pin_session_token=NULL, session_customer_name=$4
+       WHERE id=$5 AND tenant_id=$6`,
+      [pinHash, safeEmail, safePhone, safeName, table.id, tid]
+    );
+
+    // Send PIN via email
+    const hotelName = tenant.name || process.env.HOTEL_NAME || 'Hotel';
+    const result = await emailService.sendPinEmail(safeEmail, pin, `Table ${table.table_number}`, hotelName);
+
+    const response = {
+      success: true,
+      message: 'PIN has been sent to your email address.',
+      email_masked: safeEmail.replace(/^(.{2})(.*)(@.*)$/, '$1***$3'),
+    };
+
+    // DEV MODE: include PIN if SMTP not configured
+    if (result?.fallback) {
+      response._dev_pin = pin;
+    }
+
+    res.json(response);
+  } catch (err) {
+    logger.error('requestPin:', err);
+    res.status(500).json({ success: false, error: 'Failed to send PIN. Please try again.' });
+  }
+}
+
+// ── Verify PIN ────────────────────────────────────────────────
+async function verifyPin(req, res) {
+  try {
+    const { slug, qrToken } = req.params;
+    const { pin } = req.body;
+
+    if (!pin || typeof pin !== 'string')
+      return res.status(422).json({ success: false, error: 'PIN is required' });
+
+    const tenant = await resolveTenantBySlug(slug);
+    if (!tenant) return res.status(404).json({ success: false, error: 'Hotel not found' });
+    const tid = tenant.id;
+
+    const tableR = await query(
+      `SELECT id, table_number, pin_hash, pin_email, pin_phone, pin_session_token, session_customer_name
+       FROM restaurant_tables WHERE qr_token=$1 AND tenant_id=$2`,
+      [qrToken, tid]
+    );
+    if (!tableR.rows.length)
+      return res.status(404).json({ success: false, error: 'Invalid QR code' });
+
+    const table = tableR.rows[0];
+
+    // No PIN hash stored at all
+    if (!table.pin_hash) {
+      return res.status(400).json({
+        success: false,
+        error: 'No PIN request found. Please request a PIN first.',
+      });
+    }
+
+    // Verify PIN against stored hash
+    const valid = await bcrypt.compare(pin.trim(), table.pin_hash);
+    if (!valid) {
+      return res.status(401).json({
+        success: false,
+        error: 'Incorrect PIN. Please check your email and try again.',
+      });
+    }
+
+    // CASE A: Session already active — this is a returning guest (rescan/refresh)
+    // PIN is correct → just return the existing session token, don't regenerate
+    if (table.pin_session_token) {
+      return res.json({
+        success: true,
+        data: {
+          session_token: table.pin_session_token,
+          customer_name: table.session_customer_name,
+          table_number: table.table_number,
+          resuming: true,
+        }
+      });
+    }
+
+    // CASE B: First-time verify — activate session
+    // NOTE: pin_hash is intentionally kept (NOT set to NULL) so the guest
+    // can re-verify with the same PIN if they rescan or refresh later.
+    const sessionToken = uuidv4();
+    await query(
+      `UPDATE restaurant_tables
+       SET pin_session_token=$1
+       WHERE id=$2 AND tenant_id=$3`,
+      [sessionToken, table.id, tid]
+    );
+
+    res.json({
+      success: true,
+      data: {
+        session_token: sessionToken,
+        customer_name: table.session_customer_name,
+        table_number: table.table_number,
+        resuming: false,
+      }
+    });
+  } catch (err) {
+    logger.error('verifyPin:', err);
+    res.status(500).json({ success: false, error: 'PIN verification failed. Please try again.' });
+  }
+}
+
 module.exports = {
   getPublicMenu, getPublicOrderStatus, placePublicOrder, cancelPublicOrder, getQRSession,
   getStaleOrders, bulkCompleteStaleOrders,
   getPublicComments, addPublicComment,
   getPublicSettings, getAISuggestions,
+  getTableStatus, requestPin, verifyPin,
 };

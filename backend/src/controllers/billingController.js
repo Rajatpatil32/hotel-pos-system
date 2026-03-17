@@ -44,6 +44,13 @@ async function recordPayment(req, res) {
           );
           if (!active.rows.length) {
             await client.query(`UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2`, [o.table_id, tid]);
+            // Clear PIN session
+            await client.query(
+              `UPDATE restaurant_tables SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+                      pin_session_token=NULL, session_customer_name=NULL
+               WHERE id=$1 AND tenant_id=$2`,
+              [o.table_id, tid]
+            );
           }
         }
       }

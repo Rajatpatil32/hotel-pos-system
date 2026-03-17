@@ -184,6 +184,13 @@ async function updateOrderStatus(req, res) {
             `UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id = $2`,
             [order.table_id, tid]
           );
+          // Clear PIN session
+          await client.query(
+            `UPDATE restaurant_tables SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+                    pin_session_token=NULL, session_customer_name=NULL
+             WHERE id=$1 AND tenant_id=$2`,
+            [order.table_id, tid]
+          );
         }
       }
 
@@ -197,6 +204,30 @@ async function updateOrderStatus(req, res) {
       }
 
       await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2 AND tenant_id = $3', [status, orderId, tid]);
+
+      // Free table when order is delivered or completed (dine-in only)
+      if (['delivered', 'completed'].includes(status) && order.order_type === 'dine-in' && order.table_id) {
+        // Only free if no other active orders remain on this table
+        const activeR = await client.query(
+          `SELECT id FROM orders WHERE table_id=$1 AND tenant_id=$2
+           AND status NOT IN ('completed','cancelled','delivered') AND id!=$3 LIMIT 1`,
+          [order.table_id, tid, orderId]
+        );
+        if (!activeR.rows.length) {
+          await client.query(
+            `UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2`,
+            [order.table_id, tid]
+          );
+          // Clear PIN session so table is fully unlocked for the next guest
+          await client.query(
+            `UPDATE restaurant_tables
+             SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+                 pin_session_token=NULL, session_customer_name=NULL
+             WHERE id=$1 AND tenant_id=$2`,
+            [order.table_id, tid]
+          );
+        }
+      }
     });
 
     const updated = await getOrderById(orderId, tid);
@@ -515,10 +546,19 @@ async function updateTableStatus(req, res) {
     const { status } = req.body;
     const valid = ['available', 'occupied', 'reserved'];
     if (!valid.includes(status)) return res.status(422).json({ success: false, error: 'Invalid status' });
-    const r = await query(
-      'UPDATE restaurant_tables SET status=$1 WHERE id=$2 AND tenant_id = $3 RETURNING *',
-      [status, req.params.id, req.tenantId]
-    );
+
+    // Clear PIN session when table is set to available
+    let sql, params;
+    if (status === 'available') {
+      sql = `UPDATE restaurant_tables SET status=$1, pin_hash=NULL, pin_email=NULL, pin_phone=NULL,
+             pin_session_token=NULL, session_customer_name=NULL WHERE id=$2 AND tenant_id=$3 RETURNING *`;
+      params = [status, req.params.id, req.tenantId];
+    } else {
+      sql = 'UPDATE restaurant_tables SET status=$1 WHERE id=$2 AND tenant_id=$3 RETURNING *';
+      params = [status, req.params.id, req.tenantId];
+    }
+
+    const r = await query(sql, params);
     if (!r.rows.length) return res.status(404).json({ success: false, error: 'Table not found' });
     res.json({ success: true, data: r.rows[0] });
   } catch (err) { res.status(500).json({ success: false, error: 'Failed to update table status' }); }
