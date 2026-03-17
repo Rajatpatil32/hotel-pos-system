@@ -122,7 +122,7 @@ async function getRoomLedger(req, res) {
     const room = rm.rows[0];
 
     if (!room.check_in_date)
-      return res.json({ success:true, data:{ room, nights:0, rate_per_night:room.rate_per_night, advance_payment:parseFloat(room.advance_payment||0), total_due:0, net_due:0 } });
+      return res.json({ success:true, data:{ room, nights:0, rate_per_night:room.rate_per_night, advance_payment:parseFloat(room.advance_payment||0), food_due:0, food_orders:[], total_due:0, net_due:0 } });
 
     const nights = Math.max(
       1,
@@ -133,18 +133,52 @@ async function getRoomLedger(req, res) {
     const advancePaid = parseFloat(room.advance_payment||0);
     const netDue      = Math.max(0, roomRent - advancePaid);
 
+    // Fetch room-service food orders for the CURRENT stay only (from check-in date)
+    // Use DATE comparison to avoid timezone edge cases
+    const foodOrdersR = await query(
+      `SELECT o.id, o.order_number, o.status, o.payment_status,
+              o.total_amount, o.subtotal, o.tax_amount, o.notes, o.created_at
+       FROM orders o
+       WHERE o.room_id=$1 AND o.tenant_id=$2
+         AND o.status NOT IN ('cancelled')
+         AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
+       ORDER BY o.created_at ASC`,
+      [room_id, tid, room.check_in_date]
+    );
+
+    const foodOrders = [];
+    for (const ord of foodOrdersR.rows) {
+      const itemsR = await query(
+        `SELECT item_name, quantity, unit_price, gst_percent, subtotal, tax_amount
+         FROM order_items WHERE order_id=$1 ORDER BY created_at`,
+        [ord.id]
+      );
+      foodOrders.push({ ...ord, items: itemsR.rows });
+    }
+
+    // food_due = all room-service orders that are charged to room (payment_status = 'room_charge')
+    // plus any that are still pending — these all get settled at checkout
+    const foodDue = foodOrders
+      .filter(o => ['room_charge', 'pending'].includes(o.payment_status))
+      .reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
+
+    const grandTotal = netDue + foodDue;
+
     res.json({
       success:true,
       data:{
         room,
         nights,
-        rate_per_night:    parseFloat(room.rate_per_night||0),
-        advance_payment:   advancePaid,
+        rate_per_night:       parseFloat(room.rate_per_night||0),
+        advance_payment:      advancePaid,
         advance_payment_mode: room.advance_payment_mode,
-        room_rent:         +roomRent.toFixed(2),
-        total_due:         +netDue.toFixed(2),   // net after advance (backward compat)
-        net_due:           +netDue.toFixed(2),
-        gross_due:         +roomRent.toFixed(2),
+        room_rent:            +roomRent.toFixed(2),
+        total_due:            +netDue.toFixed(2),    // backward compat (room rent balance only)
+        net_due:              +netDue.toFixed(2),
+        gross_due:            +roomRent.toFixed(2),
+        food_due:             +foodDue.toFixed(2),
+        food_orders:          foodOrders,
+        grand_total:          +grandTotal.toFixed(2),
       }
     });
   } catch (err) {
@@ -156,7 +190,13 @@ async function getRoomLedger(req, res) {
 async function settleRoomLedger(req, res) {
   try {
     const { room_id } = req.params;
-    const { payment_mode, transaction_reference='' } = req.body;
+    const {
+      payment_mode,
+      transaction_reference = '',
+      check_in_date:  reqCheckIn,
+      check_out_date: reqCheckOut,
+      confirmed_nights: reqNights,
+    } = req.body;
     const tid = req.tenantId;
 
     const validModes = ['cash', 'card', 'upi', 'room_charge', 'online', 'wallet'];
@@ -175,22 +215,29 @@ async function settleRoomLedger(req, res) {
     if (!room.check_in_date)
       return res.status(400).json({ success:false, error:'Room is not checked in' });
 
-    const nights = Math.max(
-      1,
-      Math.floor((new Date() - new Date(room.check_in_date)) / (1000*60*60*24))
-    );
+    // Use confirmed dates from frontend (staff may have corrected them).
+    // Fall back to DB dates if not provided.
+    const effectiveCheckIn  = reqCheckIn  || room.check_in_date;
+    const effectiveCheckOut = reqCheckOut || room.check_out_date || new Date().toISOString().slice(0, 10);
+
+    // Nights: use frontend-confirmed value if provided, otherwise calculate
+    const nights = reqNights
+      ? Math.max(1, parseInt(reqNights))
+      : Math.max(1, Math.floor((new Date(effectiveCheckOut) - new Date(effectiveCheckIn)) / (1000*60*60*24)));
 
     const roomRent    = parseFloat(room.rate_per_night || 0) * nights;
     const advancePaid = parseFloat(room.advance_payment || 0);
     const balanceDue  = Math.max(0, roomRent - advancePaid);
 
-    // Fetch all pending food / room-service orders for this room
+    // Fetch unsettled food orders for the CURRENT stay only (from check-in date)
+    // Includes 'room_charge' (added to bill) and 'pending' — excludes already paid and cancelled
     const pendingOrders = await query(
       `SELECT id, total_amount FROM orders
        WHERE room_id=$1 AND tenant_id=$2
-         AND payment_status NOT IN ('paid','room_charge','cancelled')
-         AND status NOT IN ('cancelled')`,
-      [room_id, tid]
+         AND payment_status IN ('room_charge','pending')
+         AND status NOT IN ('cancelled')
+         AND (created_at AT TIME ZONE 'Asia/Kolkata')::date >= $3::date`,
+      [room_id, tid, effectiveCheckIn]
     );
     const foodDue = pendingOrders.rows.reduce((s, o) => s + parseFloat(o.total_amount || 0), 0);
     const grandTotal = balanceDue + foodDue;
@@ -241,7 +288,8 @@ async function settleRoomLedger(req, res) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),$10,$11,$12,$13,$14,$15,$16,$17,'settle',$18)`,
           [
             tid, room.id, room.room_number, room.room_type, room.floor,
-            room.guest_name, room.guest_phone, room.check_in_date, room.check_out_date,
+            room.guest_name, room.guest_phone,
+            effectiveCheckIn, effectiveCheckOut,
             nights, parseFloat(room.rate_per_night || 0),
             advancePaid, room.advance_payment_mode,
             +balanceDue.toFixed(2), payment_mode, +grandTotal.toFixed(2),
@@ -251,7 +299,7 @@ async function settleRoomLedger(req, res) {
         );
       }
 
-      // ── 4. Vacate room — clear all guest data ─────────────
+      // ── 4. Vacate room — clear all guest data and PIN session ─
       await client.query(
         `UPDATE rooms
          SET status='vacant',
@@ -259,6 +307,8 @@ async function settleRoomLedger(req, res) {
              check_in_date=NULL, check_out_date=NULL,
              advance_payment=0, advance_payment_mode=NULL,
              advance_payment_ref=NULL, advance_paid_at=NULL,
+             pin_hash=NULL, pin_email=NULL,
+             pin_session_token=NULL, session_guest_name=NULL,
              updated_at=NOW()
          WHERE id=$1 AND tenant_id = $2`,
         [room_id, tid]

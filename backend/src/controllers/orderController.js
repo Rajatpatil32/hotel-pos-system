@@ -113,12 +113,10 @@ async function getOrders(req, res) {
     const p = [tid];
 
     if (status) { p.push(status); sql += ` AND o.status=$${p.length}`; }
-    // Orders module never exposes room-service orders — those belong to the Rooms module only.
-    // If a specific order_type filter is passed, honour it but still block room-service.
-    if (order_type && order_type !== 'room-service') {
+    // When a specific order_type is passed, filter by it (including room-service).
+    // When no filter is passed, return all types so the Orders page can show room-service too.
+    if (order_type) {
       p.push(order_type); sql += ` AND o.order_type=$${p.length}`;
-    } else {
-      sql += ` AND o.order_type != 'room-service'`;
     }
     if (room_id) { p.push(room_id); sql += ` AND o.room_id=$${p.length}`; }
     if (table_id) { p.push(table_id); sql += ` AND o.table_id=$${p.length}`; }
@@ -207,7 +205,6 @@ async function updateOrderStatus(req, res) {
 
       // Free table when order is delivered or completed (dine-in only)
       if (['delivered', 'completed'].includes(status) && order.order_type === 'dine-in' && order.table_id) {
-        // Only free if no other active orders remain on this table
         const activeR = await client.query(
           `SELECT id FROM orders WHERE table_id=$1 AND tenant_id=$2
            AND status NOT IN ('completed','cancelled','delivered') AND id!=$3 LIMIT 1`,
@@ -218,7 +215,6 @@ async function updateOrderStatus(req, res) {
             `UPDATE restaurant_tables SET status='available' WHERE id=$1 AND tenant_id=$2`,
             [order.table_id, tid]
           );
-          // Clear PIN session so table is fully unlocked for the next guest
           await client.query(
             `UPDATE restaurant_tables
              SET pin_hash=NULL, pin_email=NULL, pin_phone=NULL,

@@ -1267,20 +1267,49 @@ function LedgerModal({ room, onClose }) {
             <div style={{fontSize:11,fontWeight:700,color:'var(--text3)',textTransform:'uppercase',letterSpacing:.8,marginBottom:8}}>Bill Breakdown</div>
             {data.nights>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
               <span style={{color:'var(--text2)'}}>Room rent ({data.nights} night{data.nights!==1?'s':''})</span>
-              <span style={{fontWeight:700}}>{INR(data.gross_due||data.room_rent||0)}</span>
+              <span style={{fontWeight:700}}>{INR(parseFloat(data.gross_due||data.room_rent)||0)}</span>
             </div>}
-            {data.advance_payment>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
+            {parseFloat(data.advance_payment)>0&&<div style={{display:'flex',justifyContent:'space-between',fontSize:13,marginBottom:6}}>
               <span style={{color:'var(--green)'}}>Advance paid{data.advance_payment_mode?` (${data.advance_payment_mode})`:''}</span>
-              <span style={{fontWeight:700,color:'var(--green)'}}>− {INR(data.advance_payment)}</span>
+              <span style={{fontWeight:700,color:'var(--green)'}}>− {INR(parseFloat(data.advance_payment)||0)}</span>
             </div>}
-            <div style={{display:'flex',justifyContent:'space-between',fontSize:16,fontWeight:900,
+            <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,
+              borderTop:'var(--bdr2)',paddingTop:8,marginTop:4,marginBottom: parseFloat(data.food_due)>0 ? 12 : 0}}>
+              <span>Room balance</span>
+              <span style={{color:parseFloat(data.total_due)>0?'var(--amber)':'var(--green)'}}>{INR(parseFloat(data.total_due)||0)}</span>
+            </div>
+            {parseFloat(data.food_due)>0&&<>
+              <div style={{fontSize:11,fontWeight:700,color:'var(--text3)',textTransform:'uppercase',letterSpacing:.8,marginBottom:6}}>🍽️ Room Service Orders</div>
+              {(data.food_orders||[]).map(ord=>(
+                <div key={ord.id} style={{background:'var(--surface)',borderRadius:8,padding:'8px 10px',marginBottom:8}}>
+                  <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:3}}>
+                    <span style={{fontWeight:700}}>#{ord.order_number}</span>
+                    <span style={{color:'var(--blue-ult)',fontWeight:700}}>{INR(parseFloat(ord.total_amount)||0)}</span>
+                  </div>
+                  {(ord.items||[]).map((item,i)=>(
+                    <div key={i} style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'var(--text3)',padding:'1px 0'}}>
+                      <span>{item.item_name} ×{item.quantity}</span>
+                      <span>{INR((parseFloat(item.subtotal)||0)+(parseFloat(item.tax_amount)||0))}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,
+                borderTop:'var(--bdr2)',paddingTop:8,marginTop:2,marginBottom:10}}>
+                <span>Food total</span>
+                <span style={{color:'var(--amber)'}}>{INR(parseFloat(data.food_due)||0)}</span>
+              </div>
+            </>}
+            <div style={{display:'flex',justifyContent:'space-between',fontSize:18,fontWeight:900,
               borderTop:'var(--bdr-solid)',paddingTop:10,marginTop:4}}>
-              <span>Balance Due</span>
-              <span style={{color:data.total_due>0?'var(--red)':'var(--green)'}}>{INR(data.total_due)}</span>
+              <span>Grand Total</span>
+              <span style={{color:parseFloat(data.grand_total||data.total_due)>0?'var(--red)':'var(--green)'}}>
+                {INR(parseFloat(data.grand_total||data.total_due)||0)}
+              </span>
             </div>
           </div>
 
-          {data.total_due===0&&<div className="alert alert-info" style={{marginBottom:12}}>✅ No dues — advance covers full stay</div>}
+          {parseFloat(data.grand_total||data.total_due)===0&&<div className="alert alert-info" style={{marginBottom:12}}>✅ No dues — advance covers full stay</div>}
           <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
         </>
       )}
@@ -1318,20 +1347,36 @@ function SettleModal({ room, onClose, onDone }) {
 
   useEffect(() => { loadLedger(); }, [room.id]);
 
+  // Safe number helper — never returns NaN
+  const safeNum = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+
   // Compute nights from the confirmed dates (not server value, in case dates were changed)
-  const confirmedNights = checkIn && checkOut
-    ? Math.max(1, Math.floor((new Date(checkOut) - new Date(checkIn)) / 86400000))
-    : data?.nights || 0;
-  const ratePerNight   = parseFloat(data?.rate_per_night || room.rate_per_night || 0);
-  const grossRent      = ratePerNight * confirmedNights;
-  const advancePaid    = parseFloat(data?.advance_payment || room.advance_payment || 0);
-  const balanceDue     = Math.max(0, grossRent - advancePaid);
+  const confirmedNights = (() => {
+    if (checkIn && checkOut) {
+      const diff = Math.floor((new Date(checkOut) - new Date(checkIn)) / 86400000);
+      return isNaN(diff) || diff < 1 ? 1 : diff;
+    }
+    return safeNum(data?.nights) || 1;
+  })();
+  const ratePerNight = safeNum(data?.rate_per_night ?? room.rate_per_night);
+  const grossRent    = ratePerNight * confirmedNights;
+  const advancePaid  = safeNum(data?.advance_payment ?? room.advance_payment);
+  const balanceDue   = Math.max(0, grossRent - advancePaid);
+  const foodDue      = safeNum(data?.food_due);
+  const foodOrders   = data?.food_orders || [];
+  const grandTotal   = balanceDue + foodDue;
 
   async function handleSettle() {
     if (!mode) { toast('Select a payment mode', 'error'); return; }
     setLoading(true);
     try {
-      await api.settleRoom(room.id, { payment_mode: mode, transaction_reference: ref });
+      await api.settleRoom(room.id, {
+        payment_mode: mode,
+        transaction_reference: ref,
+        check_in_date:  checkIn  || undefined,
+        check_out_date: checkOut || undefined,
+        confirmed_nights: confirmedNights,
+      });
       onDone();
     } catch(e) {
       toast(e.message || 'Settlement failed', 'error');
@@ -1402,42 +1447,77 @@ function SettleModal({ room, onClose, onDone }) {
               <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:14, marginBottom:16 }}>
                 <div style={{ fontSize:10, fontWeight:800, color:'var(--text3)',
                   textTransform:'uppercase', letterSpacing:.8, marginBottom:10 }}>Bill Preview</div>
-                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
-                  <span style={{ color:'var(--text3)' }}>
-                    Rate / night
-                  </span>
+
+                {/* Room rent section */}
+                <div style={{ fontSize:11, fontWeight:700, color:'var(--text3)', marginBottom:6, textTransform:'uppercase', letterSpacing:.6 }}>🏨 Room Rent</div>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:4 }}>
+                  <span style={{ color:'var(--text3)' }}>Rate / night</span>
                   <span>{INR(ratePerNight)}</span>
                 </div>
-                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
-                  <span style={{ color:'var(--text3)' }}>
-                    Nights ({checkIn || '?'} → {checkOut || '?'})
-                  </span>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:4 }}>
+                  <span style={{ color:'var(--text3)' }}>Nights ({checkIn || '?'} → {checkOut || '?'})</span>
                   <span style={{ fontWeight:700 }}>{confirmedNights}</span>
                 </div>
-                <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:6 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, marginBottom:4 }}>
                   <span style={{ color:'var(--text3)' }}>Gross room rent</span>
                   <span style={{ fontWeight:700 }}>{INR(grossRent)}</span>
                 </div>
                 {advancePaid > 0 && (
-                  <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:6 }}>
+                  <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:4 }}>
                     <span style={{ color:'var(--green)' }}>
                       Advance paid {data?.advance_payment_mode ? `(${data.advance_payment_mode})` : ''}
                     </span>
                     <span style={{ color:'var(--green)', fontWeight:700 }}>− {INR(advancePaid)}</span>
                   </div>
                 )}
-                <div style={{ display:'flex', justifyContent:'space-between', fontSize:18, fontWeight:900,
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, fontWeight:700,
+                  borderTop:'var(--bdr2)', paddingTop:6, marginTop:4, marginBottom: foodDue > 0 ? 12 : 0 }}>
+                  <span>Room balance</span>
+                  <span style={{ color: balanceDue > 0 ? 'var(--amber)' : 'var(--green)' }}>{INR(balanceDue)}</span>
+                </div>
+
+                {/* Food orders section */}
+                {foodDue > 0 && (
+                  <>
+                    <div style={{ fontSize:11, fontWeight:700, color:'var(--text3)', marginBottom:6, textTransform:'uppercase', letterSpacing:.6 }}>🍽️ Room Service Orders</div>
+                    {foodOrders.map((ord, idx) => (
+                      <div key={ord.id} style={{ marginBottom:8, background:'var(--surface)', borderRadius:8, padding:'8px 10px' }}>
+                        <div style={{ display:'flex', justifyContent:'space-between', fontSize:12, marginBottom:4 }}>
+                          <span style={{ fontWeight:700, color:'var(--text)' }}>#{ord.order_number}</span>
+                          <span style={{ fontWeight:700, color:'var(--blue-ult)' }}>{INR(ord.total_amount)}</span>
+                        </div>
+                        {(ord.items || []).map((item, i) => (
+                          <div key={i} style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'var(--text3)', padding:'1px 0' }}>
+                            <span>{item.item_name} ×{item.quantity}</span>
+                            <span>{INR((parseFloat(item.subtotal) || 0) + (parseFloat(item.tax_amount) || 0))}</span>
+                          </div>
+                        ))}
+                        <div style={{ fontSize:10, color:'var(--text3)', marginTop:3 }}>
+                          {new Date(ord.created_at).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}
+                        </div>
+                      </div>
+                    ))}
+                    <div style={{ display:'flex', justifyContent:'space-between', fontSize:13, fontWeight:700,
+                      borderTop:'var(--bdr2)', paddingTop:6, marginTop:2, marginBottom:10 }}>
+                      <span>Food total</span>
+                      <span style={{ color:'var(--amber)' }}>{INR(foodDue)}</span>
+                    </div>
+                  </>
+                )}
+
+                {/* Grand total */}
+                <div style={{ display:'flex', justifyContent:'space-between', fontSize:20, fontWeight:900,
                   borderTop:'var(--bdr-solid)', paddingTop:10, marginTop:4 }}>
-                  <span>Balance Due</span>
-                  <span style={{ color: balanceDue > 0 ? 'var(--red)' : 'var(--green)' }}>
-                    {INR(balanceDue)}
+                  <span>Grand Total</span>
+                  <span style={{ color: grandTotal > 0 ? 'var(--red)' : 'var(--green)' }}>
+                    {INR(grandTotal)}
                   </span>
                 </div>
               </div>
             )
           }
 
-          {balanceDue === 0 && (
+          {grandTotal === 0 && (
             <div className="alert alert-info" style={{ marginBottom:14 }}>
               ✅ No balance due — advance covers the full stay.
             </div>
@@ -1464,22 +1544,22 @@ function SettleModal({ room, onClose, onDone }) {
           <div style={{ background:'var(--surface2)', borderRadius:'var(--r-md)', padding:'10px 14px',
             marginBottom:14, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <div style={{ fontSize:12, color:'var(--text3)' }}>
-              {confirmedNights} night{confirmedNights!==1?'s':''} ·
-              Advance {INR(advancePaid)} paid
+              {confirmedNights} night{confirmedNights!==1?'s':''} · Advance {INR(advancePaid)} paid
+              {foodDue > 0 && <span style={{ display:'block', color:'var(--text3)' }}>🍽️ Food orders: {INR(foodDue)}</span>}
             </div>
-            <div style={{ fontSize:20, fontWeight:900,
-              color: balanceDue > 0 ? 'var(--red)' : 'var(--green)' }}>
-              {INR(balanceDue)}
+            <div style={{ fontSize:22, fontWeight:900,
+              color: grandTotal > 0 ? 'var(--red)' : 'var(--green)' }}>
+              {INR(grandTotal)}
             </div>
           </div>
 
-          {balanceDue === 0 && (
+          {grandTotal === 0 && (
             <div className="alert alert-info" style={{ marginBottom:14 }}>
               ✅ No cash to collect — proceed to check out.
             </div>
           )}
 
-          {balanceDue > 0 && (
+          {grandTotal > 0 && (
             <>
               <Field label="Payment Mode">
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7 }}>
@@ -1510,7 +1590,7 @@ function SettleModal({ room, onClose, onDone }) {
             <button className="btn btn-ghost" onClick={() => setStep(1)}>← Back</button>
             <button className={`btn btn-primary${loading?' btn-loading':''}`}
               onClick={handleSettle} disabled={loading}>
-              {loading ? '' : (balanceDue > 0 ? `Collect ${INR(balanceDue)} & Check Out` : 'Confirm Check Out')}
+              {loading ? '' : (grandTotal > 0 ? `Collect ${INR(grandTotal)} & Check Out` : 'Confirm Check Out')}
             </button>
           </div>
         </>

@@ -42,9 +42,14 @@ router.get ('/public/comments',                  qrCtrl.getPublicComments);
 router.post('/public/comments',                  qrCtrl.addPublicComment);
 
 // Public Room QR — customer scans room QR to make service requests
-router.get ('/public/room/:qrToken',             roomCtrl.getRoomByQR);
-router.get ('/public/room/:qrToken/requests',    roomCtrl.getPublicRoomRequests);
-router.post('/public/room/:qrToken/requests',    roomCtrl.createPublicRoomRequest);
+router.get ('/public/room/:qrToken',                   roomCtrl.getRoomByQR);
+router.get ('/public/room/:qrToken/requests',          roomCtrl.getPublicRoomRequests);
+router.post('/public/room/:qrToken/requests',          roomCtrl.createPublicRoomRequest);
+router.get ('/public/room/:qrToken/orders',            roomCtrl.getPublicRoomOrders);
+// Room PIN session (no auth — same pattern as table PIN)
+router.get ('/public/room/:qrToken/status',            roomCtrl.getRoomStatus);
+router.post('/public/room/:qrToken/request-pin',       roomCtrl.requestRoomPin);
+router.post('/public/room/:qrToken/verify-pin',        roomCtrl.verifyRoomPin);
 
 // WhatsApp webhook (public — Meta calls this)
 router.get ('/webhook/whatsapp',  waCtrl.verifyWebhook);

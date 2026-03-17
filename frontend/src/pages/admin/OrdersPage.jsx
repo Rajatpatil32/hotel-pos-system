@@ -44,15 +44,8 @@ export default function OrdersPage({ createMode = false }) {
 
   const load = useCallback(async () => {
     try {
-      // Orders module only shows dine-in and takeaway orders.
-      // Room-service orders belong exclusively to the Rooms module.
-      const safeFilter = { ...filter };
-      if (!safeFilter.order_type || safeFilter.order_type === 'room-service') {
-        safeFilter.order_type = '';
-      }
-      const r = await api.orders(safeFilter);
-      // Double-filter client-side to ensure no room-service leaks through
-      setOrders((r.data || []).filter(o => o.order_type !== 'room-service'));
+      const r = await api.orders(filter);
+      setOrders(r.data || []);
     } catch (e) { toast(e.message, 'error'); }
     finally     { setLoading(false); }
   }, [filter]);
@@ -129,6 +122,7 @@ export default function OrdersPage({ createMode = false }) {
           <option value="">All Types</option>
           <option value="dine-in">Dine In</option>
           <option value="takeaway">Takeaway</option>
+          <option value="room-service">🏨 Room Service</option>
         </select>
         <input type="date" className="field-inp"
           style={{ flex:'1 1 130px', width:'auto', minWidth:0 }}
@@ -268,8 +262,12 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
   const [advancing,    setAdvancing]   = useState(false);
   const elapsed = Math.floor((Date.now() - new Date(o.created_at)) / 60000);
   const tColor  = elapsed < 10 ? 'var(--green)' : elapsed < 20 ? 'var(--amber)' : 'var(--red)';
-  const who     = o.guest_name
-    || (o.table_number ? `Table ${o.table_number}` : 'Takeaway');
+  const who = o.order_type === 'room-service'
+    ? (o.room_number ? `🏨 Room ${o.room_number}` : '🏨 Room Service')
+    : o.guest_name || (o.table_number ? `Table ${o.table_number}` : 'Takeaway');
+
+  // For room-service show guest name as subtitle if available
+  const guestSub = o.order_type === 'room-service' && o.guest_name ? o.guest_name : null;
 
   return (
     <div className={`order-card ${o.status}`}>
@@ -278,6 +276,7 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
           <div style={{ minWidth:0, flex:1 }}>
             <div className="order-num">{o.order_number}</div>
             <div className="order-cust">{who}</div>
+            {guestSub && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 1 }}>👤 {guestSub}</div>}
             <div className="order-meta">
               <Badge status={o.order_type}/>
               <Badge status={o.status}/>
@@ -389,9 +388,19 @@ function OrderCard({ order: o, onStatus, onInvoice, onPay, onApprove, onAssign, 
               style={{ flex:1, justifyContent:'center' }}>
               💬 Notes{showComments ? ' ▲' : ' ▼'}
             </button>
-            {o.payment_status === 'pending' && (
+            {o.payment_status === 'pending' && o.order_type !== 'room-service' && (
               <button className="btn btn-green btn-sm" onClick={onPay}
                 style={{ flex:1, justifyContent:'center' }}>💳 Pay</button>
+            )}
+            {o.order_type === 'room-service' && o.payment_status === 'room_charge' && (
+              <button onClick={onInvoice} style={{
+                flex:1, padding:'6px 10px', borderRadius:'var(--r-md)', fontSize:11,
+                fontWeight:700, color:'var(--amber)', background:'rgba(217,119,6,.08)',
+                border:'1px solid rgba(217,119,6,.20)', textAlign:'center',
+                cursor:'pointer', fontFamily:'inherit',
+              }}>
+                🏨 Added to Room Bill
+              </button>
             )}
             {o.status === 'awaiting_payment' && (
               <button onClick={onApprove} style={{

@@ -341,11 +341,19 @@ async function placePublicOrder(req, res) {
                             : (order_type === 'room-service' && !roomId) ? 'takeaway'
                             : order_type;
 
-        // Check if payment-before-order is required for QR orders
-        const paymentMode = await getQRPaymentMode(tid);
-        const requirePaymentFirst = paymentMode === 'before_order';
-        const initialStatus        = requirePaymentFirst ? 'awaiting_payment' : 'new';
-        const initialPaymentStatus = requirePaymentFirst ? 'awaiting_payment' : 'pending';
+        // Room-service orders are always charged to the room and settled at checkout.
+        // Never ask for immediate payment — payment_status starts as 'room_charge'.
+        let initialStatus, initialPaymentStatus;
+        if (safeOrderType === 'room-service') {
+          initialStatus        = 'new';
+          initialPaymentStatus = 'room_charge';
+        } else {
+          // Dine-in / takeaway: respect the hotel's QR payment mode setting
+          const paymentMode = await getQRPaymentMode(tid);
+          const requirePaymentFirst = paymentMode === 'before_order';
+          initialStatus        = requirePaymentFirst ? 'awaiting_payment' : 'new';
+          initialPaymentStatus = requirePaymentFirst ? 'awaiting_payment' : 'pending';
+        }
 
         const orderR = await client.query(
           `INSERT INTO orders (order_number, order_type, table_id, room_id, status, payment_status,
@@ -875,6 +883,7 @@ async function getTableStatus(req, res) {
            FROM orders o
            WHERE o.table_id=$1 AND o.tenant_id=$2
              AND o.status NOT IN ('completed','cancelled')
+             AND o.payment_status IN ('pending','awaiting_payment')
            ORDER BY o.created_at DESC LIMIT 1`,
           [table.id, tid]
         );
@@ -898,13 +907,13 @@ async function getTableStatus(req, res) {
           }
         });
       }
-      // No token or wrong token — table occupied, ask for PIN to re-enter
+      // Different person / no token — table is locked
       return res.json({
         success: true,
         data: {
-          status: 'pin_required',
+          status: 'locked',
           table_number: table.table_number,
-          message: 'This table is occupied. Enter your PIN to view your order status.',
+          message: 'This table is already booked.',
         }
       });
     }
@@ -1019,7 +1028,15 @@ async function verifyPin(req, res) {
 
     const table = tableR.rows[0];
 
-    // No PIN hash stored at all
+    // If session already active (someone else verified first)
+    if (table.pin_session_token) {
+      return res.status(403).json({
+        success: false,
+        error: 'This table has already been claimed by another guest.',
+      });
+    }
+
+    // No PIN hash stored
     if (!table.pin_hash) {
       return res.status(400).json({
         success: false,
@@ -1027,7 +1044,7 @@ async function verifyPin(req, res) {
       });
     }
 
-    // Verify PIN against stored hash
+    // Verify PIN
     const valid = await bcrypt.compare(pin.trim(), table.pin_hash);
     if (!valid) {
       return res.status(401).json({
@@ -1036,27 +1053,11 @@ async function verifyPin(req, res) {
       });
     }
 
-    // CASE A: Session already active — this is a returning guest (rescan/refresh)
-    // PIN is correct → just return the existing session token, don't regenerate
-    if (table.pin_session_token) {
-      return res.json({
-        success: true,
-        data: {
-          session_token: table.pin_session_token,
-          customer_name: table.session_customer_name,
-          table_number: table.table_number,
-          resuming: true,
-        }
-      });
-    }
-
-    // CASE B: First-time verify — activate session
-    // NOTE: pin_hash is intentionally kept (NOT set to NULL) so the guest
-    // can re-verify with the same PIN if they rescan or refresh later.
+    // PIN correct — activate session
     const sessionToken = uuidv4();
     await query(
       `UPDATE restaurant_tables
-       SET pin_session_token=$1
+       SET pin_session_token=$1, pin_hash=NULL
        WHERE id=$2 AND tenant_id=$3`,
       [sessionToken, table.id, tid]
     );
@@ -1067,7 +1068,6 @@ async function verifyPin(req, res) {
         session_token: sessionToken,
         customer_name: table.session_customer_name,
         table_number: table.table_number,
-        resuming: false,
       }
     });
   } catch (err) {

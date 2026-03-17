@@ -1,6 +1,9 @@
 const { query } = require('../config/database');
 const waService = require('../services/whatsappService');
 const { logger } = require('../utils/logger');
+const bcrypt = require('bcryptjs');
+const { v4: uuidv4 } = require('uuid');
+const emailService = require('../services/emailService');
 
 // ── List Rooms ─────────────────────────────────────────────
 async function getRooms(req, res) {
@@ -210,6 +213,7 @@ async function checkOut(req, res) {
         `UPDATE rooms SET status='vacant', guest_name=NULL, guest_phone=NULL,
            check_in_date=NULL, check_out_date=NULL,
            advance_payment=0, advance_payment_mode=NULL, advance_payment_ref=NULL, advance_paid_at=NULL,
+           pin_hash=NULL, pin_email=NULL, pin_session_token=NULL, session_guest_name=NULL,
            updated_at=NOW()
          WHERE id=$1 AND tenant_id = $2`,
         [req.params.id, req.tenantId]
@@ -308,15 +312,13 @@ async function getRoomByQR(req, res) {
 async function createPublicRoomRequest(req, res) {
   try {
     const { qrToken } = req.params;
-    const { category='general', priority='normal', title, description, customer_name } = req.body;
+    const { category='general', priority='normal', title, description, customer_name, session_token } = req.body;
 
     if (!title?.trim()) return res.status(422).json({ success:false, error:'Request title is required' });
 
-    // Find room by QR token
     const r = await query(
-      `SELECT rm.id, rm.room_number, rm.status, rm.tenant_id
-       FROM rooms rm
-       WHERE rm.qr_token = $1`,
+      `SELECT id, room_number, status, tenant_id, pin_session_token, session_guest_name
+       FROM rooms WHERE qr_token = $1`,
       [qrToken]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
@@ -325,11 +327,19 @@ async function createPublicRoomRequest(req, res) {
     if (room.status !== 'occupied')
       return res.status(422).json({ success:false, error:'This room is not currently occupied' });
 
+    // Enforce session token when room has an active PIN session
+    if (room.pin_session_token) {
+      if (!session_token || session_token !== room.pin_session_token) {
+        return res.status(403).json({ success:false, error:'Please verify your PIN first.', pin_required:true });
+      }
+    }
+
+    const guestName = room.session_guest_name || customer_name?.trim() || 'Guest';
+
     const req2 = await query(
       `INSERT INTO room_requests (room_id, category, priority, title, description, raised_by, tenant_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [room.id, category, priority, title.trim(), description?.trim()||null,
-       customer_name?.trim() || 'Guest', room.tenant_id]
+      [room.id, category, priority, title.trim(), description?.trim()||null, guestName, room.tenant_id]
     );
     res.status(201).json({ success:true, data:req2.rows[0], room_number:room.room_number });
   } catch(e) {
@@ -342,17 +352,26 @@ async function createPublicRoomRequest(req, res) {
 async function getPublicRoomRequests(req, res) {
   try {
     const { qrToken } = req.params;
+    const { session_token } = req.query;
+
     const r = await query(
-      `SELECT rm.id AS room_id, rm.room_number, rm.status
-       FROM rooms rm WHERE rm.qr_token = $1`,
+      `SELECT id AS room_id, room_number, status, pin_session_token
+       FROM rooms WHERE qr_token = $1`,
       [qrToken]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
     const room = r.rows[0];
 
+    // Enforce session token when room has an active PIN session
+    if (room.pin_session_token) {
+      if (!session_token || session_token !== room.pin_session_token) {
+        return res.status(403).json({ success:false, error:'Please verify your PIN to view requests.', pin_required:true });
+      }
+    }
+
     const requests = await query(
       `SELECT id, category, priority, title, description, status, raised_by, created_at, resolved_at
-       FROM room_requests WHERE room_id = $1 ORDER BY created_at DESC LIMIT 20`,
+       FROM room_requests WHERE room_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [room.room_id]
     );
     res.json({ success:true, data:requests.rows, room_number:room.room_number });
@@ -407,8 +426,280 @@ async function updateGuestInfo(req, res) {
   }
 }
 
+// ── Public: Get Room Status (PIN session check) ───────────────
+async function getRoomStatus(req, res) {
+  try {
+    const { qrToken } = req.params;
+    const { session_token } = req.query;
+
+    const r = await query(
+      `SELECT rm.id, rm.room_number, rm.room_type, rm.floor, rm.status,
+              rm.guest_name, rm.pin_session_token, rm.pin_hash, rm.pin_email,
+              rm.session_guest_name, rm.tenant_id,
+              t.name AS hotel_name, t.slug AS tenant_slug
+       FROM rooms rm
+       LEFT JOIN tenants t ON t.id = rm.tenant_id
+       WHERE rm.qr_token = $1`,
+      [qrToken]
+    );
+    if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
+    const room = r.rows[0];
+
+    if (room.status !== 'occupied') {
+      return res.json({ success:true, data:{ status:'vacant', room_number:room.room_number } });
+    }
+
+    // CASE 1: Active PIN session — validate token
+    if (room.pin_session_token) {
+      if (session_token && session_token === room.pin_session_token) {
+        // Valid session — fetch active orders for this room
+        const ordersR = await query(
+          `SELECT o.id, o.order_number, o.status, o.payment_status,
+                  o.total_amount, o.created_at
+           FROM orders o
+           WHERE o.room_id=$1 AND o.tenant_id=$2
+             AND o.status NOT IN ('completed','cancelled')
+           ORDER BY o.created_at DESC LIMIT 1`,
+          [room.id, room.tenant_id]
+        );
+        let activeOrder = null;
+        if (ordersR.rows.length) {
+          activeOrder = ordersR.rows[0];
+          const itemsR = await query(
+            'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
+            [activeOrder.id]
+          );
+          activeOrder.items = itemsR.rows;
+        }
+        return res.json({
+          success:true,
+          data:{
+            status:'session_active',
+            session_token: room.pin_session_token,
+            room_number: room.room_number,
+            room_type: room.room_type,
+            floor: room.floor,
+            guest_name: room.session_guest_name || room.guest_name,
+            hotel_name: room.hotel_name || process.env.HOTEL_NAME || 'Hotel',
+            active_order: activeOrder,
+          }
+        });
+      }
+      // No/wrong token — room occupied, ask for PIN
+      return res.json({
+        success:true,
+        data:{
+          status:'pin_required',
+          room_number: room.room_number,
+          message:'This room is occupied. Enter your PIN to access room services.',
+        }
+      });
+    }
+
+    // CASE 2: Occupied but no PIN session yet — first scan
+    return res.json({
+      success:true,
+      data:{
+        status:'available',
+        room_number: room.room_number,
+        room_type: room.room_type,
+        floor: room.floor,
+        hotel_name: room.hotel_name || process.env.HOTEL_NAME || 'Hotel',
+      }
+    });
+  } catch(e) {
+    logger.error('getRoomStatus:', e);
+    res.status(500).json({ success:false, error:'Failed to get room status' });
+  }
+}
+
+// ── Public: Request Room PIN ──────────────────────────────────
+async function requestRoomPin(req, res) {
+  try {
+    const { qrToken } = req.params;
+    const { email, name, phone } = req.body;
+
+    if (!email || !name)
+      return res.status(422).json({ success:false, error:'Name and email are required' });
+
+    const safeName  = String(name).trim().slice(0, 100);
+    const safeEmail = String(email).trim().slice(0, 200).toLowerCase();
+    const safePhone = String(phone || '').replace(/\D/g, '').slice(0, 20);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail))
+      return res.status(422).json({ success:false, error:'Valid email is required' });
+
+    const r = await query(
+      `SELECT id, room_number, status, tenant_id, pin_session_token, pin_email
+       FROM rooms WHERE qr_token = $1`,
+      [qrToken]
+    );
+    if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
+    const room = r.rows[0];
+
+    if (room.status !== 'occupied')
+      return res.status(422).json({ success:false, error:'This room is not currently occupied' });
+
+    // If session active and email doesn't match — reject
+    if (room.pin_session_token && room.pin_email && safeEmail !== room.pin_email) {
+      return res.status(403).json({
+        success:false,
+        error:'This room is registered under a different guest. Please contact the front desk.',
+      });
+    }
+
+    // Generate PIN and store hash (keep pin_hash alive for rescan re-verification)
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    const pinHash = await bcrypt.hash(pin, 10);
+
+    if (room.pin_session_token) {
+      // Re-send PIN for existing session (rescan flow)
+      await query(
+        `UPDATE rooms SET pin_hash=$1 WHERE id=$2`,
+        [pinHash, room.id]
+      );
+    } else {
+      // First-time setup
+      await query(
+        `UPDATE rooms
+         SET pin_hash=$1, pin_email=$2, session_guest_name=$3
+         WHERE id=$4`,
+        [pinHash, safeEmail, safeName, room.id]
+      );
+    }
+
+    // Get hotel name for email
+    const tenantR = await query('SELECT name FROM tenants WHERE id=$1', [room.tenant_id]).catch(() => ({ rows: [] }));
+    const hotelName = tenantR.rows[0]?.name || process.env.HOTEL_NAME || 'Hotel';
+
+    const result = await emailService.sendPinEmail(safeEmail, pin, `Room ${room.room_number}`, hotelName);
+
+    const response = {
+      success:true,
+      message: room.pin_session_token
+        ? 'PIN sent to your email. Enter it to access your room services.'
+        : 'PIN sent to your email. Use it to access room services.',
+      email_masked: safeEmail.replace(/^(.{2})(.*)(@.*)$/, '$1***$3'),
+      resuming: !!room.pin_session_token,
+    };
+    if (result?.fallback) response._dev_pin = pin;
+
+    res.json(response);
+  } catch(e) {
+    logger.error('requestRoomPin:', e);
+    res.status(500).json({ success:false, error:'Failed to send PIN. Please try again.' });
+  }
+}
+
+// ── Public: Verify Room PIN ───────────────────────────────────
+async function verifyRoomPin(req, res) {
+  try {
+    const { qrToken } = req.params;
+    const { pin } = req.body;
+
+    if (!pin || typeof pin !== 'string')
+      return res.status(422).json({ success:false, error:'PIN is required' });
+
+    const r = await query(
+      `SELECT id, room_number, pin_hash, pin_session_token, session_guest_name, tenant_id
+       FROM rooms WHERE qr_token = $1`,
+      [qrToken]
+    );
+    if (!r.rows.length) return res.status(404).json({ success:false, error:'Invalid QR code' });
+    const room = r.rows[0];
+
+    if (!room.pin_hash)
+      return res.status(400).json({ success:false, error:'No PIN request found. Please request a PIN first.' });
+
+    const valid = await bcrypt.compare(pin.trim(), room.pin_hash);
+    if (!valid)
+      return res.status(401).json({ success:false, error:'Incorrect PIN. Please check your email and try again.' });
+
+    // Returning guest (rescan) — return existing session token
+    if (room.pin_session_token) {
+      return res.json({
+        success:true,
+        data:{
+          session_token: room.pin_session_token,
+          guest_name: room.session_guest_name,
+          room_number: room.room_number,
+          resuming:true,
+        }
+      });
+    }
+
+    // First-time verify — activate session (keep pin_hash for future rescans)
+    const sessionToken = uuidv4();
+    await query(
+      `UPDATE rooms SET pin_session_token=$1 WHERE id=$2`,
+      [sessionToken, room.id]
+    );
+
+    res.json({
+      success:true,
+      data:{
+        session_token: sessionToken,
+        guest_name: room.session_guest_name,
+        room_number: room.room_number,
+        resuming:false,
+      }
+    });
+  } catch(e) {
+    logger.error('verifyRoomPin:', e);
+    res.status(500).json({ success:false, error:'PIN verification failed. Please try again.' });
+  }
+}
+
+// ── Public: Get food order history for a room (session-gated) ─
+async function getPublicRoomOrders(req, res) {
+  try {
+    const { qrToken } = req.params;
+    const { session_token } = req.query;
+
+    const r = await query(
+      `SELECT id, room_number, status, pin_session_token, tenant_id
+       FROM rooms WHERE qr_token = $1`,
+      [qrToken]
+    );
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Invalid QR code' });
+    const room = r.rows[0];
+
+    // Enforce session token
+    if (room.pin_session_token) {
+      if (!session_token || session_token !== room.pin_session_token) {
+        return res.status(403).json({ success: false, error: 'Please verify your PIN to view orders.', pin_required: true });
+      }
+    }
+
+    const ordersR = await query(
+      `SELECT o.id, o.order_number, o.status, o.payment_status,
+              o.total_amount, o.created_at
+       FROM orders o
+       WHERE o.room_id = $1 AND o.tenant_id = $2
+       ORDER BY o.created_at DESC LIMIT 20`,
+      [room.id, room.tenant_id]
+    );
+
+    // Attach items to each order
+    const orders = [];
+    for (const ord of ordersR.rows) {
+      const itemsR = await query(
+        'SELECT item_name, quantity, unit_price, subtotal, tax_amount FROM order_items WHERE order_id=$1 ORDER BY created_at',
+        [ord.id]
+      );
+      orders.push({ ...ord, items: itemsR.rows });
+    }
+
+    res.json({ success: true, data: orders });
+  } catch(e) {
+    logger.error('getPublicRoomOrders:', e);
+    res.status(500).json({ success: false, error: 'Failed to load order history' });
+  }
+}
+
 module.exports = {
   getRooms, createRoom, updateRoom, updateGuestInfo, deleteRoom,
   checkIn, checkOut, updateRoomStatus, getAllRoomDues,
   getRoomByQR, createPublicRoomRequest, getPublicRoomRequests,
+  getRoomStatus, requestRoomPin, verifyRoomPin, getPublicRoomOrders,
 };
