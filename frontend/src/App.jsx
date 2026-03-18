@@ -1,11 +1,9 @@
-import React from 'react';
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth }  from './context/AuthContext';
 import { useToast } from './context/ToastContext';
 import { useLang, LANGUAGES } from './context/LangContext';
 import { Clock }    from './components/shared';
 import { api }      from './utils/api';
-
 import LoginPage        from './pages/admin/LoginPage';
 import CustomerMenuPage from './pages/customer/CustomerMenuPage';
 import CustomerRoomPage from './pages/customer/customerroompage';
@@ -17,6 +15,11 @@ import ReportsPage      from './pages/admin/ReportsPage';
 import StaffPage        from './pages/admin/StaffPage';
 import SuperAdminApp    from './pages/super/SuperAdminApp';
 import HotelOpsPage     from './pages/admin/HotelOpsPage';
+import { BRAND, LOGO_TOPBAR, LOGO_LOGIN, LOGO_ICON, applyFavicons } from './utils/brand.jsx';
+import SuvidhaAI        from './components/shared/SuvidhaAI.jsx';
+
+/* Apply favicons after all imports */
+if (typeof document !== 'undefined') applyFavicons();
 
 /* ─── Route detection ───────────────────────────────────── */
 function detectMode() {
@@ -64,7 +67,7 @@ const PAGE_SUB = {
 };
 
 /* ─── Branded loader (self-contained CSS via <style>) ───── */
-function HotelLoader({ message = 'Netra POS' }) {
+function HotelLoader({ message = 'SuvidhaSetu' }) {
   return (
     <div style={{
       position:'fixed', inset:0,
@@ -116,6 +119,7 @@ function HotelLoader({ message = 'Netra POS' }) {
         color:'var(--text4)', fontSize:11, letterSpacing:3,
         textTransform:'uppercase', fontWeight:700,
       }}>{message}</div>
+
     </div>
   );
 }
@@ -464,16 +468,16 @@ function Shell({ user }) {
       const cnt = newOrds.length;
       setCount(prev => {
         if (cnt > prev && cnt > 0) {
-          document.title = `🔔 ${cnt} New Order${cnt>1?'s':''}! — Netra POS`;
-          setTimeout(() => { document.title = 'Netra POS'; }, 6000);
+          document.title = `🔔 ${cnt} New Order${cnt>1?'s':''}! | SuvidhaSetu`;
+          setTimeout(() => { document.title = 'SuvidhaSetu'; }, 6000);
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
           toast.native(
-            `🔔 ${cnt} New Order${cnt > 1 ? 's' : ''} — Netra POS`,
+            `🔔 ${cnt} New Order${cnt > 1 ? 's' : ''} | SuvidhaSetu`,
             `You have ${cnt} new order${cnt > 1 ? 's' : ''} waiting for action.`,
             'new-orders'
           );
         } else if (cnt === 0) {
-          document.title = 'Netra POS';
+          document.title = 'SuvidhaSetu';
         }
         return cnt;
       });
@@ -508,10 +512,8 @@ function Shell({ user }) {
       {/* ── Topbar ── */}
       <div className="topbar">
         <div className="topbar-brand">
-          <div className="brand-crest">🏨</div>
-          <div className="brand-text">
-            <div className="brand-name">{user.tenant_name || 'Netra POS'}</div>
-            <div className="brand-sub">Hotel Management</div>
+          <div className="brand-crest" style={{background:'#fff',borderRadius:8,padding:'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
+            <img src={LOGO_TOPBAR.src} alt="SuvidhaSetu" width={LOGO_TOPBAR.width} height={LOGO_TOPBAR.height} style={{objectFit:'contain',display:'block'}}/>
           </div>
         </div>
 
@@ -828,7 +830,7 @@ function Shell({ user }) {
               Sign out?
             </div>
             <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22 }}>
-              You'll need to log in again to access Netra POS.
+              You'll need to log in again to access SuvidhaSetu.
             </div>
             <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
               <button className="btn btn-ghost" onClick={() => setShowSignOut(false)}>
@@ -841,6 +843,9 @@ function Shell({ user }) {
           </div>
         </div>
       )}
+
+      {/* ── Suvidha AI global chatbot (admin + manager only) ── */}
+      <SuvidhaAI />
     </div>
   );
 }

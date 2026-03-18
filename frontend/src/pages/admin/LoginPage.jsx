@@ -1,3 +1,4 @@
+import { LOGO_LOGIN } from '../../utils/brand.jsx';
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -43,9 +44,10 @@ export default function LoginPage() {
       {/* ── Left dark hero panel ── */}
       <div className="login-panel-left">
         <div className="login-left-inner">
-          <div className="login-logo">
-            <div className="login-logo-mark">🏨</div>
-            <span className="login-logo-text">Netra POS</span>
+          <div className="login-logo" style={{marginBottom:40}}>
+            <div style={{background:'#fff',borderRadius:10,padding:'5px 10px',display:'inline-flex',alignItems:'center',justifyContent:'center',boxShadow:'0 2px 12px rgba(0,87,255,.18)'}}>
+              <img src={LOGO_LOGIN.src} alt="SuvidhaSetu" width={LOGO_LOGIN.width} height={LOGO_LOGIN.height} style={{objectFit:'contain',display:'block'}}/>
+            </div>
           </div>
 
           <h1 className="login-hero">

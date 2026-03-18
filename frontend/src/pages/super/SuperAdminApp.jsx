@@ -1184,7 +1184,7 @@ function LoginPage() {
           <form onSubmit={submit}>
             <div style={{ marginBottom:14 }}>
               <label style={{ display:'block', fontSize:10, fontWeight:700, color:'rgba(255,255,255,.4)', textTransform:'uppercase', letterSpacing:1.5, marginBottom:6 }}>Email</label>
-              <input value={email} onChange={e=>setEmail(e.target.value)} type="email" placeholder="super@netrapos.com" style={inp()}
+              <input value={email} onChange={e=>setEmail(e.target.value)} type="email" placeholder="super@suvidhaSetu.in" style={inp()}
                 onFocus={e=>e.target.style.borderColor=C.blue} onBlur={e=>e.target.style.borderColor='rgba(255,255,255,.12)'}/>
             </div>
             <div style={{ marginBottom:20 }}>
