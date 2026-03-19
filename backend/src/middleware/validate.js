@@ -84,7 +84,7 @@ const createRoomValidator = [
   body('room_number').trim().notEmpty().withMessage('Room number required').isLength({ max: 20 }),
   body('floor').optional().isInt({ min: 0, max: 200 }).withMessage('Floor must be 0–200'),
   body('rate_per_night').optional().isFloat({ min: 0 }).withMessage('Rate must be >= 0'),
-  body('room_type').optional().isIn(['standard','deluxe','suite','executive']).withMessage('Invalid room_type'),
+  body('room_type').optional().isIn(['standard','deluxe','suite','executive','villa']).withMessage('Invalid room_type'),
   handleValidation,
 ];
 

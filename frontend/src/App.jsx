@@ -13,6 +13,8 @@ import MenuPage         from './pages/admin/MenuPage';
 import RoomsPage        from './pages/admin/RoomsPage';
 import ReportsPage      from './pages/admin/ReportsPage';
 import StaffPage        from './pages/admin/StaffPage';
+import StaffPortalPage  from './pages/admin/StaffPortalPage';
+import BulkImportPage   from './pages/admin/BulkImportPage';
 import SuperAdminApp    from './pages/super/SuperAdminApp';
 import HotelOpsPage     from './pages/admin/HotelOpsPage';
 import { BRAND, LOGO_TOPBAR, LOGO_LOGIN, LOGO_ICON, applyFavicons } from './utils/brand.jsx';
@@ -39,77 +41,99 @@ function buildNav(role, features = {}) {
   const hasRooms   = features.rooms   !== false;
   const hasReports = features.reports !== false;
   return [
-    { key:'dashboard', icon:'⚡', roles:['admin','manager'],            show:true        },
-    { key:'orders',    icon:'📋', roles:['admin','manager','staff'],    show:hasOrders   },
-    { key:'menu',      icon:'🍴', roles:['admin','manager'],             show:hasOrders   },
-    { key:'rooms',     icon:'🏨', roles:['admin','manager'],             show:hasRooms    },
-    { key:'ops',       icon:'📋', roles:['admin','manager'],             show:true        },
-    { key:'reports',   icon:'📊', roles:['admin','manager'],             show:hasReports  },
-    { key:'staff',     icon:'👥', roles:['admin','manager'],             show:true        },
+    { key:'dashboard', icon:'⚡',  roles:['admin','manager'],                        show:true        },
+    { key:'orders',    icon:'📋',  roles:['admin','manager','cashier'],              show:hasOrders   },
+    { key:'menu',      icon:'🍴',  roles:['admin','manager'],                        show:hasOrders   },
+    { key:'rooms',     icon:'🏨',  roles:['admin','manager','cashier'],              show:hasRooms    },
+    { key:'ops',       icon:'📊',  roles:['admin','manager'],                        show:true        },
+    { key:'reports',   icon:'📈',  roles:['admin','manager'],                        show:hasReports  },
+    { key:'staff',     icon:'👥',  roles:['admin','manager'],                        show:true        },
+    { key:'import',    icon:'📥',  roles:['admin','manager'],                        show:true        },
   ].filter(i => i.roles.includes(role) && i.show);
 }
 
 /* ─── Page info (lang-aware) ─────────────────────────────── */
-const PAGE_ICONS = { dashboard:'⚡', orders:'📋', menu:'🍴', rooms:'🏨', ops:'📋', reports:'📊', staff:'👥' };
+const PAGE_ICONS = { dashboard:'⚡', orders:'📋', menu:'🍴', rooms:'🏨', ops:'📊', reports:'📈', staff:'👥', import:'📥' };
 const PAGE_SUB = {
   en: {
-    dashboard:'Live operations overview', orders:'Manage all orders & tables',
-    menu:'Items, categories & stock',     rooms:'Check-in, checkout & ledger',
-    ops:'Hotel operations history & tracking',
-    reports:'Sales, GST & analytics',     staff:'User accounts & access',
+    dashboard:'Live operations — orders, rooms & revenue at a glance',
+    orders:   'View, create & manage orders · search by order #, guest or item',
+    menu:     'Menu items, categories & stock levels',
+    rooms:    'Check-in, checkout, ledger & housekeeping',
+    ops:      'Hotel operations history & activity log',
+    reports:  'Sales reports, GST summary & analytics',
+    staff:    'Staff accounts, login access & task assignments',
+    import:   'Bulk import menu items or rooms from CSV, PDF or image',
   },
   hi: {
-    dashboard:'लाइव ऑपरेशन ओवरव्यू',       orders:'सभी ऑर्डर और टेबल प्रबंधित करें',
-    menu:'आइटम, श्रेणियां और स्टॉक',        rooms:'चेक-इन, चेकआउट और लेजर',
-    ops:'होटल संचालन इतिहास और ट्रैकिंग',
-    reports:'बिक्री, GST और विश्लेषण',      staff:'उपयोगकर्ता खाते और पहुंच',
+    dashboard:'लाइव ऑपरेशन — ऑर्डर, कमरे और रेवेन्यू एक नज़र में',
+    orders:   'सभी ऑर्डर देखें, बनाएं और प्रबंधित करें',
+    menu:     'मेनू आइटम, श्रेणियां और स्टॉक स्तर',
+    rooms:    'चेक-इन, चेकआउट, लेजर और हाउसकीपिंग',
+    ops:      'होटल संचालन इतिहास और ट्रैकिंग',
+    reports:  'बिक्री रिपोर्ट, GST सारांश और विश्लेषण',
+    staff:    'स्टाफ खाते, लॉगिन एक्सेस और कार्य',
+    import:   'CSV, PDF या इमेज से मेनू या कमरे आयात करें',
   },
 };
 
-/* ─── Branded loader (self-contained CSS via <style>) ───── */
-function HotelLoader({ message = 'SuvidhaSetu' }) {
+/* ─── Branded Logo Loader (uses favicon logo) ────────────── */
+function HotelLoader({ message = 'Loading…' }) {
   return (
     <div style={{
       position:'fixed', inset:0,
       background:'var(--bg)',
       display:'flex', flexDirection:'column',
       alignItems:'center', justifyContent:'center',
-      gap:20, zIndex:9999,
+      gap:24, zIndex:9999,
     }}>
       <style>{`
-        @keyframes _spin  { to { transform:rotate(360deg); } }
-        @keyframes _pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.9)} }
-        @keyframes _dot   { 0%,80%,100%{transform:scale(.5);opacity:.3} 40%{transform:scale(1);opacity:1} }
-        ._ring { animation: _spin 1.2s linear infinite; }
-        ._icon { animation: _pulse 2s ease-in-out infinite; }
-        ._d1   { animation: _dot 1.4s ease-in-out 0s   infinite; }
-        ._d2   { animation: _dot 1.4s ease-in-out .2s  infinite; }
-        ._d3   { animation: _dot 1.4s ease-in-out .4s  infinite; }
+        @keyframes _logoFloat {
+          0%,100% { transform:translateY(0) scale(1);   filter:drop-shadow(0 0 18px rgba(0,87,255,.50)); }
+          50%      { transform:translateY(-8px) scale(1.04); filter:drop-shadow(0 0 32px rgba(0,87,255,.80)); }
+        }
+        @keyframes _ringRotate { to { stroke-dashoffset: -502; } }
+        @keyframes _dotBounce {
+          0%,80%,100% { transform:scale(.45); opacity:.3; }
+          40%          { transform:scale(1);   opacity:1;  }
+        }
+        ._logoFloat  { animation: _logoFloat  2.4s ease-in-out infinite; }
+        ._ring       { animation: _ringRotate 1.4s linear infinite; }
+        ._d1 { animation: _dotBounce 1.4s ease-in-out 0s   infinite; }
+        ._d2 { animation: _dotBounce 1.4s ease-in-out .2s  infinite; }
+        ._d3 { animation: _dotBounce 1.4s ease-in-out .4s  infinite; }
       `}</style>
 
-      {/* Ring + icon */}
-      <div style={{ position:'relative', width:88, height:88 }}>
-        <svg className="_ring" width="88" height="88" viewBox="0 0 88 88"
+      {/* Spinning ring + floating logo */}
+      <div style={{ position:'relative', width:100, height:100, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        {/* Outer ring */}
+        <svg width="100" height="100" viewBox="0 0 100 100"
           style={{ position:'absolute', top:0, left:0 }}>
-          <circle cx="44" cy="44" r="36" fill="none"
+          <circle cx="50" cy="50" r="46" fill="none"
             stroke="rgba(0,87,255,.10)" strokeWidth="5"/>
-          <circle cx="44" cy="44" r="36" fill="none"
+          <circle cx="50" cy="50" r="46" fill="none"
             stroke="#0057FF" strokeWidth="5"
-            strokeLinecap="round" strokeDasharray="70 156"/>
+            strokeLinecap="round"
+            strokeDasharray="80 210"
+            className="_ring"/>
         </svg>
-        <div className="_icon" style={{
-          position:'absolute', inset:0,
-          display:'flex', alignItems:'center', justifyContent:'center',
-          fontSize:30,
-          filter:'drop-shadow(0 0 14px rgba(0,87,255,.60))',
-        }}>🏨</div>
+        {/* Logo image floating inside */}
+        <img
+          src={LOGO_ICON.src}
+          alt="SuvidhaSetu"
+          width={LOGO_ICON.width}
+          height={LOGO_ICON.height}
+          className="_logoFloat"
+          style={{ objectFit:'contain', display:'block' }}
+        />
       </div>
 
-      {/* Dots */}
-      <div style={{ display:'flex', gap:7 }}>
+      {/* Bouncing dots */}
+      <div style={{ display:'flex', gap:8 }}>
         {['_d1','_d2','_d3'].map(c => (
           <div key={c} className={c} style={{
-            width:7, height:7, borderRadius:'50%', background:'#0057FF',
+            width:8, height:8, borderRadius:'50%',
+            background:'#0057FF',
           }}/>
         ))}
       </div>
@@ -119,7 +143,6 @@ function HotelLoader({ message = 'SuvidhaSetu' }) {
         color:'var(--text4)', fontSize:11, letterSpacing:3,
         textTransform:'uppercase', fontWeight:700,
       }}>{message}</div>
-
     </div>
   );
 }
@@ -353,7 +376,65 @@ function HotelApp() {
   const { user, loading } = useAuth();
   if (loading) return <HotelLoader />;
   if (!user)   return <LoginPage />;
+  // Staff role gets a dedicated task portal — no access to admin shell
+  if (user.role === 'staff') return <StaffPortal user={user} />;
   return <Shell user={user} />;
+}
+
+/* ─── Staff Portal wrapper (minimal shell for staff role) ── */
+function StaffPortal({ user }) {
+  const { logout } = useAuth();
+  const [showSignOut, setShowSignOut] = React.useState(false);
+  return (
+    <div style={{ minHeight:'100vh', background:'var(--bg)' }}>
+      {/* Minimal topbar */}
+      <div style={{
+        position:'sticky', top:0, zIndex:100,
+        background:'var(--surface)', borderBottom:'1px solid rgba(0,87,255,.08)',
+        padding:'10px 16px', display:'flex', alignItems:'center', gap:10,
+        boxShadow:'0 2px 8px rgba(0,0,0,.06)',
+      }}>
+        <div style={{ flex:1, fontWeight:800, fontSize:14, color:'var(--blue-ult)' }}>
+          📋 My Tasks
+        </div>
+        <div style={{ fontSize:12, color:'var(--text3)' }}>
+          {user.name}
+        </div>
+        <button
+          onClick={() => setShowSignOut(true)}
+          style={{
+            padding:'5px 12px', borderRadius:7, border:'1px solid rgba(220,38,38,.20)',
+            background:'rgba(220,38,38,.05)', color:'var(--red)',
+            fontSize:11, fontWeight:700, cursor:'pointer', fontFamily:'inherit',
+          }}>
+          🚪 Sign Out
+        </button>
+      </div>
+
+      <StaffPortalPage />
+
+      {showSignOut && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
+          zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'#FFFFFF', border:'1px solid rgba(224,85,85,.25)',
+            borderRadius:16, padding:28, maxWidth:320, width:'100%', textAlign:'center',
+            boxShadow:'0 20px 60px rgba(0,0,0,.7)' }}>
+            <div style={{ fontSize:36, marginBottom:10 }}>🚪</div>
+            <div style={{ fontSize:15, fontWeight:800, color:'var(--text)', marginBottom:6 }}>
+              Sign out?
+            </div>
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:20 }}>
+              You'll need to log in again to see your tasks.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setShowSignOut(false)}>Stay</button>
+              <button className="btn btn-danger" onClick={() => { setShowSignOut(false); logout(); }}>Sign Out</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /* ─── Shell ──────────────────────────────────────────────── */
@@ -389,7 +470,7 @@ function LangSwitcher({ lang, setLanguage }) {
           position:'absolute', top:'calc(100% + 7px)', right:0,
           background:'var(--surface)', border:'1px solid #E2E8FF',
           borderRadius:10, boxShadow:'0 8px 32px rgba(0,14,60,.12)',
-          minWidth:155, zIndex:9999, overflow:'hidden',
+          minWidth:155, width:'max-content', maxWidth:'calc(100vw - 20px)', zIndex:9999, overflow:'hidden',
           animation:'slideUp .15s ease',
         }}>
           {Object.entries(LANGUAGES).map(([code, info]) => (
@@ -556,7 +637,7 @@ function Shell({ user }) {
                   style={{ position:'fixed', inset:0, zIndex:199 }} />
                 <div style={{
                   position:'absolute', top:'calc(100% + 8px)', right:0,
-                  width:360, maxHeight:500,
+                  width:'min(360px, calc(100vw - 20px))', maxHeight:'min(500px, calc(100dvh - var(--top) - 80px))',
                   display:'flex', flexDirection:'column',
                   background:'var(--surface)', border:'1px solid var(--bdr-solid)',
                   borderRadius:14, boxShadow:'0 8px 32px rgba(10,18,37,.35)',
@@ -743,7 +824,7 @@ function Shell({ user }) {
           </div>
 
           <button className="sign-out-btn" onClick={() => setShowSignOut(true)}>
-            🚪 {t('signOut')}
+            🚪 <span className="sign-out-label">{t('signOut')}</span>
           </button>
         </div>
       </div>
@@ -759,7 +840,8 @@ function Shell({ user }) {
           {navItems.map(item => (
             <div key={item.key}
               className={`nav-item${page === item.key ? ' active' : ''}`}
-              onClick={() => setPage(item.key)}>
+              onClick={() => setPage(item.key)}
+              title={PAGE_SUB.en[item.key] || item.key}>
               <span className="nav-icon">{item.icon}</span>
               <span>{t(item.key)}</span>
               {item.key === 'orders' && newCount > 0 && (
@@ -776,6 +858,9 @@ function Shell({ user }) {
                 <div style={{ color:'var(--blue-ult)', marginTop:2, fontSize:9,
                   textTransform:'uppercase', letterSpacing:1 }}>{user.plan}</div>
               )}
+              <div style={{ marginTop:6, fontSize:9, color:'var(--text4)', lineHeight:1.7 }}>
+                <div>Ctrl+K · search</div>
+              </div>
             </div>
           </div>
         </nav>
@@ -800,6 +885,7 @@ function Shell({ user }) {
           {page === 'reports'   && features.reports !== false && <ReportsPage />}
           {page === 'staff'     && <StaffPage />}
           {page === 'ops'       && <HotelOpsPage />}
+          {page === 'import'    && <BulkImportPage />}
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 import { LOGO_LOGIN } from '../../utils/brand.jsx';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useLang, LANGUAGES } from '../../context/LangContext';
@@ -13,10 +13,20 @@ export default function LoginPage() {
   const [show,  setShow]  = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [capsLock, setCapsLock] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+
+  // Detect Caps Lock
+  useEffect(() => {
+    const onKey = (e) => setCapsLock(e.getModifierState?.('CapsLock') ?? false);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keyup', onKey); window.removeEventListener('keydown', onKey); };
+  }, []);
 
   const TX = {
-    en: { tag:'Staff Portal', title:'Welcome back', sub:'Sign in to manage your hotel', emailLbl:'Email address', passLbl:'Password', btn:'Sign in', errReq:'Email and password required', errFail:'Invalid credentials' },
-    hi: { tag:'स्टाफ पोर्टल', title:'वापस स्वागत है', sub:'अपना होटल मैनेज करें', emailLbl:'ईमेल', passLbl:'पासवर्ड', btn:'साइन इन', errReq:'ईमेल और पासवर्ड आवश्यक', errFail:'गलत क्रेडेंशियल' },
+    en: { tag:'Staff Portal', title:'Welcome back', sub:'Sign in to manage your hotel', emailLbl:'Email address', passLbl:'Password', btn:'Sign in', errReq:'Please enter your email and password', errFail:'Incorrect email or password' },
+    hi: { tag:'स्टाफ पोर्टल', title:'वापस स्वागत है', sub:'अपना होटल मैनेज करें', emailLbl:'ईमेल', passLbl:'पासवर्ड', btn:'साइन इन', errReq:'ईमेल और पासवर्ड आवश्यक', errFail:'गलत ईमेल या पासवर्ड' },
   };
   const tx = TX[lang] || TX.en;
 
@@ -28,6 +38,7 @@ export default function LoginPage() {
       const u = await login(email.trim(), pass);
       toast(lang === 'hi' ? `स्वागत है, ${u.name}!` : `Welcome back, ${u.name}!`, 'success');
     } catch (err) {
+      setAttempts(a => a + 1);
       setError(err.message || tx.errFail);
     } finally { setLoading(false); }
   }
@@ -91,17 +102,25 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} noValidate>
               <div className="field">
                 <label className="field-label">{tx.emailLbl}</label>
-                <input className="field-inp" type="email"
-                  value={email} onChange={e => setEmail(e.target.value)}
+                <input className={`field-inp${error && !pass ? ' field-error' : ''}`} type="email"
+                  value={email} onChange={e => { setEmail(e.target.value); setError(''); }}
                   autoComplete="email" placeholder="staff@hotel.com"
                   disabled={loading} autoFocus />
               </div>
 
               <div className="field">
-                <label className="field-label">{tx.passLbl}</label>
+                <label className="field-label" style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                  <span>{tx.passLbl}</span>
+                  {capsLock && !show && (
+                    <span style={{ fontSize:10, color:'#b45309', fontWeight:700, background:'rgba(224,160,48,.10)', padding:'1px 6px', borderRadius:4 }}>
+                      ⚠ Caps Lock is ON
+                    </span>
+                  )}
+                </label>
                 <div style={{ position:'relative' }}>
-                  <input className="field-inp" type={show ? 'text' : 'password'}
-                    value={pass} onChange={e => setPass(e.target.value)}
+                  <input className={`field-inp${error && pass ? ' field-error' : ''}`}
+                    type={show ? 'text' : 'password'}
+                    value={pass} onChange={e => { setPass(e.target.value); setError(''); }}
                     autoComplete="current-password" placeholder="••••••••"
                     disabled={loading} style={{ paddingRight:46 }} />
                   <button type="button" onClick={() => setShow(v => !v)}
@@ -112,8 +131,15 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div style={{ background:'#FFF4F4', border:'1px solid rgba(220,38,38,.2)', borderRadius:8, padding:'10px 13px', marginBottom:14, color:'var(--red)', fontSize:12, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>
-                  ⚠️ {error}
+                <div style={{ background:'#FFF4F4', border:'1px solid rgba(220,38,38,.2)', borderRadius:8, padding:'10px 13px', marginBottom:14, color:'var(--red)', fontSize:12, fontWeight:600 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom: attempts >= 2 ? 6 : 0 }}>
+                    ⚠️ {error}
+                  </div>
+                  {attempts >= 2 && (
+                    <div style={{ fontSize:11, color:'#7f1d1d', paddingLeft:22, lineHeight:1.6 }}>
+                      Check that your email is correct and Caps Lock is off. Contact your administrator if you've forgotten your password.
+                    </div>
+                  )}
                 </div>
               )}
 

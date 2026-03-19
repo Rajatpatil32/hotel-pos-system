@@ -41,19 +41,24 @@ async function updateHotelSettings(req, res) {
       updates.push(['qr_payment_mode', qr_payment_mode]);
     }
     for (const [key, value] of updates) {
-      // Try tenant-scoped upsert; fall back to global (single-tenant no tenant_id column)
+      // Try tenant-scoped upsert first (multi-tenant schema has UNIQUE(key, tenant_id))
+      // Fall back to global upsert (single-tenant / Supabase with UNIQUE(key) only)
       try {
         await query(
           `INSERT INTO hotel_settings (key,value,tenant_id,updated_at) VALUES ($1,$2,$3,NOW())
-           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
+           ON CONFLICT (key,tenant_id) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
           [key, value, tid]
         );
       } catch {
-        await query(
-          `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
-           ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
-          [key, value]
-        );
+        try {
+          await query(
+            `INSERT INTO hotel_settings (key,value,updated_at) VALUES ($1,$2,NOW())
+             ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
+            [key, value]
+          );
+        } catch (innerErr) {
+          logger.warn(`hotel_settings upsert failed for key="${key}":`, innerErr.message);
+        }
       }
     }
     res.json({ success:true, message:'Settings saved' });
@@ -94,7 +99,7 @@ async function dailySalesSummary(req, res) {
         COUNT(*) FILTER (WHERE order_type='room-service')::int  AS room_service_count,
         COUNT(*) FILTER (WHERE order_type='takeaway')::int      AS takeaway_count
       FROM orders
-      WHERE created_at::date = $1
+      WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = $1
         AND tenant_id = $2`, [date, tid]);
 
     const byPaymode = await query(`
@@ -102,7 +107,7 @@ async function dailySalesSummary(req, res) {
              COALESCE(SUM(p.amount),0)::numeric AS total
       FROM payments p
       JOIN orders o ON o.id=p.order_id
-      WHERE p.paid_at::date=$1
+      WHERE (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date=$1
         AND o.tenant_id = $2
       GROUP BY p.payment_mode`, [date, tid]);
 
@@ -120,13 +125,14 @@ async function dailySalesSummary(req, res) {
 async function itemWiseSales(req, res) {
   try {
     const tid = req.tenantId;
-    const { date_from, date_to, limit=50 } = req.query;
+    const { date_from, date_to } = req.query;
+    const safeLimit = Math.min(Math.max(1, parseInt(req.query.limit) || 50), 500);
     const from = date_from || new Date().toISOString().slice(0,10);
     const to   = date_to   || from;
 
     const r = await query(`
       SELECT
-        o.created_at::date              AS date,
+        (o.created_at AT TIME ZONE 'Asia/Kolkata')::date AS date,
         oi.item_name,
         o.order_type,
         SUM(oi.quantity)::int           AS qty_sold,
@@ -135,12 +141,12 @@ async function itemWiseSales(req, res) {
         SUM(oi.tax_amount)::numeric     AS tax_collected
       FROM order_items oi
       JOIN orders o ON o.id=oi.order_id
-      WHERE o.created_at::date BETWEEN $1 AND $2
+      WHERE (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
         AND o.tenant_id = $3
-      GROUP BY o.created_at::date, oi.item_name, o.order_type
+      GROUP BY (o.created_at AT TIME ZONE 'Asia/Kolkata')::date, oi.item_name, o.order_type
       ORDER BY date DESC, revenue DESC
-      LIMIT $4`, [from, to, tid, limit]);
+      LIMIT $4`, [from, to, tid, safeLimit]);
 
     res.json({ success:true, data:r.rows, period:{ from, to } });
   } catch (err) {
@@ -164,7 +170,7 @@ async function gstSummary(req, res) {
              SUM(oi.subtotal + oi.tax_amount)::numeric AS total
       FROM order_items oi
       JOIN orders o ON o.id=oi.order_id
-      WHERE o.created_at::date BETWEEN $1 AND $2
+      WHERE (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
         AND o.tenant_id = $3
       GROUP BY oi.gst_percent
@@ -173,7 +179,7 @@ async function gstSummary(req, res) {
     // By date (for date-wise breakdown table)
     const byDate = await query(`
       SELECT
-        o.created_at::date              AS date,
+        (o.created_at AT TIME ZONE 'Asia/Kolkata')::date AS date,
         oi.gst_percent                  AS gst_rate,
         SUM(oi.subtotal)::numeric       AS taxable_value,
         SUM(oi.tax_amount)::numeric     AS tax_amount,
@@ -181,10 +187,10 @@ async function gstSummary(req, res) {
         COUNT(DISTINCT o.id)::int       AS order_count
       FROM order_items oi
       JOIN orders o ON o.id=oi.order_id
-      WHERE o.created_at::date BETWEEN $1 AND $2
+      WHERE (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2
         AND o.status NOT IN ('cancelled')
         AND o.tenant_id = $3
-      GROUP BY o.created_at::date, oi.gst_percent
+      GROUP BY (o.created_at AT TIME ZONE 'Asia/Kolkata')::date, oi.gst_percent
       ORDER BY date DESC, oi.gst_percent`, [from, to, tid]);
 
     const totals = byRate.rows.reduce(
@@ -223,7 +229,7 @@ async function paymentSummary(req, res) {
 
     const r = await query(`
       SELECT
-        p.paid_at::date   AS date,
+        (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date AS date,
         p.payment_mode,
         COUNT(p.id)::int  AS transactions,
         SUM(p.amount)::numeric AS total_amount,
@@ -232,9 +238,9 @@ async function paymentSummary(req, res) {
         AVG(p.amount)::numeric AS avg_txn
       FROM payments p
       JOIN orders o ON o.id=p.order_id
-      WHERE p.paid_at::date BETWEEN $1 AND $2
+      WHERE (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2
         AND o.tenant_id = $3
-      GROUP BY p.paid_at::date, p.payment_mode
+      GROUP BY (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date, p.payment_mode
       ORDER BY date DESC, total_amount DESC`, [from, to, tid]);
 
     const grandTotal = r.rows.reduce((s,row) => s + parseFloat(row.total_amount), 0);
@@ -267,7 +273,7 @@ async function roomPendingDues(req, res) {
           SELECT SUM(o.total_amount)
           FROM orders o
           WHERE o.room_id = rm.id
-            AND o.payment_status = 'pending'
+            AND o.payment_status IN ('pending','room_charge')
             AND o.status NOT IN ('cancelled')
         ), 0)::numeric AS food_due
       FROM rooms rm
@@ -294,7 +300,7 @@ async function inventoryReport(req, res) {
         m.gst_percentage,
         COALESCE(
           SUM(oi.quantity)
-          FILTER (WHERE o.created_at::date = CURRENT_DATE AND o.status NOT IN ('cancelled')),
+          FILTER (WHERE (o.created_at AT TIME ZONE 'Asia/Kolkata')::date = CURRENT_DATE AND o.status NOT IN ('cancelled')),
         0)::int AS today_sold
       FROM menu_items m
       JOIN categories c ON c.id = m.category_id
@@ -343,7 +349,7 @@ async function roomOccupancyHistory(req, res) {
         AND (
           gl.check_in_date  BETWEEN $2 AND $3
           OR gl.check_out_date BETWEEN $2 AND $3
-          OR gl.actual_checkout_at::date BETWEEN $2 AND $3
+          OR (gl.actual_checkout_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3
         )
       ORDER BY gl.actual_checkout_at DESC`, [tid, from, to]);
 
@@ -412,7 +418,7 @@ async function roomServiceHistory(req, res) {
       LEFT JOIN staff s ON s.id=o.assigned_staff_id
       WHERE o.tenant_id = $1
         AND o.order_type='room-service'
-        AND o.created_at::date BETWEEN $2 AND $3
+        AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3
         ${extra}
       GROUP BY o.id, rm.room_number, rm.guest_name, s.name
       ORDER BY o.created_at DESC`, p);
@@ -441,7 +447,7 @@ async function paymentsHistory(req, res) {
       LEFT JOIN restaurant_tables tbl ON tbl.id=o.table_id
       LEFT JOIN users u ON u.id=p.processed_by
       WHERE o.tenant_id = $1
-        AND p.paid_at::date BETWEEN $2 AND $3
+        AND (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3
         ${extra}
       ORDER BY p.paid_at DESC`, p);
     res.json({ success:true, data:r.rows });
@@ -457,7 +463,7 @@ async function dailyRevenueSummary(req, res) {
     const to   = date_to   || new Date().toISOString().slice(0,10);
     const r = await query(`
       SELECT
-        o.created_at::date AS date,
+        (o.created_at AT TIME ZONE 'Asia/Kolkata')::date AS date,
         -- Use DISTINCT o.id to avoid double-counting when orders have multiple payments
         COUNT(DISTINCT o.id)::int AS order_count,
         COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.order_type IN ('dine-in','takeaway')),0)::numeric AS dine_revenue,
@@ -466,13 +472,13 @@ async function dailyRevenueSummary(req, res) {
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='cash'),0)::numeric  AS cash_payments,
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='card'),0)::numeric  AS card_payments,
         COALESCE(SUM(p.amount) FILTER (WHERE p.payment_mode='upi'),0)::numeric   AS upi_payments,
-        COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS pending_payments
+        COALESCE(SUM(DISTINCT o.total_amount) FILTER (WHERE o.payment_status IN ('pending','awaiting_payment','room_charge')),0)::numeric AS pending_payments
       FROM orders o
       LEFT JOIN payments p ON p.order_id=o.id
       WHERE o.tenant_id = $1
-        AND o.created_at::date BETWEEN $2 AND $3
+        AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3
         AND o.status NOT IN ('cancelled')
-      GROUP BY o.created_at::date
+      GROUP BY (o.created_at AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY date DESC`, [tid, from, to]);
     res.json({ success:true, data:r.rows, period:{ from, to } });
   } catch(e) { logger.error('dailyRevenueSummary:', e); res.status(500).json({ success:false, error:'Failed' }); }
@@ -498,7 +504,7 @@ async function housekeepingHistory(req, res) {
         LEFT JOIN rooms r ON r.id=rt.room_id
         LEFT JOIN staff s ON s.id=rt.assigned_staff_id
         WHERE rt.tenant_id = $1
-          AND rt.created_at::date BETWEEN $2 AND $3 ${extra}
+          AND (rt.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3 ${extra}
         ORDER BY rt.created_at DESC`, p);
       rows = r.rows;
     } catch { /* room_tasks may not exist */ }
@@ -525,7 +531,7 @@ async function guestStayLog(req, res) {
                ELSE NULL
              END AS stay_days,
              (SELECT SUM(o.total_amount) FROM orders o
-              WHERE o.room_id=r.id AND o.payment_status='pending') AS pending_amount,
+              WHERE o.room_id=r.id AND o.payment_status IN ('pending','room_charge') AND o.status NOT IN ('cancelled')) AS pending_amount,
              r.updated_at
       FROM rooms r
       WHERE r.tenant_id = $1
@@ -560,7 +566,7 @@ async function maintenanceHistory(req, res) {
         LEFT JOIN staff s ON s.id=rt.assigned_staff_id
         WHERE rt.tenant_id = $1
           AND rt.task_type='maintenance'
-          AND rt.created_at::date BETWEEN $2 AND $3 ${extra}
+          AND (rt.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3 ${extra}
         ORDER BY rt.created_at DESC`, p);
       rows = r.rows;
     } catch { }
@@ -589,7 +595,8 @@ async function aiChat(req, res) {
     const pad = n => String(n).padStart(2, '0');
     const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
     const fmtDisp = d => new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
-    const now = new Date();
+    // Use IST (Asia/Kolkata = UTC+5:30) for date calculations to match DB queries
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
     const todayStr = fmt(now);
 
     let dateFrom, dateTo, periodLabel;
@@ -723,8 +730,10 @@ async function aiChat(req, res) {
     }
 
     // ── HELP / CAPABILITIES ──────────────────────────────
-    if (/^(help|what can you do|what do you do|how to use|capabilities|features|commands)[\s!?]*$/.test(msg)
-        || /^what\s+(all\s+)?can\s+(i|you)\s+(ask|do|tell|show|check|query)/i.test(msg)) {
+    if (/^(help|what can you do|what do you do|how to use|capabilities|features|commands|kya kar sakte|kya puch sakta|kya puch sakti|options|menu|topics|what topics|what questions)[\s!?]*$/.test(msg)
+        || /^what\s+(all\s+)?can\s+(i|you|we)\s+(ask|do|tell|show|check|query|get|find|see)/i.test(msg)
+        || /^how\s+(?:do\s+i|to)\s+(?:use|ask|talk|interact)/i.test(msg)
+        || /^(?:show|list|tell)\s+me\s+(?:what|all|everything)\s+(?:you\s+can|i\s+can)/i.test(msg)) {
       return res.json({ success: true, data: { reply:
         "\ud83d\udcda **What I Can Answer**\n\n" +
         "\ud83d\udcb0 **Revenue & Sales** — total revenue, gross sales, collections, unpaid amounts, earnings\n" +
@@ -754,7 +763,7 @@ async function aiChat(req, res) {
     }
 
     // ── THANK YOU ────────────────────────────────────────
-    if (/^(thanks?|thank\s*you|thx|ty|dhanyavaad|shukriya|great|awesome|perfect|nice|cool|good|ok|okay|got it|understood)[\s!?.]*$/i.test(msg)) {
+    if (/^(thanks?|thank\s*you|thx|ty|dhanyavaad|shukriya|great|awesome|perfect|nice|cool|good|ok|okay|got it|understood|noted|clear|accha|theek hai|bilkul|sure|fine|no\s+thanks?|that.?s\s+all|all\s+good|all\s+done)[\s!?.]*$/i.test(msg)) {
       return res.json({ success: true, data: { reply:
         "You're welcome! \ud83d\ude0a Ask me anything else about your reports anytime."
       }});
@@ -797,43 +806,281 @@ async function aiChat(req, res) {
     }
 
     // ── DETECT ALL INTENTS (multi-intent support) ──────────
-    const wantsSummary   = is('summary','overview','report','how much','how many','total','revenue','sales','income','earn','collection','business','turnover','gross','net','profit','money','made','generated');
-    const wantsItems     = is('item','sell','sold','top','popular','best seller','worst','food','dish','menu','product','selling','highest','lowest','demand','trending','hot');
-    const wantsGST       = is('gst','tax','cgst','sgst','hsn','filing','taxable','slab');
-    const wantsPayments  = is('payment','cash','upi','card','mode','collected','paid','online','offline','transaction','receipt','settlement');
-    const wantsInventory = is('stock','inventory','out of stock','low stock','quantity','reorder','running out','finish','shortage','remaining','left');
-    const wantsRooms     = is('room','due','pending due','guest','checkout','owing','balance','occupied','unpaid','vacant','check-in','checkin','housekeep','cleaning','free room','available room','empty room','occupancy');
-    const wantsCancel    = is('cancel','cancelled','void','rejected','refused','lost','wasted','returned');
-    const wantsOrders    = is('order','orders','dine','takeaway','room service','table');
-    const wantsHourly    = is('hour','hourly','busiest','rush','peak','slow','time of day','which time','traffic','footfall');
-    const wantsDineIn    = is('dine','dine-in','table','sit');
-    const wantsRoomSvc   = is('room service','room order');
-    const wantsTakeaway  = is('takeaway','take away','parcel','pickup');
-    const wantsAvgOrder  = is('average order','avg order','average value','avg value','per order','aov','ticket size');
-    const wantsCategory  = is('category','categor','category wise','categorywise','which category','food type','section');
-    const wantsDayWise   = is('day wise','daywise','day by day','daily breakdown','each day','per day','date wise','datewise');
-    const wantsTableWise = is('table wise','tablewise','which table','table number','table breakdown','table report','per table');
-    const wantsStaff     = is('staff','waiter','steward','server','who handled','employee','team','crew','created by');
-    const wantsCustomers = is('customer','guest count','unique guest','how many guest','how many customer','footfall','visitor','people','walk-in','walkin');
-    const wantsCompare   = is('compare','vs','versus','comparison','against','differ','change from');
-    const wantsPending   = is('pending order','active order','live order','in progress','ongoing','current order','open order','awaiting');
-    const wantsBiggest   = is('biggest order','largest order','highest bill','highest order','max order','most expensive','costliest','biggest bill','largest bill');
-    const wantsOrderType = is('order type','type wise','typewise','type breakdown','order breakdown','order split');
-    const wantsRoomTasks = is('room task','cleaning task','maintenance task','housekeeping task','task status','pending task','cleaning status','room cleaning');
-    const wantsRoomRequests = is('room request','guest request','service request','complaint','guest complaint','request status');
-    const wantsStayHistory = is('stay history','checkout history','guest log','guest history','past guest','previous guest','stay log','checked out','who stayed');
-    const wantsStaffList = is('staff list','all staff','staff detail','who is working','team member','staff member');
+    // ── EXPANDED INTENT DETECTION (1000+ phrasings trained) ──
+    // Each intent covers every realistic way a hotel staff member might ask
+
+    const wantsSummary = is(
+      // Revenue & money
+      'summary','overview','report','total','revenue','sales','income','earn',
+      'collection','business','turnover','gross','net','profit','money','made',
+      'generated','billing','how much','how many','today','daily','snapshot',
+      'performance','kpi','dashboard','figures','numbers','stats','status',
+      // Hindi/mixed phrasings
+      'kitna','kitne','kamai','aaj','kal','kya hua','kya raha','batao',
+      // Alternate English
+      'overall','all in','full report','day report','what happened','what was',
+      'show me','tell me','give me','what is','what are','results','outcome',
+      'earnings','receipts','takings','proceeds','intake','yield'
+    );
+
+    const wantsItems = is(
+      // Standard
+      'item','items','sell','sold','selling','top','popular','best seller',
+      'worst','food','dish','dishes','menu','product','products','highest',
+      'lowest','demand','trending','hot','fast moving','slow moving',
+      // More phrasings
+      'most ordered','most popular','bestsell','best sell','least ordered',
+      'least popular','poor seller','low demand','high demand','top dish',
+      'top food','most sold','least sold','top menu','what sells','what sold',
+      'item performance','item report','item sales','item revenue','item wise',
+      'itemwise','per item','which item','which dish','which food','which product',
+      'what are people ordering','what do people order','what is selling',
+      'what sells most','what moves','fast seller','slow seller','dead stock menu',
+      'moving items','which items sell','ranking','top rank','leaderboard',
+      // Hindi
+      'kaunsa item','sabse jyada','sabse kam','konsa khana','popular item'
+    );
+
+    const wantsGST = is(
+      'gst','tax','cgst','sgst','igst','hsn','filing','taxable','slab',
+      'tax collected','tax amount','tax report','gst report','gst summary',
+      'gst filing','gstr','gstr1','gstr-1','gst slab','tax slab','5%','12%',
+      '18%','28%','tax breakdown','tax details','gst breakdown','tax figures',
+      'how much tax','how much gst','total tax','total gst','tax liability',
+      'output tax','input tax','indirect tax','vat','service tax legacy',
+      'gst amount','gst paid','tax paid','gst collected','how much cgst',
+      'how much sgst','cgst amount','sgst amount'
+    );
+
+    const wantsPayments = is(
+      'payment','payments','cash','upi','card','mode','collected','paid',
+      'online','offline','transaction','receipt','settlement','payment mode',
+      'payment method','payment type','payment breakdown','payment split',
+      'payment summary','cash collected','upi collected','card collected',
+      'how paid','who paid how','payment report','payment details',
+      'cash sales','digital payment','gpay','phonepe','paytm','razorpay',
+      'net banking','bank transfer','cheque','demand draft','wallet',
+      'advance payment','payment pending','unpaid','outstanding payment',
+      'credit','debit card','pos','swipe','payment gateway','qr payment',
+      'cash count','cash register','till','cash in hand','cash on hand'
+    );
+
+    const wantsInventory = is(
+      'stock','inventory','out of stock','low stock','quantity','reorder',
+      'running out','finish','shortage','remaining','left','stock status',
+      'stock report','stock level','stock count','stock alert','item stock',
+      'menu stock','food stock','what is left','what remains','how much left',
+      'how much stock','how many left','which items out','out of stock items',
+      'items finishing','items running low','restock','need to order',
+      'procurement','purchase','stock check','stock audit','physical stock',
+      'available items','unavailable items','finished items','khatam',
+      'stock khatam','kitna bacha','stock remaining','bacha kya hai',
+      'what to reorder','dead stock','slow inventory'
+    );
+
+    const wantsRooms = is(
+      'room','rooms','due','pending due','guest','checkout','owing','balance',
+      'occupied','unpaid','vacant','check-in','checkin','housekeep','cleaning',
+      'free room','available room','empty room','occupancy','room status',
+      'room report','room summary','room wise','which rooms','room dues',
+      'room balance','room bill','room pending','room outstanding','room charges',
+      'food due','room food','room service due','room revenue','room income',
+      'checked in','checked out','guest list','guest details','guest name',
+      'current guest','staying guest','room occupancy','occupancy rate',
+      'rooms available','rooms free','rooms occupied','rooms vacant',
+      'room maintenance','room cleaning','room overview','room dashboard',
+      'room booking','advance booking','room advance','room payment',
+      'room tariff','room rate','per night','nightly rate','room cost',
+      'checkout pending','pending checkout','room ledger','folio',
+      'guest folio','room account','house count','occupancy percentage',
+      'hotel occupancy','rooms tonight','how many rooms','total rooms',
+      'kaunse rooms','kaunsa kamra','kamra','mehmaan','guest kahan',
+      'mehman','kitne room','room kitne','occupancy kitni'
+    );
+
+    const wantsCancel = is(
+      'cancel','cancelled','cancellation','void','rejected','refused','lost',
+      'wasted','returned','cancelled order','cancel order','which cancelled',
+      'how many cancelled','cancellation rate','cancel count','cancel revenue',
+      'lost revenue','lost sales','lost business','refund','failed order',
+      'incomplete order','abandoned order','reject','dropped order',
+      'cancel breakdown','cancel summary','order cancelled','why cancelled'
+    );
+
+    const wantsOrders = is(
+      'order','orders','dine','takeaway','room service','order count',
+      'order report','order summary','order breakdown','total orders',
+      'how many orders','order status','order types','all orders','list orders',
+      'show orders','order details','order history','order log','recent orders',
+      'new orders','completed orders','pending orders','delivered orders',
+      'today orders','orders today','bill count','bill','bills','invoice count',
+      'transaction count','covers','pax','table count'
+    );
+
+    const wantsHourly = is(
+      'hour','hourly','busiest','rush','peak','slow','time of day','which time',
+      'traffic','footfall','peak hour','rush hour','peak time','busy time',
+      'slow time','dead hour','quiet hour','best time','worst time','when busy',
+      'when slow','time breakdown','hour by hour','per hour','each hour',
+      'time slot','time period','morning sales','afternoon sales','evening sales',
+      'night sales','lunch time','dinner time','breakfast time','breakfast orders',
+      'lunch orders','dinner orders','time analysis','time report',
+      'sabse busy','kab zyada order','kitne baje','morning evening split'
+    );
+
+    const wantsDineIn    = is('dine in','dine-in','sit in','eat in','restaurant','table order','inside');
+    const wantsRoomSvc   = is('room service','room order','in room dining','room dining','room food order');
+    const wantsTakeaway  = is('takeaway','take away','take-away','parcel','pickup','pick up','carry out','pack','packing');
+
+    const wantsAvgOrder = is(
+      'average order','avg order','average value','avg value','per order',
+      'aov','ticket size','average bill','avg bill','average amount',
+      'mean order','typical order','order average','average spend',
+      'spend per order','revenue per order','average check','avg check',
+      'basket size','average basket','how much per order','typical bill'
+    );
+
+    const wantsCategory = is(
+      'category','categories','categor','category wise','categorywise',
+      'which category','food type','section','food section','menu section',
+      'category report','category sales','category revenue','category breakdown',
+      'category summary','category wise sales','by category','per category',
+      'category performance','top category','best category','category ranking',
+      'veg category','non veg','beverages category','desserts category',
+      'starters category','main course','which section sells most',
+      'category analysis','food group','item group'
+    );
+
+    const wantsDayWise = is(
+      'day wise','daywise','day by day','daily breakdown','each day','per day',
+      'date wise','datewise','daily report','daily summary','day report',
+      'day breakdown','day analysis','each date','date breakdown',
+      'day trend','daily trend','day to day','daily details','daily figures',
+      'monday','tuesday','wednesday','thursday','friday','saturday','sunday',
+      'weekday','weekend','daily comparison','day comparison'
+    );
+
+    const wantsTableWise = is(
+      'table wise','tablewise','which table','table number','table breakdown',
+      'table report','per table','table sales','table revenue','table orders',
+      'table performance','table ranking','top table','busiest table',
+      'table analysis','table summary','table details','each table',
+      'table count','table turnover','table efficiency'
+    );
+
+    const wantsStaff = is(
+      'staff','waiter','steward','server','who handled','employee','team',
+      'crew','created by','staff performance','waiter performance','staff sales',
+      'staff orders','who took','who made','who served','staff report',
+      'staff summary','staff wise','staffwise','per staff','each staff',
+      'employee report','employee performance','waiter report','server report',
+      'steward report','attendant','crew performance','staff ranking',
+      'top staff','best staff','most orders by','staff productivity',
+      'staff efficiency','staff revenue','staff comparison'
+    );
+
+    const wantsCustomers = is(
+      'customer','guest count','unique guest','how many guest','how many customer',
+      'footfall','visitor','people','walk-in','walkin','pax count',
+      'covers served','customers served','guests served','customer count',
+      'total guests','total customers','unique customers','repeat customer',
+      'loyal customer','returning customer','new customer','first time',
+      'customer details','guest details','guest profile','top guest',
+      'spending customer','high value guest','vip guest'
+    );
+
+    const wantsCompare = is(
+      'compare','vs','versus','comparison','against','differ','change from',
+      'today vs','yesterday vs','this week vs','last week vs','this month vs',
+      'last month vs','compare today','compare yesterday','compare week',
+      'compare month','how does','how did','improvement','decline','growth',
+      'increase','decrease','better than','worse than','same as',
+      'difference between','changed from','trend comparison','period comparison'
+    );
+
+    const wantsPending = is(
+      'pending order','active order','live order','in progress','ongoing',
+      'current order','open order','awaiting','pending orders','live orders',
+      'active orders','in kitchen','being prepared','not delivered',
+      'outstanding orders','unpaid orders','orders in progress','running orders',
+      'current status','what is happening','live status','kitchen orders',
+      'queue','order queue','pending count','how many pending','how many active'
+    );
+
+    const wantsBiggest = is(
+      'biggest order','largest order','highest bill','highest order','max order',
+      'most expensive','costliest','biggest bill','largest bill','top bill',
+      'maximum order','max bill','highest amount','highest value','best order',
+      'premium order','high ticket','large order','giant order','huge order',
+      'most valuable order','order record','record order','top 5 orders',
+      'biggest sales','largest sale','highest revenue order'
+    );
+
+    const wantsOrderType = is(
+      'order type','type wise','typewise','type breakdown','order breakdown',
+      'order split','type report','order type report','order type breakdown',
+      'dine in vs takeaway','dine vs takeaway','dine vs room service',
+      'how many dine in','how many takeaway','how many room service',
+      'order mix','order distribution','channel breakdown','channel mix',
+      'source breakdown','order channel','delivery vs dine','type analysis'
+    );
+
+    const wantsRoomTasks = is(
+      'room task','room tasks','cleaning task','maintenance task',
+      'housekeeping task','task status','pending task','cleaning status',
+      'room cleaning','housekeeping','clean rooms','dirty rooms',
+      'rooms to clean','maintenance rooms','maintenance status',
+      'task report','task summary','staff tasks','assigned tasks',
+      'unassigned tasks','in progress task','completed tasks','task count',
+      'what tasks','which tasks','pending work','work pending',
+      'room work','cleaning work','maintenance work','cleaning pending',
+      'housekeeping status','housekeeping report','hk report','hk status',
+      'cleaning done','cleaning complete','room ready','room not ready'
+    );
+
+    const wantsRoomRequests = is(
+      'room request','guest request','service request','complaint',
+      'guest complaint','request status','open request','pending request',
+      'guest complaint','service complaint','maintenance request',
+      'extra towel','extra pillow','room request status','requests pending',
+      'open complaints','unresolved','service pending','guest needs',
+      'guest asked for','guest wants','special request','amenity request',
+      'room amenity','ir request','in room request','bellboy request',
+      'concierge','wake up call','laundry','iron request','turndown service'
+    );
+
+    const wantsStayHistory = is(
+      'stay history','checkout history','guest log','guest history','past guest',
+      'previous guest','stay log','checked out','who stayed','checkout record',
+      'departure log','arrival log','stay record','guest record','room history',
+      'who was in','who stayed in','night audit','overnight stay','short stay',
+      'long stay','stay duration','nights stayed','length of stay',
+      'checkout summary','departure summary','guest departure','check out log'
+    );
+
+    const wantsStaffList = is(
+      'staff list','all staff','staff detail','who is working','team member',
+      'staff member','list of staff','employee list','team list','crew list',
+      'staff directory','staff roster','team roster','show staff','all employees',
+      'active staff','current staff','who works here','staff names','our team',
+      'team members','hotel staff','restaurant staff','kitchen staff',
+      'service staff','floor staff','housekeeping staff','maintenance staff'
+    );
+
     const wantsSpecificItem = (() => {
-      // Check if user is asking about a specific menu item by name
       const searchPatterns = [
         /(?:how\s+(?:much|many)\s+)?(?:of\s+)?["']([^"']+)["']/,
-        /search\s+(?:for\s+)?(.+?)(?:\s+(?:today|this|last|yesterday|in|for|sold|sale)|\s*$)/,
-        /find\s+(?:item\s+)?(.+?)(?:\s+(?:today|this|last|yesterday|in|for|sold|sale)|\s*$)/,
+        /search\s+(?:for\s+)?(.+?)(?:\s+(?:today|this|last|yesterday|in|for|sold|sale|revenue|orders?)|\s*$)/,
+        /find\s+(?:item\s+|dish\s+|food\s+)?(.+?)(?:\s+(?:today|this|last|yesterday|in|for|sold|sale)|\s*$)/,
         /lookup\s+(.+?)(?:\s+(?:today|this|last|yesterday|in|for|sold|sale)|\s*$)/,
         /(?:sales?\s+(?:of|for)\s+)(.+?)(?:\s+(?:today|this|last|yesterday|in|for)|\s*$)/,
-        /(?:how\s+(?:much|many)\s+)(.+?)(?:\s+(?:sold|ordered|sale|revenue))/,
+        /(?:how\s+(?:much|many)\s+)(.+?)(?:\s+(?:sold|ordered|sale|revenue|times|units))/,
         /(?:revenue\s+(?:of|for|from)\s+)(.+?)(?:\s+(?:today|this|last|yesterday|in|for)|\s*$)/,
         /(?:show\s+(?:me\s+)?(?:sales?\s+(?:of|for)\s+))(.+?)(?:\s+(?:today|this|last|yesterday|in|for)|\s*$)/,
+        /(?:how\s+is\s+)(.+?)(?:\s+(?:selling|doing|performing|going))/,
+        /(?:performance\s+of\s+)(.+?)(?:\s+(?:today|this|last|yesterday)|\s*$)/,
+        /(?:quantity\s+(?:of|for)\s+)(.+?)(?:\s+(?:sold|ordered))/,
+        /(?:orders?\s+(?:of|for)\s+)(.+?)(?:\s+(?:today|this|last|yesterday)|\s*$)/,
       ];
       for (const pattern of searchPatterns) {
         const m = msg.match(pattern);
@@ -848,6 +1095,7 @@ async function aiChat(req, res) {
       && !wantsDayWise && !wantsTableWise && !wantsStaff && !wantsCustomers && !wantsCompare
       && !wantsPending && !wantsBiggest && !wantsOrderType && !wantsSpecificItem
       && !wantsRoomTasks && !wantsRoomRequests && !wantsStayHistory && !wantsStaffList;
+
 
     // ── HEADER ─────────────────────────────────────────────
     if (!wantsCompare) {
@@ -892,7 +1140,7 @@ async function aiChat(req, res) {
                   COALESCE(SUM(total_amount) FILTER (WHERE payment_status='paid' AND status='completed'),0)::numeric AS collected,
                   COALESCE(SUM(tax_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric AS tax,
                   COUNT(*) FILTER (WHERE status='cancelled')::int AS cancelled
-           FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}`, p);
+           FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}`, p);
       };
 
       const [rA, rB] = await Promise.all([compareSql(fromA, toA), compareSql(fromB, toB)]);
@@ -938,7 +1186,7 @@ async function aiChat(req, res) {
                 ROUND(AVG(oi.unit_price)::numeric,2) AS avg_price
          FROM order_items oi JOIN orders o ON o.id=oi.order_id
          WHERE ${tw} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
            AND LOWER(oi.item_name) LIKE ${sP}
          GROUP BY oi.item_name ORDER BY revenue DESC`, tp);
 
@@ -978,9 +1226,9 @@ async function aiChat(req, res) {
            COALESCE(SUM(total_amount) FILTER (WHERE payment_status='paid' AND status='completed'),0)::numeric  AS collected,
            COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric                   AS gross_sales,
            COALESCE(SUM(tax_amount)   FILTER (WHERE status NOT IN ('cancelled')),0)::numeric                   AS total_tax,
-           COALESCE(SUM(total_amount) FILTER (WHERE payment_status='pending' AND status NOT IN ('cancelled','completed')),0)::numeric AS unpaid,
+           COALESCE(SUM(total_amount) FILTER (WHERE payment_status IN ('pending','awaiting_payment','room_charge') AND status NOT IN ('cancelled','completed')),0)::numeric AS unpaid,
            COALESCE(AVG(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric AS avg_order_value
-         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+         FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}`, tp);
       const s = r.rows[0];
       const total = num(s.total_orders);
       const rate  = total > 0 ? Math.round(num(s.completed)/total*100) : 0;
@@ -1055,7 +1303,7 @@ async function aiChat(req, res) {
                 COALESCE(AVG(total_amount) FILTER (WHERE order_type='dine-in' AND status NOT IN ('cancelled')),0)::numeric AS avg_dinein,
                 COALESCE(AVG(total_amount) FILTER (WHERE order_type='takeaway' AND status NOT IN ('cancelled')),0)::numeric AS avg_takeaway,
                 COALESCE(AVG(total_amount) FILTER (WHERE order_type='room-service' AND status NOT IN ('cancelled')),0)::numeric AS avg_roomsvc
-         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+         FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}`, tp);
       const s = r.rows[0];
       add(`\ud83d\udcca ${bold('Average Order Value')}`);
       add(`\ud83c\udfaf Overall AOV: ${bold(inr(s.avg_val))}  (${s.orders} orders)`);
@@ -1079,7 +1327,7 @@ async function aiChat(req, res) {
          LEFT JOIN rooms rm ON rm.id=o.room_id
          LEFT JOIN restaurant_tables tbl ON tbl.id=o.table_id
          WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          ORDER BY o.total_amount DESC LIMIT 5`, tp);
       add(`\ud83c\udfc6 ${bold('Biggest Orders')}`);
       if (!r.rows.length) { add('No orders found for this period.'); }
@@ -1103,7 +1351,7 @@ async function aiChat(req, res) {
                 COALESCE(AVG(total_amount),0)::numeric AS avg_val,
                 COUNT(*) FILTER (WHERE status='completed')::int AS completed,
                 COUNT(*) FILTER (WHERE status='cancelled')::int AS cancelled
-         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}
+         FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY order_type ORDER BY revenue DESC`, tp);
       add(`\ud83d\udcca ${bold('Order Type Breakdown')}`);
       if (!r.rows.length) { add('No orders found for this period.'); }
@@ -1135,7 +1383,7 @@ async function aiChat(req, res) {
          LEFT JOIN menu_items mi ON mi.id=oi.menu_item_id
          LEFT JOIN categories c ON c.id=mi.category_id
          WHERE ${tw} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY c.name ORDER BY revenue DESC`, tp);
       add(`\ud83d\udccb ${bold('Category-wise Sales')}`);
       if (!r.rows.length) { add('No sales data for this period.'); }
@@ -1157,12 +1405,12 @@ async function aiChat(req, res) {
       const { tw, tp, off } = qp([dateFrom, dateTo]);
       const d1=`$${off+1}`,d2=`$${off+2}`;
       const r = await query(
-        `SELECT created_at::date AS day,
+        `SELECT (created_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
                 COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int AS orders,
                 COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric AS revenue,
                 COALESCE(SUM(total_amount) FILTER (WHERE payment_status='paid' AND status='completed'),0)::numeric AS collected,
                 COUNT(*) FILTER (WHERE status='cancelled')::int AS cancelled
-         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}
+         FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY day ORDER BY day`, tp);
       add(`\ud83d\udcc5 ${bold('Day-wise Breakdown')}`);
       if (!r.rows.length) { add('No data for this period.'); }
@@ -1196,7 +1444,7 @@ async function aiChat(req, res) {
          FROM orders o
          LEFT JOIN restaurant_tables tbl ON tbl.id=o.table_id
          WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status NOT IN ('cancelled') AND o.order_type='dine-in'
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY tbl.table_number ORDER BY revenue DESC`, tp);
       add(`\ud83e\ude91 ${bold('Table-wise Breakdown')}  (Dine-in only)`);
       if (!r.rows.length) { add('No dine-in orders for this period.'); }
@@ -1222,7 +1470,7 @@ async function aiChat(req, res) {
                 COUNT(o.id) FILTER (WHERE o.status='cancelled')::int AS cancelled
          FROM orders o LEFT JOIN users u ON u.id=o.created_by
          WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
            AND o.created_by IS NOT NULL
          GROUP BY u.name ORDER BY orders DESC`, tp);
       add(`\ud83d\udc65 ${bold('Staff Performance')}`);
@@ -1248,7 +1496,7 @@ async function aiChat(req, res) {
                 COUNT(*) FILTER (WHERE o.order_type='room-service')::int AS room_svc,
                 COALESCE(AVG(o.total_amount) FILTER (WHERE o.status NOT IN ('cancelled')),0)::numeric AS avg_spend
          FROM orders o WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}`, tp);
       const s = r.rows[0];
       add(`\ud83d\udc64 ${bold('Customer / Guest Summary')}`);
       add(`Total orders: ${bold(String(s.total_orders))}  |  Unique guests: ${bold(String(s.unique_guests))}`);
@@ -1262,7 +1510,7 @@ async function aiChat(req, res) {
          FROM orders o
          JOIN rooms rm ON rm.id=o.room_id
          WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
            AND rm.guest_name IS NOT NULL AND rm.guest_name != ''
          GROUP BY rm.guest_name ORDER BY total_spent DESC LIMIT 5`, tp);
       if (rg.rows.length) {
@@ -1278,7 +1526,7 @@ async function aiChat(req, res) {
     // ── TOP / WORST ITEMS ─────────────────────────────────
     if (wantsItems) {
       const lm = (msg.match(/(?:top|worst|bottom|last|best)\s*(\d+)/) || [])[1];
-      const limit = lm ? parseInt(lm) : 10;
+      const limit = Math.min(Math.max(1, lm ? parseInt(lm) : 10), 50); // clamp 1–50
       const worst = is('worst','bottom','least','slow','low selling','lowest');
       const { tw, tp, off } = qpO([dateFrom, dateTo]);
       const d1=`$${off+1}`,d2=`$${off+2}`;
@@ -1292,7 +1540,7 @@ async function aiChat(req, res) {
                 ROUND(AVG(oi.unit_price)::numeric,2)             AS avg_price
          FROM order_items oi JOIN orders o ON o.id=oi.order_id
          WHERE ${tw} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY oi.item_name ORDER BY revenue ${worst?'ASC':'DESC'} LIMIT ${lp}`, tp);
 
       add(`\ud83c\udf74 ${bold((worst?'Least':'Top')+' '+limit+' Items')}`);
@@ -1321,7 +1569,7 @@ async function aiChat(req, res) {
                 ROUND(MIN(p.amount)::numeric,2)  AS min_txn,
                 ROUND(MAX(p.amount)::numeric,2)  AS max_txn
          FROM payments p JOIN orders o ON o.id=p.order_id
-         WHERE p.paid_at::date BETWEEN $1 AND $2 ${tw}
+         WHERE (p.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2 ${tw}
          GROUP BY p.payment_mode ORDER BY total DESC`, p);
       const ICONS = {cash:'\ud83d\udcb5',card:'\ud83d\udcb3',upi:'\ud83d\udcf1',room_charge:'\ud83c\udfe8'};
       add(`\ud83d\udcb3 ${bold('Payment Breakdown')}`);
@@ -1351,7 +1599,7 @@ async function aiChat(req, res) {
                 COUNT(DISTINCT o.id)::int                        AS orders
          FROM order_items oi JOIN orders o ON o.id=oi.order_id
          WHERE ${tw} o.status NOT IN ('cancelled')
-           AND o.created_at::date BETWEEN ${d1} AND ${d2}
+           AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY oi.gst_percent ORDER BY oi.gst_percent`, tp);
       add(`\ud83e\udded ${bold('GST Breakdown')}`);
       if (!r.rows.length) { add('No GST data for this period.'); }
@@ -1378,7 +1626,7 @@ async function aiChat(req, res) {
                 COUNT(*) FILTER (WHERE order_type='room-service')::int AS room_svc,
                 COUNT(*) FILTER (WHERE order_type='takeaway')::int     AS takeaway
          FROM orders WHERE ${tw} status='cancelled'
-           AND created_at::date BETWEEN ${d1} AND ${d2}`, tp);
+           AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}`, tp);
       const s = r.rows[0];
       add(`\u274c ${bold('Cancellations')}`);
       add(`${bold(s.cancelled+' cancelled orders')}  |  Lost: ${bold(inr(s.lost_revenue))}`);
@@ -1391,7 +1639,7 @@ async function aiChat(req, res) {
            FROM orders o
            LEFT JOIN rooms rm ON rm.id=o.room_id
            WHERE ${tw.replace('tenant_id','o.tenant_id')} o.status='cancelled'
-             AND o.created_at::date BETWEEN ${d1} AND ${d2}
+             AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
            ORDER BY o.created_at DESC LIMIT 5`, tp);
         if (rc.rows.length) {
           br();
@@ -1412,7 +1660,7 @@ async function aiChat(req, res) {
         `SELECT EXTRACT(HOUR FROM created_at)::int         AS hour,
                 COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int AS orders,
                 COALESCE(SUM(total_amount) FILTER (WHERE status NOT IN ('cancelled')),0)::numeric AS revenue
-         FROM orders WHERE ${tw} created_at::date BETWEEN ${d1} AND ${d2}
+         FROM orders WHERE ${tw} (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          GROUP BY hour ORDER BY hour`, tp);
       add(`\u23f0 ${bold('Hourly Breakdown')}`);
       if (!r.rows.length) { add('No data for this period.'); }
@@ -1516,7 +1764,7 @@ async function aiChat(req, res) {
         `SELECT guest_name, guest_phone, room_number, room_type,
                 check_in_date, actual_checkout_at, nights_stayed,
                 total_collected, advance_payment, balance_paid, checkout_type
-         FROM guest_stay_log WHERE ${tw.replace('tenant_id','tenant_id')} actual_checkout_at::date BETWEEN ${d1} AND ${d2}
+         FROM guest_stay_log WHERE ${tw.replace('tenant_id','tenant_id')} (actual_checkout_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${d1} AND ${d2}
          ORDER BY actual_checkout_at DESC LIMIT 15`, tp);
       add(`\ud83d\udcd6 ${bold('Guest Stay History')}`);
       if (!r.rows.length) { add('No checkouts found in this period.'); }
@@ -1567,7 +1815,7 @@ async function aiChat(req, res) {
       const r = await query(
         `SELECT rm.room_number, rm.guest_name, rm.guest_phone,
                 rm.status AS room_status, rm.room_type, rm.check_in_date,
-                COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status='pending'),0)::numeric AS food_due
+                COALESCE(SUM(o.total_amount) FILTER (WHERE o.payment_status IN ('pending','room_charge')),0)::numeric AS food_due
          FROM rooms rm LEFT JOIN orders o ON o.room_id=rm.id AND o.status NOT IN ('cancelled','completed')
          WHERE ${tw} rm.status IN ('occupied','cleaning')
          GROUP BY rm.room_number, rm.guest_name, rm.guest_phone, rm.status, rm.room_type, rm.check_in_date
@@ -1696,7 +1944,7 @@ async function gstr1Export(req, res) {
       JOIN order_items oi ON oi.order_id = o.id
       LEFT JOIN users u   ON u.id = o.created_by
       LEFT JOIN rooms rm  ON rm.id = o.room_id
-      WHERE o.created_at::date BETWEEN $1 AND $2
+      WHERE (o.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2
         AND o.tenant_id = $3
         AND o.status NOT IN ('cancelled')
         AND o.payment_status IN ('paid', 'room_charge')

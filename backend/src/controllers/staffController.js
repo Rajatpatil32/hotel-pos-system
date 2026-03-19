@@ -1,11 +1,12 @@
 const { query } = require('../config/database');
 const { logger } = require('../utils/logger');
+const bcrypt = require('bcryptjs');
 
 // ── List Staff ─────────────────────────────────────────────
 async function listStaff(req, res) {
   try {
     const { role, active } = req.query;
-    let sql = `SELECT s.*, u.email AS user_email
+    let sql = `SELECT s.*, u.email AS user_email, u.id AS linked_user_id
                FROM staff s
                LEFT JOIN users u ON u.id = s.user_id
                WHERE s.tenant_id = $1`;
@@ -165,8 +166,8 @@ async function assignOrderStaff(req, res) {
               s.name AS assigned_staff_name
        FROM orders o
        LEFT JOIN staff s ON s.id=o.assigned_staff_id
-       WHERE o.id=$1`,
-      [r.rows[0].id]
+       WHERE o.id=$1 AND o.tenant_id=$2`,
+      [r.rows[0].id, req.tenantId]
     );
 
     res.json({ success: true, data: updated.rows[0] });
@@ -230,6 +231,92 @@ async function assignRoomStaff(req, res) {
   }
 }
 
+// ── Create / Link Login Account for Staff ─────────────────
+async function createStaffLogin(req, res) {
+  try {
+    const { email, password, name: overrideName } = req.body;
+    if (!email?.trim()) return res.status(422).json({ success: false, error: 'Email is required' });
+    if (!password || password.length < 6) return res.status(422).json({ success: false, error: 'Password must be at least 6 characters' });
+
+    // Fetch the staff record
+    const staffRow = await query(
+      'SELECT * FROM staff WHERE id=$1 AND tenant_id=$2',
+      [req.params.id, req.tenantId]
+    );
+    if (!staffRow.rows.length) return res.status(404).json({ success: false, error: 'Staff not found' });
+    const staff = staffRow.rows[0];
+
+    // Check staff doesn't already have a linked login
+    if (staff.user_id) {
+      return res.status(409).json({ success: false, error: 'This staff member already has a login account' });
+    }
+
+    // Check email is not already taken in this tenant
+    const emailCheck = await query(
+      'SELECT id FROM users WHERE LOWER(email)=$1 AND (tenant_id=$2 OR tenant_id IS NULL)',
+      [email.toLowerCase(), req.tenantId]
+    );
+    if (emailCheck.rows.length) {
+      return res.status(409).json({ success: false, error: 'Email already registered to another account' });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    const displayName = (overrideName?.trim()) || staff.name;
+
+    // Create the user account
+    const userRow = await query(
+      `INSERT INTO users (name, email, password, role, tenant_id, is_active, staff_id)
+       VALUES ($1, $2, $3, 'staff', $4, true, $5)
+       RETURNING id, name, email, role, is_active, staff_id`,
+      [displayName, email.toLowerCase(), hash, req.tenantId, staff.id]
+    );
+    const newUser = userRow.rows[0];
+
+    // Back-link the staff record to the user
+    await query(
+      'UPDATE staff SET user_id=$1, updated_at=NOW() WHERE id=$2 AND tenant_id=$3',
+      [newUser.id, staff.id, req.tenantId]
+    );
+
+    res.status(201).json({
+      success: true,
+      data: { staff_id: staff.id, user: newUser },
+      message: `Login account created for ${staff.name}`,
+    });
+  } catch(e) {
+    if (e.code === '23505') return res.status(409).json({ success: false, error: 'Email already registered' });
+    logger.error('createStaffLogin:', e);
+    res.status(500).json({ success: false, error: 'Failed to create login account' });
+  }
+}
+
+// ── Revoke Login Account for Staff ────────────────────────
+async function revokeStaffLogin(req, res) {
+  try {
+    const staffRow = await query(
+      'SELECT * FROM staff WHERE id=$1 AND tenant_id=$2',
+      [req.params.id, req.tenantId]
+    );
+    if (!staffRow.rows.length) return res.status(404).json({ success: false, error: 'Staff not found' });
+    const staff = staffRow.rows[0];
+
+    if (!staff.user_id) {
+      return res.status(404).json({ success: false, error: 'This staff member has no login account' });
+    }
+
+    // Delete the user account
+    await query('DELETE FROM users WHERE id=$1 AND tenant_id=$2', [staff.user_id, req.tenantId]);
+
+    // Clear the user_id link
+    await query('UPDATE staff SET user_id=NULL, updated_at=NOW() WHERE id=$1', [staff.id]);
+
+    res.json({ success: true, message: 'Login access revoked' });
+  } catch(e) {
+    logger.error('revokeStaffLogin:', e);
+    res.status(500).json({ success: false, error: 'Failed to revoke login account' });
+  }
+}
+
 // ── Room Tasks ─────────────────────────────────────────────
 async function listRoomTasks(req, res) {
   try {
@@ -242,10 +329,26 @@ async function listRoomTasks(req, res) {
       LEFT JOIN rooms r ON r.id = t.room_id
       WHERE t.tenant_id = $1`;
     const p = [req.tenantId];
-    if (room_id)          { p.push(room_id);          sql += ` AND t.room_id=$${p.length}`; }
-    if (status)           { p.push(status);            sql += ` AND t.status=$${p.length}`; }
-    if (task_type)        { p.push(task_type);         sql += ` AND t.task_type=$${p.length}`; }
-    if (assigned_staff_id){ p.push(assigned_staff_id); sql += ` AND t.assigned_staff_id=$${p.length}`; }
+
+    // Staff role: ONLY see tasks assigned to themselves
+    if (req.user.role === 'staff') {
+      const sr = await query(
+        'SELECT id FROM staff WHERE user_id=$1 AND tenant_id=$2',
+        [req.user.id, req.tenantId]
+      );
+      if (!sr.rows.length) return res.json({ success: true, data: [] });
+      p.push(sr.rows[0].id);
+      sql += ` AND t.assigned_staff_id = $${p.length}`;
+      // Staff can still filter their own tasks by status
+      if (status) { p.push(status); sql += ` AND t.status=$${p.length}`; }
+    } else {
+      // Admin/manager: normal filters
+      if (room_id)           { p.push(room_id);           sql += ` AND t.room_id=$${p.length}`; }
+      if (status)            { p.push(status);             sql += ` AND t.status=$${p.length}`; }
+      if (task_type)         { p.push(task_type);          sql += ` AND t.task_type=$${p.length}`; }
+      if (assigned_staff_id) { p.push(assigned_staff_id);  sql += ` AND t.assigned_staff_id=$${p.length}`; }
+    }
+
     sql += ` ORDER BY t.created_at DESC`;
     const r = await query(sql, p);
     res.json({ success: true, data: r.rows });
@@ -291,7 +394,45 @@ async function updateRoomTask(req, res) {
     if (!cur.rows.length) return res.status(404).json({ success: false, error: 'Task not found' });
     const task = cur.rows[0];
 
-    // Build update with explicit timestamp handling (no string interpolation in SQL)
+    // ── Staff role: access control ─────────────────────────
+    // Staff may ONLY update status on tasks assigned to them
+    if (req.user.role === 'staff') {
+      // Find their linked staff record
+      const sr = await query(
+        'SELECT id FROM staff WHERE user_id=$1 AND tenant_id=$2',
+        [req.user.id, req.tenantId]
+      );
+      if (!sr.rows.length) {
+        return res.status(403).json({ success: false, error: 'No staff record linked to your account' });
+      }
+      const myStaffId = sr.rows[0].id;
+      // Verify the task is assigned to this staff member
+      if (task.assigned_staff_id !== myStaffId) {
+        return res.status(403).json({ success: false, error: 'You can only update tasks assigned to you' });
+      }
+      // Staff may only change status — not reassign, retitle, re-prioritise
+      if (assigned_staff_id !== undefined || title !== undefined || description !== undefined || priority !== undefined) {
+        return res.status(403).json({ success: false, error: 'Staff may only update task status' });
+      }
+      // Staff may only move status forward (pending → in_progress → completed)
+      const ALLOWED_TRANSITIONS = {
+        pending:     ['in_progress'],
+        in_progress: ['completed'],
+        completed:   [],
+        cancelled:   [],
+      };
+      if (status && status !== task.status) {
+        const allowed = ALLOWED_TRANSITIONS[task.status] || [];
+        if (!allowed.includes(status)) {
+          return res.status(403).json({
+            success: false,
+            error: `Cannot change status from '${task.status}' to '${status}'`,
+          });
+        }
+      }
+    }
+
+    // Build update with explicit timestamp handling
     const newStatus      = status || task.status;
     const newStartedAt   = (newStatus === 'in_progress' && !task.started_at) ? new Date() : task.started_at;
     const newCompletedAt = (newStatus === 'completed'   && !task.completed_at) ? new Date() : task.completed_at;
@@ -335,5 +476,6 @@ async function deleteRoomTask(req, res) {
 module.exports = {
   listStaff, getStaff, createStaff, updateStaff, deleteStaff,
   assignOrderStaff, assignRoomStaff,
+  createStaffLogin, revokeStaffLogin,
   listRoomTasks, createRoomTask, updateRoomTask, deleteRoomTask,
 };

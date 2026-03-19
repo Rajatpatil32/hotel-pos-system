@@ -39,4 +39,5 @@ export const superApi = {
   addBilling:       (b)       => req('POST',  '/super/billing', b),
   updateBilling:    (id,b)    => req('PATCH', `/super/billing/${id}`, b),
   updateTenantUser: (tid,uid,b) => req('PATCH', `/super/tenants/${tid}/users/${uid}`, b),
+  aiChat:           (message) => req('POST', '/super/ai-chat', { message }),
 };

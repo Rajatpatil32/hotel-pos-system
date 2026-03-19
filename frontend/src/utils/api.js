@@ -132,6 +132,7 @@ export const api = {
   moveCatItems:    (id,b)  => req('POST',  `/menu/categories/${id}/move-items`, b),
   menuItems:       (p={})  => req('GET', `/menu/items${qs(p)}`),
   createItem:      (b)     => req('POST', '/menu/items', b),
+  bulkDeleteItems: (ids)   => req('POST', '/menu/items/bulk-delete', { ids }),
   updateItem:      (id,b)  => req('PATCH',`/menu/items/${id}`, b),
   deleteItem:      (id)    => req('DELETE',`/menu/items/${id}`),
   updateStock:     (id,b)  => req('PATCH',`/menu/items/${id}/stock`, b),
@@ -163,6 +164,7 @@ export const api = {
   // Rooms — full CRUD
   rooms:        (p={}) => req('GET',    `/rooms${qs(p)}`),
   createRoom:   (b)    => req('POST',   '/rooms', b),
+  bulkDeleteRooms: (ids) => req('POST',  '/rooms/bulk-delete', { ids }),
   updateRoom:   (id,b) => req('PATCH',  `/rooms/${id}`, b),
   deleteRoom:   (id)   => req('DELETE', `/rooms/${id}`),
   roomDues:     ()     => req('GET',    '/rooms/dues'),
@@ -177,6 +179,8 @@ export const api = {
   createStaff: (b)    => req('POST', '/staff', b),
   updateStaff: (id,b) => req('PATCH',`/staff/${id}`, b),
   deleteStaff: (id)   => req('DELETE',`/staff/${id}`),
+  createStaffLogin: (id,b) => req('POST',  `/staff/${id}/create-login`, b),
+  revokeStaffLogin: (id)   => req('DELETE',`/staff/${id}/revoke-login`),
 
   // Staff assignment
   assignOrderStaff: (id,b) => req('PATCH',`/orders/${id}/assign-staff`, b),

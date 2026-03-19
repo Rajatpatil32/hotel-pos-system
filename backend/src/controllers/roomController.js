@@ -555,16 +555,16 @@ async function requestRoomPin(req, res) {
     if (room.pin_session_token) {
       // Re-send PIN for existing session (rescan flow)
       await query(
-        `UPDATE rooms SET pin_hash=$1 WHERE id=$2`,
-        [pinHash, room.id]
+        `UPDATE rooms SET pin_hash=$1 WHERE id=$2 AND tenant_id=$3`,
+        [pinHash, room.id, room.tenant_id]
       );
     } else {
       // First-time setup
       await query(
         `UPDATE rooms
          SET pin_hash=$1, pin_email=$2, session_guest_name=$3
-         WHERE id=$4`,
-        [pinHash, safeEmail, safeName, room.id]
+         WHERE id=$4 AND tenant_id=$5`,
+        [pinHash, safeEmail, safeName, room.id, room.tenant_id]
       );
     }
 
@@ -631,8 +631,8 @@ async function verifyRoomPin(req, res) {
     // First-time verify — activate session (keep pin_hash for future rescans)
     const sessionToken = uuidv4();
     await query(
-      `UPDATE rooms SET pin_session_token=$1 WHERE id=$2`,
-      [sessionToken, room.id]
+      `UPDATE rooms SET pin_session_token=$1 WHERE id=$2 AND tenant_id=$3`,
+      [sessionToken, room.id, room.tenant_id]
     );
 
     res.json({
@@ -697,9 +697,56 @@ async function getPublicRoomOrders(req, res) {
   }
 }
 
+async function bulkDeleteRooms(req, res) {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(422).json({ success: false, error: 'ids array is required' });
+
+    // Find which rooms are occupied or have active orders — single queries
+    const occupiedCheck = await query(
+      `SELECT id FROM rooms WHERE id = ANY($1::uuid[]) AND tenant_id=$2 AND status='occupied'`,
+      [ids, req.tenantId]
+    );
+    const activeOrderCheck = await query(
+      `SELECT DISTINCT room_id FROM orders
+       WHERE room_id = ANY($1::uuid[]) AND tenant_id=$2 AND status NOT IN ('completed','cancelled')`,
+      [ids, req.tenantId]
+    );
+
+    const blockedIds = new Set([
+      ...occupiedCheck.rows.map(r => r.id),
+      ...activeOrderCheck.rows.map(r => r.room_id),
+    ]);
+
+    const deletableIds = ids.filter(id => !blockedIds.has(id));
+    let deleted = 0;
+    if (deletableIds.length > 0) {
+      const r = await query(
+        `DELETE FROM rooms WHERE id = ANY($1::uuid[]) AND tenant_id=$2`,
+        [deletableIds, req.tenantId]
+      );
+      deleted = r.rowCount;
+    }
+
+    res.json({
+      success: true,
+      deleted,
+      skipped: blockedIds.size,
+      skipped_ids: [...blockedIds],
+      message: blockedIds.size > 0
+        ? `${deleted} room(s) deleted. ${blockedIds.size} skipped (occupied or has active orders).`
+        : `${deleted} room(s) deleted.`,
+    });
+  } catch(e) {
+    logger.error('bulkDeleteRooms:', e);
+    res.status(500).json({ success: false, error: 'Bulk delete failed' });
+  }
+}
+
 module.exports = {
-  getRooms, createRoom, updateRoom, updateGuestInfo, deleteRoom,
+  getRooms, createRoom, updateRoom, updateGuestInfo, deleteRoom, bulkDeleteRooms,
   checkIn, checkOut, updateRoomStatus, getAllRoomDues,
   getRoomByQR, createPublicRoomRequest, getPublicRoomRequests,
   getRoomStatus, requestRoomPin, verifyRoomPin, getPublicRoomOrders,
-};
+};  

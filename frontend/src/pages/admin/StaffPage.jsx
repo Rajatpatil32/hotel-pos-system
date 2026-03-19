@@ -34,6 +34,7 @@ export default function StaffPage() {
   const [showAdd,    setShowAdd]   = useState(false);
   const [editStaff,  setEditStaff] = useState(null);
   const [confirmDel, setConfirmDel]= useState(null);
+  const [grantLogin, setGrantLogin]= useState(null); // staff record to grant login to
 
   // System accounts state
   const [users,      setUsers]     = useState([]);
@@ -139,7 +140,10 @@ export default function StaffPage() {
           {canManage && (
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
               <div style={{ fontSize:12, color:'var(--text3)' }}>
-                These staff are assigned to orders and rooms. They do NOT have login access.
+                Staff assigned to orders and rooms.{' '}
+                <span style={{ color:'var(--blue-ult)', fontWeight:600 }}>
+                  Use 🔐 Grant Login to give a staff member portal access.
+                </span>
               </div>
               <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
                 + Add Staff
@@ -179,11 +183,19 @@ export default function StaffPage() {
 
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:10, marginBottom:20 }}>
                 {activeStaff.map(s => (
-                  <StaffCard key={s.id} staff={s} canManage={canManage}
+                  <StaffCard key={s.id} staff={s} canManage={canManage} isAdmin={isAdmin}
                     activeOrders={assignments.orders[s.id] || []}
                     activeRooms={assignments.rooms[s.id] || []}
                     onEdit={() => setEditStaff(s)}
                     onDelete={() => setConfirmDel(s)}
+                    onGrantLogin={() => setGrantLogin(s)}
+                    onRevokeLogin={async () => {
+                      try {
+                        await api.revokeStaffLogin(s.id);
+                        toast(`Login access revoked for ${s.name}`, 'info');
+                        loadStaff();
+                      } catch(e) { toast(e.message, 'error'); }
+                    }}
                     onToggle={async () => {
                       try {
                         await api.updateStaff(s.id, { is_active: false });
@@ -204,11 +216,19 @@ export default function StaffPage() {
                   </div>
                   <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:10, opacity:.65 }}>
                     {inactiveStaff.map(s => (
-                      <StaffCard key={s.id} staff={s} canManage={canManage}
+                      <StaffCard key={s.id} staff={s} canManage={canManage} isAdmin={isAdmin}
                     activeOrders={assignments.orders[s.id] || []}
                     activeRooms={assignments.rooms[s.id] || []}
                         onEdit={() => setEditStaff(s)}
                         onDelete={() => setConfirmDel(s)}
+                        onGrantLogin={() => setGrantLogin(s)}
+                        onRevokeLogin={async () => {
+                          try {
+                            await api.revokeStaffLogin(s.id);
+                            toast(`Login access revoked for ${s.name}`, 'info');
+                            loadStaff();
+                          } catch(e) { toast(e.message, 'error'); }
+                        }}
                         onToggle={async () => {
                           try {
                             await api.updateStaff(s.id, { is_active: true });
@@ -247,8 +267,8 @@ export default function StaffPage() {
               {users.length === 0 ? (
                 <div style={{ padding:20 }}><EmptyState icon="👥" message="No accounts found" /></div>
               ) : (
-                <div style={{ overflowX:'auto' }}>
-                  <table className="data-table">
+                <div style={{ overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
+                  <table className="data-table" style={{ minWidth: 560 }}>
                     <thead>
                       <tr>
                         <th>{t('name')}</th>
@@ -323,6 +343,12 @@ export default function StaffPage() {
           onCancel={() => setConfirmDel(null)}
           onConfirm={() => handleDeleteStaff(confirmDel)} />
       )}
+      {grantLogin && (
+        <GrantLoginModal
+          staff={grantLogin}
+          onClose={() => setGrantLogin(null)}
+          onSaved={() => { setGrantLogin(null); loadStaff(); toast(`Login created for ${grantLogin.name}`, 'success'); }} />
+      )}
       {showAddUser && (
         <SystemAccountModal
           onClose={() => setShowAddUser(false)}
@@ -339,8 +365,9 @@ export default function StaffPage() {
 }
 
 /* ── Staff Card ─────────────────────────────────────────── */
-function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrders=[], activeRooms=[] }) {
+function StaffCard({ staff: s, canManage, isAdmin, onEdit, onDelete, onToggle, onGrantLogin, onRevokeLogin, activeOrders=[], activeRooms=[] }) {
   const roleInfo = STAFF_ROLES.find(r => r.k === s.role) || { icon:'👤', label: s.role };
+  const hasLogin = !!s.user_id;
 
   return (
     <div style={{
@@ -365,16 +392,38 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
             {roleInfo.label}
           </div>
         </div>
-        <div style={{
-          fontSize:9, fontWeight:800, padding:'2px 7px', borderRadius:99,
-          textTransform:'uppercase', letterSpacing:.5,
-          background: s.is_active ? 'rgba(5,150,105,.09)' : 'rgba(0,87,255,.05)',
-          color: s.is_active ? 'var(--green)' : 'var(--text3)',
-          border: s.is_active ? '1px solid rgba(5,150,105,.16)' : '1px solid transparent',
-        }}>
-          {s.is_active ? 'Active' : 'Inactive'}
+        <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:4 }}>
+          <div style={{
+            fontSize:9, fontWeight:800, padding:'2px 7px', borderRadius:99,
+            textTransform:'uppercase', letterSpacing:.5,
+            background: s.is_active ? 'rgba(5,150,105,.09)' : 'rgba(0,87,255,.05)',
+            color: s.is_active ? 'var(--green)' : 'var(--text3)',
+            border: s.is_active ? '1px solid rgba(5,150,105,.16)' : '1px solid transparent',
+          }}>
+            {s.is_active ? 'Active' : 'Inactive'}
+          </div>
+          {/* Login status badge */}
+          <div style={{
+            fontSize:9, fontWeight:700, padding:'2px 7px', borderRadius:99,
+            textTransform:'uppercase', letterSpacing:.4,
+            background: hasLogin ? 'rgba(59,130,246,.10)' : 'rgba(0,0,0,.04)',
+            color: hasLogin ? '#3B82F6' : 'var(--text3)',
+            border: hasLogin ? '1px solid rgba(59,130,246,.20)' : '1px solid transparent',
+          }}>
+            {hasLogin ? '🔐 Login On' : '🔒 No Login'}
+          </div>
         </div>
       </div>
+
+      {/* Login email if linked */}
+      {hasLogin && s.user_email && (
+        <div style={{
+          fontSize:11, color:'var(--blue-ult)', display:'flex', alignItems:'center', gap:5,
+          background:'rgba(59,130,246,.06)', borderRadius:6, padding:'4px 8px',
+        }}>
+          ✉️ {s.user_email}
+        </div>
+      )}
 
       {/* Contact */}
       {s.phone_number && (
@@ -419,18 +468,42 @@ function StaffCard({ staff: s, canManage, onEdit, onDelete, onToggle, activeOrde
           No active assignments
         </div>
       )}
+
       {/* Actions */}
       {canManage && (
-        <div style={{ display:'flex', gap:6, marginTop:'auto' }}>
-          <button className="btn btn-ghost btn-sm" onClick={onEdit}
-            style={{ flex:1, justifyContent:'center' }}>✎ Edit</button>
-          <button className="btn btn-ghost btn-sm" onClick={onToggle}
-            style={{ flex:1, justifyContent:'center',
-              color: s.is_active ? 'var(--amber)' : 'var(--green)' }}>
-            {s.is_active ? '⏸ Deactivate' : '▶ Activate'}
-          </button>
-          <button className="btn btn-danger btn-sm" onClick={onDelete}
-            style={{ flexShrink:0 }}>🗑</button>
+        <div style={{ display:'flex', flexDirection:'column', gap:6, marginTop:'auto' }}>
+          {/* Top row: edit / toggle / delete */}
+          <div style={{ display:'flex', gap:6 }}>
+            <button className="btn btn-ghost btn-sm" onClick={onEdit}
+              style={{ flex:1, justifyContent:'center' }}>✎ Edit</button>
+            <button className="btn btn-ghost btn-sm" onClick={onToggle}
+              style={{ flex:1, justifyContent:'center',
+                color: s.is_active ? 'var(--amber)' : 'var(--green)' }}>
+              {s.is_active ? '⏸ Deactivate' : '▶ Activate'}
+            </button>
+            <button className="btn btn-danger btn-sm" onClick={onDelete}
+              style={{ flexShrink:0 }}>🗑</button>
+          </div>
+          {/* Login row */}
+          {!hasLogin ? (
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={onGrantLogin}
+              style={{ justifyContent:'center', color:'var(--blue-ult)',
+                border:'1px solid rgba(59,130,246,.25)', background:'rgba(59,130,246,.06)' }}>
+              🔐 Grant Login Access
+            </button>
+          ) : (
+            isAdmin && (
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={onRevokeLogin}
+                style={{ justifyContent:'center', color:'var(--red)',
+                  border:'1px solid rgba(220,38,38,.20)', background:'rgba(220,38,38,.04)' }}>
+                🔒 Revoke Login Access
+              </button>
+            )
+          )}
         </div>
       )}
     </div>
@@ -478,7 +551,7 @@ function OperationalStaffModal({ staff, onClose, onSaved }) {
       </Field>
 
       <Field label="Role *">
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:6 }}>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:6 }} className="staff-role-grid">
           {STAFF_ROLES.map(r => (
             <button key={r.k} onClick={() => setF('role', r.k)} style={{
               padding:'8px 10px', borderRadius:8, fontSize:11, fontWeight:600,
@@ -555,6 +628,85 @@ function ConfirmDeleteStaffModal({ staff, onCancel, onConfirm }) {
         <button className={`btn btn-danger${loading?' btn-loading':''}`}
           onClick={go} disabled={loading}>
           {loading ? '' : 'Remove'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Grant Login Modal ───────────────────────────────────── */
+function GrantLoginModal({ staff, onClose, onSaved }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [loading,  setLoading]  = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const [errors,   setErrors]   = useState({});
+  const setF = (k, v) => { setForm(f => ({ ...f, [k]: v })); setErrors(e => ({ ...e, [k]: '' })); };
+
+  function validate() {
+    const e = {};
+    if (!form.email.trim())       e.email    = 'Email is required';
+    if (form.password.length < 6) e.password = 'Min 6 characters';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function handleSave() {
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      await api.createStaffLogin(staff.id, {
+        email:    form.email.trim(),
+        password: form.password,
+      });
+      onSaved();
+    } catch(e) { toast(e.message, 'error'); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <Modal title={`🔐 Grant Login — ${staff.name}`} onClose={onClose} maxWidth={420}>
+      {/* Info box */}
+      <div style={{
+        background:'rgba(59,130,246,.07)', border:'1px solid rgba(59,130,246,.18)',
+        borderRadius:10, padding:'12px 14px', marginBottom:16,
+        fontSize:12, color:'var(--text2)', lineHeight:1.6,
+      }}>
+        <div style={{ fontWeight:700, color:'var(--blue-ult)', marginBottom:4 }}>
+          What this does:
+        </div>
+        <ul style={{ margin:0, paddingLeft:16 }}>
+          <li>Creates a login account for <strong>{staff.name}</strong></li>
+          <li>They can log in with this email &amp; password</li>
+          <li>They will only see tasks assigned to them</li>
+          <li>They cannot access orders, rooms, or reports</li>
+        </ul>
+      </div>
+
+      <Field label="Login Email *" error={errors.email}>
+        <input className="field-inp" type="email" autoFocus
+          value={form.email} onChange={e => setF('email', e.target.value)}
+          placeholder={`e.g. ${staff.name.toLowerCase().split(' ')[0]}@hotel.com`}
+          maxLength={150} />
+      </Field>
+
+      <Field label="Password * (min 6 chars)" error={errors.password}>
+        <div style={{ position:'relative' }}>
+          <input className="field-inp" type={showPass ? 'text' : 'password'}
+            value={form.password} onChange={e => setF('password', e.target.value)}
+            placeholder="Min 6 characters" style={{ paddingRight:44 }} maxLength={100} />
+          <button type="button" onClick={() => setShowPass(v => !v)} style={{
+            position:'absolute', right:12, top:'50%', transform:'translateY(-50%)',
+            background:'none', border:'none', color:'var(--text3)', fontSize:16, cursor:'pointer',
+          }}>{showPass ? '🙈' : '👁️'}</button>
+        </div>
+      </Field>
+
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className={`btn btn-primary${loading ? ' btn-loading' : ''}`}
+          onClick={handleSave} disabled={loading}>
+          {loading ? '' : '🔐 Create Login'}
         </button>
       </div>
     </Modal>

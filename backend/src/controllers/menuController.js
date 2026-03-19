@@ -167,13 +167,13 @@ async function updateStock(req, res) {
       const current  = row.rows[0].stock_quantity;
       const newStock = change_type==='addition' ? current + parseInt(quantity) : parseInt(quantity);
       if (newStock < 0) throw Object.assign(new Error('Stock cannot be negative'), { status:422 });
-      await client.query('UPDATE menu_items SET stock_quantity=$1 WHERE id=$2', [newStock, itemId]);
+      await client.query('UPDATE menu_items SET stock_quantity=$1 WHERE id=$2 AND (tenant_id=$3 OR tenant_id IS NULL)', [newStock, itemId, req.tenantId]);
       await client.query(
         `INSERT INTO inventory_log (menu_item_id,change_type,quantity,stock_before,stock_after,notes,created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [itemId,change_type,quantity,current,newStock,notes,req.user.id]
       );
-      updatedItem = (await client.query('SELECT * FROM menu_items WHERE id=$1',[itemId])).rows[0];
+      updatedItem = (await client.query('SELECT * FROM menu_items WHERE id=$1 AND (tenant_id=$2 OR tenant_id IS NULL)',[itemId, req.tenantId])).rows[0];
     });
     res.json({ success:true, data:updatedItem });
   } catch (err) { res.status(err.status||500).json({ success:false, error:err.message||'Failed' }); }
@@ -190,10 +190,54 @@ async function getLowStockItems(req, res) {
   } catch (err) { res.status(500).json({ success:false, error:'Failed to fetch low stock' }); }
 }
 
+async function bulkDeleteMenuItems(req, res) {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(422).json({ success: false, error: 'ids array is required' });
+
+    // Check each item for active orders in a single query
+    const activeCheck = await query(
+      `SELECT DISTINCT oi.menu_item_id FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE oi.menu_item_id = ANY($1::uuid[])
+         AND o.tenant_id = $2
+         AND o.status NOT IN ('completed','cancelled')`,
+      [ids, req.tenantId]
+    );
+    const blockedIds = new Set(activeCheck.rows.map(r => r.menu_item_id));
+
+    // Only soft-delete items that aren't blocked, scoped to tenant
+    const deletableIds = ids.filter(id => !blockedIds.has(id));
+    let deleted = 0;
+    if (deletableIds.length > 0) {
+      const r = await query(
+        `UPDATE menu_items SET is_available=false, updated_at=NOW()
+         WHERE id = ANY($1::uuid[]) AND (tenant_id=$2 OR tenant_id IS NULL)`,
+        [deletableIds, req.tenantId]
+      );
+      deleted = r.rowCount;
+    }
+
+    res.json({
+      success: true,
+      deleted,
+      skipped: blockedIds.size,
+      skipped_ids: [...blockedIds],
+      message: blockedIds.size > 0
+        ? `${deleted} item(s) removed. ${blockedIds.size} skipped (in active orders).`
+        : `${deleted} item(s) removed.`,
+    });
+  } catch (err) {
+    logger.error('bulkDeleteMenuItems:', err);
+    res.status(500).json({ success: false, error: 'Bulk delete failed' });
+  }
+}
+
 module.exports = {
   getCategories, createCategory, updateCategory, deleteCategory, moveCategoryItems,
   getMenuItems, getMenuPublic, createMenuItem, updateMenuItem, deleteMenuItem,
-  updateStock, getLowStockItems,
+  updateStock, getLowStockItems, bulkDeleteMenuItems,
 };
 
 // ── Move items from one category to another (before delete) ─

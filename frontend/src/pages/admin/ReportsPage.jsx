@@ -326,7 +326,7 @@ function DailyReport() {
             </div>
           )}
           {s.total_orders>0 && (
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:14, marginTop:4 }}>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', gap:14, marginTop:4 }}>
               <div className="card">
                 <div className="card-hd">Order Type Breakdown</div>
                 <div style={{ padding:'10px 14px' }}>
@@ -595,7 +595,7 @@ function GSTR1PreviewModal({ data, from, to, onClose }) {
               ⚠️ GSTIN not set — CSV will have blank Seller GSTIN. Fix in ⚙️ Settings before filing.
             </div>
           )}
-          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12, fontSize:12 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))', gap:12, fontSize:12 }}>
             {[{ label:'Seller GSTIN',val:seller_gstin||'—' },{ label:'Seller Name',val:seller_name||'—' },{ label:'Return Period',val:return_period }].map(f=>(
               <div key={f.label}>
                 <div style={{ fontSize:10, color:'var(--text3)', textTransform:'uppercase', letterSpacing:'1px', marginBottom:3 }}>{f.label}</div>
@@ -639,7 +639,7 @@ Invoice Number,Invoice Date,Customer Name,Customer GSTIN,Place Of Supply,Taxable
           </div>
         </div>
 
-        <div style={{ display:'flex', gap:10, padding:'14px 22px', borderTop:'1px solid rgba(0,87,255,.06)', justifyContent:'flex-end' }}>
+        <div style={{ display:'flex', gap:10, padding:'14px 22px', borderTop:'1px solid rgba(0,87,255,.06)', justifyContent:'flex-end', flexWrap:'wrap' }}>
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={()=>downloadGSTR1CSV(data,`GSTR1_${return_period}_${from}_${to}.csv`)}>
             📥 Download GSTR-1 CSV

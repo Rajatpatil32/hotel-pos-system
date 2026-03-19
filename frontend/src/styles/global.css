@@ -1,4 +1,3 @@
-
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
@@ -1025,16 +1024,18 @@ body:has(.cust-page) .app-shell { overflow:visible!important; height:auto!import
 @media (max-width:768px) {
   :root { --top:54px; }
   .sidebar        { display:none!important; }
-  .topbar         { padding:0 14px; }
-  .topbar-brand   { width:auto; padding:0 14px; }
+  .topbar         { padding:0 10px; gap:6px; }
+  .topbar-brand   { width:auto; padding:0 10px; }
   .topbar-clock   { display:none; }
   .brand-name     { font-size:15px; }
   .brand-sub      { display:none; }
   .brand-crest    { width:28px; height:28px; font-size:14px; }
-  .topbar-user    { padding:3px 9px 3px 4px; }
+  .topbar-right   { gap:5px; }
+  .topbar-user    { padding:3px 7px 3px 4px; }
   .user-nm        { font-size:11px; }
   .user-rl        { display:none; }
   .user-av        { width:26px; height:26px; font-size:10px; }
+  .sign-out-btn   { font-size:11px; padding:4px 8px; }
   .page-hd        { padding:10px 14px; flex-wrap:wrap; gap:8px; }
   .page-title     { font-size:17px; }
   .page-body      { padding:12px 14px 76px; }
@@ -1044,6 +1045,27 @@ body:has(.cust-page) .app-shell { overflow:visible!important; height:auto!import
   .rooms-grid     { grid-template-columns:repeat(2,1fr); }
   .tables-grid    { grid-template-columns:repeat(3,1fr); }
   .field-grid     { grid-template-columns:1fr; }
+
+  /* ── All data tables get horizontal scroll ── */
+  .data-table     { min-width:540px; }
+  /* Any div that directly wraps a data-table — ensure it scrolls */
+  div:has(> .data-table),
+  .table-scroll-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+
+  /* ── Stepper in BulkImport — tighter ── */
+  .import-stepper { gap:0; }
+
+  /* ── Import type cards stack to 1 col ── */
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="gridTemplateColumns:'1fr 1fr'"] { grid-template-columns:1fr!important; }
+
+  /* ── Import review table wraps ── */
+  .import-review-table { font-size:11px; }
+
+  /* ── Stats strip in StaffPortal ── */
+  [style*="repeat(3, 1fr)"] { grid-template-columns:repeat(3,1fr)!important; }
+
+  /* ── Modal bottom sheet ── */
   .modal-ov       { padding:0; align-items:flex-end; }
   .modal-box      {
     max-width:100%; width:100%; max-height:92dvh;
@@ -1110,19 +1132,61 @@ body:has(.cust-page) .app-shell { overflow:visible!important; height:auto!import
 
 /* ── Small phone (≤480px) ── */
 @media (max-width:480px) {
-  .topbar-user .user-nm { display:none; }
+  .topbar-user .user-nm  { display:none; }
   .menu-grid             { grid-template-columns:1fr; }
   .stats-grid            { grid-template-columns:repeat(2,1fr); }
   .page-title            { font-size:16px; }
+
+  /* ── Topbar: hide language switcher label, keep flag only ── */
+  .sign-out-btn span:not(:first-child) { display:none; }
+
+  /* ── Import: stepper labels hidden to save space ── */
+  .stepper-label { display:none; }
+
+  /* ── BulkImport type selector: full width ── */
+  [style*="gridTemplateColumns: '1fr 1fr'"],[style*="grid-template-columns: 1fr 1fr"] {
+    grid-template-columns:1fr!important;
+  }
+
+  /* ── StaffPage: role grid 1 col ── */
+  .staff-role-grid { grid-template-columns:1fr!important; }
+
+  /* ── Result stat cards in Import: keep 3-col but smaller ── */
+  .import-stats-strip { font-size:11px; }
+  .import-stats-strip > div { padding:10px 8px; }
+
+  /* ── Order filter bar wrap nicely ── */
+  .order-filter-bar { flex-wrap:wrap; }
+  .order-filter-bar .field-sel,
+  .order-filter-bar .field-inp { flex:1 1 100%; }
+
+  /* ── Room filter dropdowns stack ── */
+  .room-filter-bar { flex-wrap:wrap; }
+  .room-filter-bar select { flex:1 1 45%; }
 }
 
 /* ── Tiny phone (≤380px) ── */
 @media (max-width:380px) {
   .rooms-grid { grid-template-columns:1fr; }
+  .menu-grid  { grid-template-columns:1fr; }
+
+  /* ── Stepper: only show current step number and label ── */
+  .stepper-connector { width:16px!important; }
 }
 @media (max-width:360px) {
   .stats-grid { grid-template-columns:1fr; }
+  .tables-grid { grid-template-columns:repeat(2,1fr); }
 }
+
+/* ── Universal: prevent any element from overflowing viewport ── */
+.page-body > * { max-width:100%; }
+.page-body { overflow-x:hidden; }
+
+/* ── Tables: always scroll horizontally, never clip ── */
+.data-table-wrap,
+div:has(> table.data-table) { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+
+
 
 
 /* ============================================================
@@ -1558,4 +1622,135 @@ body:has(.cust-page) .app-shell { overflow:visible!important; height:auto!import
 /* Small phone (≤480px) */
 @media (max-width: 480px) {
   .dash-side-col { flex-direction: column; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COMPREHENSIVE RESPONSIVE AUDIT FIXES
+   Applied after full application audit
+═══════════════════════════════════════════════════════════ */
+
+/* ── Sign-out label: hide text on small screens, keep icon ── */
+@media (max-width: 520px) {
+  .sign-out-label { display: none; }
+  .sign-out-btn   { padding: 5px 9px; min-width: unset; }
+}
+
+/* ── LangSwitcher: hide label text on very small screens ── */
+@media (max-width: 420px) {
+  .lang-native-label { display: none; }
+}
+
+/* ── Notification bell dropdown: full-width on mobile ── */
+@media (max-width: 480px) {
+  /* Bell dropdown panel */
+  .notif-panel {
+    position: fixed !important;
+    top: var(--top) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    border-radius: 0 0 var(--r-lg) var(--r-lg) !important;
+    max-height: calc(100dvh - var(--top) - 70px) !important;
+  }
+}
+
+/* ── BulkImport page fixes ── */
+/* Stepper: compress on small screens */
+@media (max-width: 560px) {
+  .stepper-label { font-size: 8px; letter-spacing: 0; }
+  /* Step connector narrower */
+}
+
+/* ── Room dashboard floor view: floor header stack ── */
+@media (max-width: 480px) {
+  .floor-header-stats { flex-wrap: wrap; gap: 4px; }
+}
+
+/* ── Report page: filter bar wraps ── */
+@media (max-width: 600px) {
+  .report-filter-row { flex-direction: column; align-items: stretch; }
+  .report-filter-row .field-inp,
+  .report-filter-row .field-sel { width: 100%; }
+}
+
+/* ── HotelOps page: filter bar ── */
+@media (max-width: 600px) {
+  .ops-filter-bar { flex-direction: column; align-items: stretch; }
+  .ops-filter-bar .field-sel { min-width: 0; width: 100%; }
+}
+
+/* ── Prevent topbar from wrapping ── */
+.topbar { flex-wrap: nowrap; overflow: hidden; }
+.topbar-right { flex-shrink: 1; min-width: 0; overflow: hidden; }
+
+/* ── All tables: ensure they never clip the viewport ── */
+.data-table { table-layout: auto; }
+
+/* ── BulkImport review: min column widths on tables ── */
+@media (max-width: 768px) {
+  /* Stack import action buttons */
+  .import-action-row { flex-direction: column-reverse; }
+  .import-action-row .btn { width: 100%; justify-content: center; }
+
+  /* Stepper: hide non-essential labels */
+  .stepper-label { display: none; }
+
+  /* Card grids in staff portal ── */
+  .staff-portal-tasks { gap: 10px; }
+}
+
+/* ── StaffPortal stats strip: keep 3-col always ── */
+.staff-stats-strip > div { flex: 1; min-width: 0; }
+
+/* ── MenuPage: search bar never overflows ── */
+.menu-search-wrap { position: relative; width: 100%; }
+
+/* ── Room filter bar: wrap gracefully ── */
+.room-filter-bar { flex-wrap: wrap; row-gap: 8px; }
+
+/* ── Order cards: items chips wrap ── */
+.order-items-list { flex-wrap: wrap; gap: 4px; }
+
+/* ── Category chips: no overflow-x clip ── */
+.cat-chips-row { flex-wrap: wrap; }
+
+/* ── Page body: prevent horizontal overflow ── */
+.page-body { overflow-x: hidden; }
+
+/* ── Dashboard: stats grid never goes below 2 cols ── */
+@media (max-width: 480px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr) !important; }
+}
+
+/* ── Modal: content scrolls, footer is sticky ── */
+.modal-content { overflow-y: auto; min-height: 0; flex: 1; }
+
+/* ── Bulk action bar: wraps on mobile ── */
+@media (max-width: 600px) {
+  .bulk-action-bar { flex-wrap: wrap; row-gap: 6px; }
+  .bulk-action-bar .select-all-btn { order: 3; margin-left: 0 !important; }
+}
+
+/* ── Inline grid overrides for 2-col → 1-col on mobile ── */
+@media (max-width: 480px) {
+  [style*="gridTemplateColumns:\"1fr 1fr\""],
+  [style*="gridTemplateColumns: \"1fr 1fr\""],
+  [style*="grid-template-columns: \"1fr 1fr\""] {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ── RoomsPage filter dropdowns: wrap on tablet ── */
+@media (max-width: 640px) {
+  .room-manage-filters { flex-wrap: wrap; }
+  .room-manage-filters select { flex: 1 1 140px; min-width: 0; }
+}
+
+/* ── Import type selector: always at least 1 col ── */
+.import-type-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+/* ── Floor-wise view: floor header responsive ── */
+@media (max-width: 480px) {
+  .floor-header { flex-wrap: wrap; }
+  .floor-header .floor-room-count { margin-left: 0 !important; }
 }

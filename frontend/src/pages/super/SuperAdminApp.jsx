@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { SuperAuthProvider, useSuperAuth } from '../../context/SuperAuthContext';
 import { superApi } from '../../utils/superApi';
 
@@ -1206,6 +1206,122 @@ function LoginPage() {
   );
 }
 
+
+/* ══════════════════════════════════════════════════════════
+   SUPER ADMIN AI PAGE
+══════════════════════════════════════════════════════════ */
+const SUPER_AI_CHIPS = [
+  'Platform summary today','How many active hotels?',
+  'Top 10 hotels by revenue this month','Plans expiring in 30 days',
+  'Total orders across all hotels today','Billing overview',
+  'New signups this month','Which plan do most hotels use?',
+  'Suspended accounts','Revenue all hotels this week',
+  'Total users across platform','Tenant growth trend',
+];
+
+const SUPER_WELCOME = `Hello! 👋 I'm your **Platform AI Assistant**.\n\nAsk me anything in plain English:\n\n• *"How many hotels are active?"*\n• *"Top 5 hotels by revenue this month"*\n• *"Plans expiring soon"*\n• *"Total orders today across all hotels"*\n• *"Billing overview"*\n\nType **help** to see everything I can do!`;
+
+function renderSuperAIMsg(content) {
+  return content.split('\n').map((line, i) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g).map((p, j) =>
+      p.startsWith('**') && p.endsWith('**')
+        ? <strong key={j} style={{ color:C.blueUlt }}>{p.slice(2,-2)}</strong>
+        : p.replace(/\*([^*]+)\*/g,'$1')
+    );
+    if (line.startsWith('• ')||line.startsWith('* ')||line.startsWith('- ')) {
+      return <div key={i} style={{ display:'flex',gap:8,marginBottom:3 }}><span style={{ color:C.blueUlt,flexShrink:0 }}>•</span><span>{parts.map((p,j)=>typeof p==='string'?p.replace(/^[•*\-]\s*/,''):p)}</span></div>;
+    }
+    if (line==='') return <div key={i} style={{ height:5 }}/>;
+    return <div key={i} style={{ marginBottom:2 }}>{parts}</div>;
+  });
+}
+
+function SuperAIPage() {
+  const [messages,setMessages] = useState([{ role:'assistant', content:SUPER_WELCOME, ts:new Date() }]);
+  const [input,   setInput]    = useState('');
+  const [loading, setLoading]  = useState(false);
+  const bottomRef = useRef(null);
+  const inputRef  = useRef(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior:'smooth' }); }, [messages]);
+
+  async function send(text) {
+    const q = (text||input).trim();
+    if (!q||loading) return;
+    setInput('');
+    setMessages(p => [...p, { role:'user', content:q, ts:new Date() }]);
+    setLoading(true);
+    try {
+      const r = await superApi.aiChat(q);
+      setMessages(p => [...p, { role:'assistant', content:r.data?.reply||'No response.', ts:new Date() }]);
+    } catch(e) {
+      setMessages(p => [...p, { role:'assistant', content:`❌ Error: ${e.message}`, ts:new Date() }]);
+    } finally {
+      setLoading(false);
+      setTimeout(()=>inputRef.current?.focus(),100);
+    }
+  }
+
+  const fmtTime = d => d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+
+  return (
+    <div style={{ display:'flex', flexDirection:'column', height:'calc(100vh - 150px)', maxWidth:820, margin:'0 auto' }}>
+      {/* Quick chips */}
+      <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:12 }}>
+        {SUPER_AI_CHIPS.map(c => (
+          <button key={c} onClick={()=>send(c)} style={{
+            padding:'4px 11px', borderRadius:99, fontSize:11, fontWeight:600,
+            background:'rgba(0,87,255,.08)', color:C.blue,
+            border:'1px solid rgba(0,87,255,.18)', cursor:'pointer',
+            fontFamily:'inherit', whiteSpace:'nowrap',
+          }}>
+            {c}
+          </button>
+        ))}
+      </div>
+
+      {/* Messages */}
+      <div style={{ flex:1, overflowY:'auto', borderRadius:14, border:`1px solid ${C.border}`, background:C.surface, padding:'16px 18px', display:'flex', flexDirection:'column', gap:14 }}>
+        {messages.map((m,i) => (
+          <div key={i} style={{ display:'flex', flexDirection:'column', alignItems:m.role==='user'?'flex-end':'flex-start' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:4, flexDirection:m.role==='user'?'row-reverse':'row' }}>
+              <div style={{ width:26, height:26, borderRadius:'50%', flexShrink:0, background:m.role==='user'?C.blue:'rgba(0,87,255,.10)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, color:m.role==='user'?'#fff':C.blue, fontWeight:700 }}>
+                {m.role==='user'?'SA':'🤖'}
+              </div>
+              <span style={{ fontSize:9, color:C.text4 }}>{fmtTime(m.ts)}</span>
+            </div>
+            <div style={{ maxWidth:'88%', padding:'10px 14px', borderRadius:m.role==='user'?'14px 14px 4px 14px':'14px 14px 14px 4px', background:m.role==='user'?C.blue:C.surface2, color:m.role==='user'?'#fff':C.text, fontSize:12, lineHeight:1.65, border:m.role==='user'?'none':`1px solid ${C.border}`, boxShadow:C.shSm }}>
+              {m.role==='assistant' ? renderSuperAIMsg(m.content) : m.content}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+            <div style={{ width:26, height:26, borderRadius:'50%', background:'rgba(0,87,255,.10)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12 }}>🤖</div>
+            <div style={{ padding:'10px 14px', borderRadius:'14px 14px 14px 4px', background:C.surface2, border:`1px solid ${C.border}`, display:'flex', gap:5 }}>
+              {[0,1,2].map(d=><div key={d} style={{ width:7,height:7,borderRadius:'50%',background:C.blueUlt,animation:'saIn .6s ease infinite alternate',animationDelay:`${d*0.2}s` }}/>)}
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef}/>
+      </div>
+
+      {/* Input */}
+      <div style={{ display:'flex', gap:8, marginTop:10 }}>
+        <input ref={inputRef} value={input} onChange={e=>setInput(e.target.value)}
+          onKeyDown={e=>e.key==='Enter'&&!e.shiftKey&&send()}
+          placeholder='"top hotels by revenue", "expiring plans", "billing overview", "how many hotels"…'
+          style={{ flex:1, padding:'11px 16px', borderRadius:10, fontSize:13, background:C.surface, border:`1.5px solid ${C.border}`, color:C.text, fontFamily:'DM Sans,sans-serif', outline:'none' }}
+          disabled={loading}
+        />
+        <button onClick={()=>send()} disabled={loading||!input.trim()} style={{ ...S.btn('primary'), padding:'11px 20px', borderRadius:10, fontSize:13, opacity:loading||!input.trim()?.55:1 }}>
+          {loading?'…':'↑ Send'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ══════════════════════════════════════════════════════════
    SHELL
 ══════════════════════════════════════════════════════════ */
@@ -1220,6 +1336,7 @@ function Shell() {
     { k:'dashboard', icon:'⚡', label:'Dashboard' },
     { k:'tenants',   icon:'🏨', label:'Clients' },
     { k:'billing',   icon:'💳', label:'Billing' },
+    { k:'ai',        icon:'🤖', label:'AI Assistant' },
   ];
 
   function handleSelect(t) { setSelId(t.id); setSelTenant(t); setPage('tenant-detail'); }
@@ -1232,6 +1349,7 @@ function Shell() {
     tenants:        ['🏨 Client Management', 'All hotel clients'],
     'tenant-detail':['🏨 Client Detail',     `Manage ${selTenant?.hotel_name||selTenant?.name||''}`],
     billing:        ['💳 Billing',           'All subscription records'],
+    ai:             ['🤖 AI Assistant',      'Ask anything about your platform in plain English'],
   };
 
   return (
@@ -1287,6 +1405,7 @@ function Shell() {
         {page==='tenants'       && <TenantsPage   toast={toast} onSelect={handleSelect}/>}
         {page==='tenant-detail' && <TenantDetail  toast={toast} tenantId={selId} onBack={handleBack}/>}
         {page==='billing'       && <BillingPage   toast={toast}/>}
+        {page==='ai'            && <SuperAIPage   toast={toast}/>}
       </div>
 
       <style>{`

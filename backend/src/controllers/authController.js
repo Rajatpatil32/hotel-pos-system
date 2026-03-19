@@ -3,6 +3,7 @@ const { query } = require('../config/database');
 const { signToken, signSuperToken } = require('../middleware/auth');
 const { logger } = require('../utils/logger');
 const { encryptSlug } = require('../utils/crypto');
+const cache = require('../utils/cache');
 
 async function login(req, res) {
   try {
@@ -79,6 +80,14 @@ async function superLogin(req, res) {
 
 async function getMe(req, res) {
   const slug = req.user.tenant_slug || null;
+  // For staff role: fetch their linked staff record id
+  let staff_id = req.user.staff_id || null;
+  if (!staff_id && req.user.role === 'staff') {
+    try {
+      const sr = await query('SELECT id FROM staff WHERE user_id=$1 AND tenant_id=$2', [req.user.id, req.user.tenant_id || '00000000-0000-0000-0000-000000000001']);
+      staff_id = sr.rows[0]?.id || null;
+    } catch { /* column may not exist on older schemas */ }
+  }
   res.json({ success:true, user:{
     id:req.user.id, name:req.user.name, email:req.user.email, role:req.user.role,
     tenant_id:req.user.tenant_id, assigned_floor:req.user.assigned_floor,
@@ -88,6 +97,7 @@ async function getMe(req, res) {
     plan:req.user.plan, plan_expires_at:req.user.plan_expires_at,
     features:{ rooms:req.user.feature_rooms, orders:req.user.feature_orders, reports:req.user.feature_reports },
     theme: req.user.theme || null,
+    staff_id,
   }});
 }
 
@@ -104,11 +114,23 @@ async function createUser(req, res) {
     const exists = await query('SELECT id FROM users WHERE LOWER(email)=$1 AND (tenant_id=$2 OR tenant_id IS NULL)', [email.toLowerCase(), req.tenantId]);
     if (exists.rows.length) return res.status(409).json({ success:false, error:'Email already registered' });
     const hash = await bcrypt.hash(password, 10);
+    const { staff_id } = req.body;
+    // If linking to a staff record, verify it belongs to this tenant and isn't already linked
+    if (staff_id) {
+      const sc = await query('SELECT id FROM staff WHERE id=$1 AND tenant_id=$2', [staff_id, req.tenantId]);
+      if (!sc.rows.length) return res.status(404).json({ success:false, error:'Staff record not found' });
+      const already = await query('SELECT id FROM users WHERE staff_id=$1', [staff_id]);
+      if (already.rows.length) return res.status(409).json({ success:false, error:'This staff member already has a login account' });
+    }
     const r = await query(
-      `INSERT INTO users (name,email,password,role,assigned_floor,tenant_id,is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,true) RETURNING id,name,email,role,assigned_floor,is_active`,
-      [name.trim(), email.toLowerCase(), hash, role || 'cashier', assigned_floor||null, req.tenantId]
+      `INSERT INTO users (name,email,password,role,assigned_floor,tenant_id,is_active,staff_id)
+       VALUES ($1,$2,$3,$4,$5,$6,true,$7) RETURNING id,name,email,role,assigned_floor,is_active,staff_id`,
+      [name.trim(), email.toLowerCase(), hash, role || 'cashier', assigned_floor||null, req.tenantId, staff_id||null]
     );
+    // If linked to staff, update the staff record's user_id too
+    if (staff_id && r.rows[0]) {
+      await query('UPDATE staff SET user_id=$1, updated_at=NOW() WHERE id=$2 AND tenant_id=$3', [r.rows[0].id, staff_id, req.tenantId]);
+    }
     res.status(201).json({ success:true, data:r.rows[0] });
   } catch (err) {
     if (err.code==='23505') return res.status(409).json({ success:false, error:'Email already registered' });
@@ -148,6 +170,8 @@ async function updateUser(req, res) {
       p
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'User not found' });
+    // Evict cached auth entry so role/password/floor changes are reflected immediately
+    await cache.del(`auth:user:${req.params.id}`);
     res.json({ success:true, data:r.rows[0] });
   } catch (err) {
     if (err.code==='23505') return res.status(409).json({ success:false, error:'Email already in use by another account' });
@@ -176,6 +200,8 @@ async function toggleUser(req, res) {
       [req.params.id, req.tenantId]
     );
     if (!r.rows.length) return res.status(404).json({ success:false, error:'User not found' });
+    // Evict cached auth entry so the change takes effect immediately (within 5 min otherwise)
+    await cache.del(`auth:user:${req.params.id}`);
     res.json({ success:true, data:r.rows[0] });
   } catch (err) { res.status(500).json({ success:false, error:'Failed to toggle user' }); }
 }

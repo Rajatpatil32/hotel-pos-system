@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../utils/api';
 import { INR, Badge, Modal, EmptyState, Spinner, Field, SkeletonCard, SkeletonTable } from '../../components/shared';
 import { useToast } from '../../context/ToastContext';
@@ -64,7 +64,10 @@ export default function RoomsPage() {
   const [staff,      setStaff]     = useState([]);
   const [loading,    setLoading]   = useState(true);
   const [filter,     setFilter]    = useState('');
+  const [roomSearch, setRoomSearch] = useState('');
+  const roomSearchRef = React.useRef(null);
   const [mainTab,    setMainTab]   = useState('rooms');
+  const [groupBy,    setGroupBy]   = useState('floor'); // 'status' | 'floor'
 
   const [checkinRoom,  setCheckinRoom]  = useState(null);
   const [ledgerRoom,   setLedgerRoom]   = useState(null);
@@ -101,6 +104,31 @@ export default function RoomsPage() {
   }, [filter]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Keyboard shortcut: Ctrl+K or / focuses room search
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); roomSearchRef.current?.focus(); }
+      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault(); roomSearchRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Client-side search: room number, floor, guest name, type, status
+  const rq = roomSearch.toLowerCase().trim();
+  const searchedRooms = rq
+    ? rooms.filter(r =>
+        r.room_number?.toString().toLowerCase().includes(rq) ||
+        r.floor?.toString().includes(rq) ||
+        (r.guest_name || '').toLowerCase().includes(rq) ||
+        (r.room_type || '').toLowerCase().includes(rq) ||
+        (r.status || '').toLowerCase().includes(rq) ||
+        (r.assigned_staff_name || '').toLowerCase().includes(rq)
+      )
+    : rooms;
 
   async function handleCheckout(room) {
     // If balance is due, skip the error toast and open Settle modal
@@ -180,28 +208,30 @@ export default function RoomsPage() {
   }
 
   const grouped = {
-    occupied:    rooms.filter(r => r.status==='occupied'),
-    vacant:      rooms.filter(r => r.status==='vacant'),
-    maintenance: rooms.filter(r => r.status==='maintenance'),
-    cleaning:    rooms.filter(r => r.status==='cleaning'),
+    occupied:    searchedRooms.filter(r => r.status==='occupied'),
+    vacant:      searchedRooms.filter(r => r.status==='vacant'),
+    maintenance: searchedRooms.filter(r => r.status==='maintenance'),
+    cleaning:    searchedRooms.filter(r => r.status==='cleaning'),
   };
 
-  const vacantCount   = rooms.filter(r => r.status === 'vacant').length;
-  const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
-  const maintCount    = rooms.filter(r => r.status === 'maintenance').length;
-  const cleanCount    = rooms.filter(r => r.status === 'cleaning').length;
+  const vacantCount   = searchedRooms.filter(r => r.status === 'vacant').length;
+  const occupiedCount = searchedRooms.filter(r => r.status === 'occupied').length;
+  const maintCount    = searchedRooms.filter(r => r.status === 'maintenance').length;
+  const cleanCount    = searchedRooms.filter(r => r.status === 'cleaning').length;
 
   const renderSection = (label, list, statusKey) => list.length > 0 && (
     <>
-      <div className="form-section" style={{ display:'flex', alignItems:'center', gap:8 }}>
-        <span>{label}</span>
-        <span style={{
-          fontSize:10, fontWeight:800, padding:'2px 8px', borderRadius:99,
-          background: STATUS_CONFIG[statusKey]?.bg || 'var(--surface2)',
-          color: STATUS_CONFIG[statusKey]?.color || 'var(--text3)',
-          border: `1px solid ${STATUS_CONFIG[statusKey]?.border || 'transparent'}`,
-        }}>{list.length}</span>
-      </div>
+      {label && (
+        <div className="form-section" style={{ display:'flex', alignItems:'center', gap:8 }}>
+          <span>{label}</span>
+          <span style={{
+            fontSize:10, fontWeight:800, padding:'2px 8px', borderRadius:99,
+            background: STATUS_CONFIG[statusKey]?.bg || 'var(--surface2)',
+            color: STATUS_CONFIG[statusKey]?.color || 'var(--text3)',
+            border: `1px solid ${STATUS_CONFIG[statusKey]?.border || 'transparent'}`,
+          }}>{list.length}</span>
+        </div>
+      )}
       <div className="rooms-grid content-ready">
         {list.map(room => (
           <RoomCard key={room.id} room={room} currentUser={user} isAdmin={isAdmin} staffList={staff}
@@ -268,33 +298,77 @@ export default function RoomsPage() {
       {/* ── ROOM DASHBOARD TAB ── */}
       {mainTab === 'rooms' && (
         <>
-          <div style={{ display:'flex', gap:9, marginBottom:18, flexWrap:'wrap', alignItems:'center' }}>
+          {/* Search bar */}
+          <div style={{ position:'relative', marginBottom:12 }}>
+            <span style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)',
+              fontSize:14, color:'var(--text3)', pointerEvents:'none' }}>🔍</span>
+            <input
+              ref={roomSearchRef}
+              type="search"
+              className="search-bar"
+              style={{ paddingLeft:34, paddingRight: roomSearch ? 36 : 14 }}
+              placeholder="Search room no, floor, guest, type… (Ctrl+K or /)"
+              value={roomSearch}
+              onChange={e => setRoomSearch(e.target.value)}
+            />
+            {roomSearch && (
+              <button onClick={() => setRoomSearch('')} style={{
+                position:'absolute', right:10, top:'50%', transform:'translateY(-50%)',
+                background:'none', border:'none', cursor:'pointer', color:'var(--text3)',
+                fontSize:16, lineHeight:1, padding:2,
+              }}>✕</button>
+            )}
+          </div>
+          {roomSearch && !loading && (
+            <div style={{ fontSize:11, color:'var(--text3)', marginBottom:8 }}>
+              {searchedRooms.length === 0
+                ? `No rooms match "${roomSearch}"`
+                : `${searchedRooms.length} room${searchedRooms.length!==1?'s':''} match "${roomSearch}"`}
+            </div>
+          )}
+
+          {/* Status filter + view mode toggle */}
+          <div style={{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap', alignItems:'center' }}>
             {['','occupied','vacant','maintenance','cleaning'].map(s => (
               <button key={s} onClick={()=>setFilter(s)}
                 className={`btn btn-sm${filter===s?' btn-primary':' btn-ghost'}`}>
-                {s===''?'All Rooms':s.charAt(0).toUpperCase()+s.slice(1)}
+                {s===''?'All':s.charAt(0).toUpperCase()+s.slice(1)}
               </button>
             ))}
-            <div style={{ marginLeft:'auto', display:'flex', gap:10, fontSize:11 }}>
-              <span style={{ color:STATUS_CONFIG.occupied.color }}>🔴 {grouped.occupied.length}</span>
-              <span style={{ color:STATUS_CONFIG.vacant.color }}>🟢 {grouped.vacant.length}</span>
-              <span style={{ color:STATUS_CONFIG.maintenance.color }}>🟡 {grouped.maintenance.length}</span>
-              {grouped.cleaning.length > 0 && <span style={{ color:STATUS_CONFIG.cleaning.color }}>🔵 {grouped.cleaning.length}</span>}
+            <div style={{ marginLeft:'auto', display:'flex', gap:8, alignItems:'center' }}>
+              <span style={{ fontSize:11, color:'var(--text3)' }}>Group by:</span>
+              <button
+                onClick={() => setGroupBy(g => g === 'floor' ? 'status' : 'floor')}
+                className="btn btn-ghost btn-sm"
+                style={{ fontWeight:700 }}>
+                {groupBy === 'status' ? '🏢 By Floor' : '🔴 By Status'}
+              </button>
+              <div style={{ display:'flex', gap:8, fontSize:11 }}>
+                <span style={{ color:STATUS_CONFIG.occupied.color }}>🔴 {grouped.occupied.length}</span>
+                <span style={{ color:STATUS_CONFIG.vacant.color }}>🟢 {grouped.vacant.length}</span>
+                <span style={{ color:STATUS_CONFIG.maintenance.color }}>🟡 {grouped.maintenance.length}</span>
+                {grouped.cleaning.length > 0 && <span style={{ color:STATUS_CONFIG.cleaning.color }}>🔵 {grouped.cleaning.length}</span>}
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={load} title="Refresh">↻</button>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={load} title="Refresh">↻</button>
           </div>
 
           {loading ? (
             <SkeletonCard count={6} />
-          ) : rooms.length === 0 ? (
-            <EmptyState icon="🏨" message={filter ? `No ${filter} rooms found` : 'No rooms yet. Go to Manage Rooms to add rooms.'} />
+          ) : searchedRooms.length === 0 ? (
+            <EmptyState icon={roomSearch ? '🔍' : '🏨'}
+              message={roomSearch ? `No rooms match "${roomSearch}"` : filter ? `No ${filter} rooms found` : 'No rooms yet. Go to Manage Rooms to add rooms.'} />
+          ) : groupBy === 'floor' ? (
+            /* ── FLOOR-WISE VIEW ── */
+            <FloorWiseView rooms={searchedRooms} filter={filter} renderSection={renderSection} />
           ) : (
+            /* ── STATUS-WISE VIEW (default) ── */
             <>
               {(!filter||filter==='occupied')    && renderSection('Occupied Rooms',  grouped.occupied,    'occupied')}
               {(!filter||filter==='cleaning')    && <div style={{marginTop:18}}>{renderSection('Being Cleaned',  grouped.cleaning, 'cleaning')}</div>}
               {(!filter||filter==='vacant')      && <div style={{marginTop:18}}>{renderSection('Vacant Rooms',   grouped.vacant,   'vacant')}</div>}
               {(!filter||filter==='maintenance') && <div style={{marginTop:18}}>{renderSection('Maintenance',    grouped.maintenance,'maintenance')}</div>}
-              {!loading && rooms.length>0 && grouped.occupied.length===0 && grouped.vacant.length===0 && grouped.maintenance.length===0 && grouped.cleaning.length===0 && (
+              {searchedRooms.length>0 && grouped.occupied.length===0 && grouped.vacant.length===0 && grouped.maintenance.length===0 && grouped.cleaning.length===0 && (
                 <EmptyState icon="🔍" message="No rooms match this filter" />
               )}
             </>
@@ -361,74 +435,341 @@ export default function RoomsPage() {
   );
 }
 
+/* ── Floor-Wise View ─────────────────────────────────────── */
+function FloorWiseView({ rooms, filter, renderSection }) {
+  // Get sorted unique floors
+  const floors = [...new Set(rooms.map(r => r.floor).filter(f => f != null))].sort((a, b) => a - b);
+  if (floors.length === 0) return null;
+
+  return (
+    <div style={{ display:'flex', flexDirection:'column', gap:24 }}>
+      {floors.map(floor => {
+        let floorRooms = rooms.filter(r => r.floor === floor);
+        if (filter) floorRooms = floorRooms.filter(r => r.status === filter);
+        if (floorRooms.length === 0) return null;
+
+        // Mini status counts for this floor
+        const occ   = floorRooms.filter(r => r.status==='occupied').length;
+        const vac   = floorRooms.filter(r => r.status==='vacant').length;
+        const maint = floorRooms.filter(r => r.status==='maintenance').length;
+        const clean = floorRooms.filter(r => r.status==='cleaning').length;
+
+        return (
+          <div key={floor}>
+            {/* Floor header */}
+            <div style={{
+              display:'flex', alignItems:'center', gap:10, marginBottom:10,
+              paddingBottom:8, borderBottom:'2px solid rgba(0,87,255,.10)',
+            }}>
+              <div style={{
+                width:36, height:36, borderRadius:10, flexShrink:0,
+                background:'rgba(0,87,255,.10)', border:'1px solid rgba(0,87,255,.20)',
+                display:'flex', alignItems:'center', justifyContent:'center',
+                fontWeight:900, fontSize:14, color:'var(--blue-ult)',
+              }}>
+                {floor}
+              </div>
+              <div>
+                <div style={{ fontWeight:800, fontSize:14, color:'var(--text)' }}>
+                  Floor {floor}
+                </div>
+                <div style={{ display:'flex', gap:8, fontSize:10, color:'var(--text3)', marginTop:2 }}>
+                  {occ   > 0 && <span style={{ color:STATUS_CONFIG.occupied.color    }}>🔴 {occ} occupied</span>}
+                  {vac   > 0 && <span style={{ color:STATUS_CONFIG.vacant.color      }}>🟢 {vac} vacant</span>}
+                  {maint > 0 && <span style={{ color:STATUS_CONFIG.maintenance.color }}>🟡 {maint} maintenance</span>}
+                  {clean > 0 && <span style={{ color:STATUS_CONFIG.cleaning.color    }}>🔵 {clean} cleaning</span>}
+                </div>
+              </div>
+              <div style={{
+                marginLeft:'auto', fontSize:11, fontWeight:700,
+                padding:'3px 10px', borderRadius:99,
+                background:'rgba(0,87,255,.07)', color:'var(--blue-ult)',
+              }}>
+                {floorRooms.length} room{floorRooms.length!==1?'s':''}
+              </div>
+            </div>
+            {/* Rooms grid for this floor */}
+            {renderSection(null, floorRooms, null)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── Manage Rooms Tab ────────────────────────────────────── */
 function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, onEditGuest }) {
   const toast = useToast();
   const { user } = useAuth();
+
+  // Filters
+  const [floorFilter,    setFloorFilter]    = useState('');
+  const [typeFilter,     setTypeFilter]     = useState('');
+  const [statusFilter,   setStatusFilter]   = useState('');
+
+  // Bulk delete
+  const [selected,       setSelected]       = useState(new Set());
+  const [bulkDelConfirm, setBulkDelConfirm] = useState(false);
+  const [bulkDeleting,   setBulkDeleting]   = useState(false);
+
+  // Derive unique floor and type options from current rooms
+  const floors = [...new Set(rooms.map(r => r.floor).filter(Boolean))].sort((a,b)=>a-b);
+  const types  = [...new Set(rooms.map(r => r.room_type).filter(Boolean))].sort();
+
+  // Apply filters
+  const filtered = rooms.filter(r => {
+    if (floorFilter  && String(r.floor)     !== String(floorFilter))  return false;
+    if (typeFilter   && r.room_type         !== typeFilter)             return false;
+    if (statusFilter && r.status            !== statusFilter)           return false;
+    return true;
+  });
+
+  const allSelected = filtered.length > 0 && filtered.every(r => selected.has(r.id));
+
+  function toggleRoom(id) {
+    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+  function toggleAll() {
+    if (allSelected) {
+      setSelected(prev => { const n = new Set(prev); filtered.forEach(r => n.delete(r.id)); return n; });
+    } else {
+      setSelected(prev => { const n = new Set(prev); filtered.forEach(r => n.add(r.id)); return n; });
+    }
+  }
+
+  async function handleBulkDelete() {
+    setBulkDeleting(true);
+    try {
+      const ids = [...selected];
+      const r = await api.bulkDeleteRooms(ids);
+      setBulkDelConfirm(false);
+      setSelected(new Set());
+      toast(r.message || `${r.deleted} room(s) deleted`, r.skipped > 0 ? 'info' : 'success');
+      onRefresh();
+    } catch(e) {
+      toast(e.message || 'Bulk delete failed', 'error');
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
+  // Reset selection when filters change
+  useEffect(() => { setSelected(new Set()); }, [floorFilter, typeFilter, statusFilter]);
+
   return (
     <div>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
-        <div style={{ fontSize:13, color:'var(--text3)' }}>{rooms.length} room{rooms.length!==1?'s':''} total</div>
-        <div style={{ display:'flex', gap:8 }}>
+      {/* ── Filter bar + actions ── */}
+      <div style={{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap', alignItems:'center' }}>
+        {/* Floor filter */}
+        <select value={floorFilter} onChange={e => setFloorFilter(e.target.value)}
+          style={{ fontSize:12, padding:'5px 10px', borderRadius:8, border:'1px solid rgba(0,87,255,.15)',
+            background:'var(--surface)', color:'var(--text)', fontFamily:'inherit', cursor:'pointer' }}>
+          <option value="">All Floors ({rooms.length})</option>
+          {floors.map(f => (
+            <option key={f} value={f}>
+              Floor {f} ({rooms.filter(r => String(r.floor) === String(f)).length})
+            </option>
+          ))}
+        </select>
+
+        {/* Type filter */}
+        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+          style={{ fontSize:12, padding:'5px 10px', borderRadius:8, border:'1px solid rgba(0,87,255,.15)',
+            background:'var(--surface)', color:'var(--text)', fontFamily:'inherit', cursor:'pointer',
+            textTransform:'capitalize' }}>
+          <option value="">All Types</option>
+          {types.map(t => (
+            <option key={t} value={t} style={{ textTransform:'capitalize' }}>
+              {t.charAt(0).toUpperCase() + t.slice(1)} ({rooms.filter(r => r.room_type === t).length})
+            </option>
+          ))}
+        </select>
+
+        {/* Status filter */}
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+          style={{ fontSize:12, padding:'5px 10px', borderRadius:8, border:'1px solid rgba(0,87,255,.15)',
+            background:'var(--surface)', color:'var(--text)', fontFamily:'inherit', cursor:'pointer' }}>
+          <option value="">All Status</option>
+          {['vacant','occupied','maintenance','cleaning'].map(s => (
+            <option key={s} value={s}>
+              {s.charAt(0).toUpperCase() + s.slice(1)} ({rooms.filter(r => r.status === s).length})
+            </option>
+          ))}
+        </select>
+
+        {/* Clear filters */}
+        {(floorFilter || typeFilter || statusFilter) && (
+          <button className="btn btn-ghost btn-sm"
+            onClick={() => { setFloorFilter(''); setTypeFilter(''); setStatusFilter(''); }}>
+            ✕ Clear filters
+          </button>
+        )}
+
+        <div style={{ marginLeft:'auto', display:'flex', gap:8 }}>
           <button className="btn btn-ghost btn-sm" onClick={onRefresh}>↻ Refresh</button>
           <button className="btn btn-primary" onClick={onAdd}>+ Add Room</button>
         </div>
       </div>
+
+      {/* ── Bulk action bar ── */}
+      {!loading && filtered.length > 0 && (
+        <div style={{
+          display:'flex', alignItems:'center', gap:10, marginBottom:12,
+          padding:'7px 12px', borderRadius:10,
+          background: selected.size > 0 ? 'rgba(220,38,38,.06)' : 'var(--surface2)',
+          border: selected.size > 0 ? '1px solid rgba(220,38,38,.18)' : '1px solid rgba(0,87,255,.06)',
+          transition:'all .15s', minHeight:38,
+        }}>
+          {selected.size === 0 ? (
+            <span style={{ fontSize:11, color:'var(--text3)' }}>
+              Click any row to select for bulk delete
+            </span>
+          ) : (
+            <>
+              <span style={{ fontSize:12, fontWeight:800, color:'#DC2626' }}>
+                {selected.size} room{selected.size!==1?'s':''} selected
+              </span>
+              {[...selected].some(id => rooms.find(r=>r.id===id)?.status==='occupied') && (
+                <span style={{ fontSize:11, color:'#b45309', fontWeight:600 }}>
+                  · occupied will be skipped
+                </span>
+              )}
+              <button className="btn btn-danger btn-sm" onClick={() => setBulkDelConfirm(true)}>
+                🗑 Delete {selected.size}
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
+                ✕ Clear
+              </button>
+            </>
+          )}
+          <button onClick={toggleAll} style={{
+            marginLeft:'auto', background:'none', border:'none',
+            fontSize:11, color:'var(--blue-ult)', cursor:'pointer',
+            fontFamily:'inherit', fontWeight:600, padding:'2px 6px',
+          }}>
+            {allSelected ? 'Deselect all' : `Select all ${filtered.length}`}
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <SkeletonTable rows={6} cols={8} />
-      ) : rooms.length === 0 ? (
-        <EmptyState icon="🏨" message="No rooms yet. Click + Add Room to get started." />
+      ) : filtered.length === 0 ? (
+        <EmptyState icon="🏨" message={
+          (floorFilter || typeFilter || statusFilter)
+            ? 'No rooms match the selected filters.'
+            : 'No rooms yet. Click + Add Room to get started.'
+        } />
       ) : (
-        <div style={{ overflowX:'auto' }}>
-          <table className="data-table">
+        <div style={{ overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
+          <table className="data-table" style={{ minWidth: 720 }}>
             <thead>
-              <tr><th>Room #</th><th>Type</th><th>Floor</th><th>Rate/Night</th><th>Status</th><th>Guest</th><th>Assigned</th><th>Actions</th></tr>
+              <tr>
+                <th style={{ width:36 }}></th>
+                <th>Room #</th><th>Type</th><th>Floor</th><th>Rate/Night</th>
+                <th>Status</th><th>Guest</th><th>Assigned</th><th>Actions</th>
+              </tr>
             </thead>
             <tbody>
-              {rooms.map(room => (
-                <tr key={room.id}>
-                  <td style={{ fontWeight:700 }}>{room.room_number}</td>
-                  <td style={{ textTransform:'capitalize' }}>{room.room_type}</td>
-                  <td>{room.floor}</td>
-                  <td>{room.rate_per_night ? INR(room.rate_per_night) : '—'}</td>
-                  <td><StatusBadge status={room.status}/></td>
-                  <td style={{ fontSize:11, color:'var(--text3)' }}>{room.guest_name || '—'}</td>
-                  <td style={{ fontSize:11, color: room.assigned_staff_name ? 'var(--green)' : 'var(--text3)' }}>
-                    {room.assigned_staff_name || '—'}
-                  </td>
-                  <td>
-                    <div style={{ display:'flex', gap:5 }}>
-                      {room.status === 'vacant' ? (
-                        <button className="btn btn-ghost btn-sm" onClick={()=>onEdit(room)} title="Edit room details">✎ Room</button>
-                      ) : (
-                        <span title={`Room details locked — status: ${room.status}`}
-                          style={{ padding:'4px 8px', fontSize:10, color:'var(--text3)', opacity:.35, cursor:'not-allowed' }}>✎ Room</span>
-                      )}
-                      {['occupied','cleaning','maintenance'].includes(room.status) && (
-                        <button className="btn btn-ghost btn-sm" onClick={()=>onEditGuest(room)}
-                          title="Edit guest / stay info"
-                          style={{ color:'var(--blue)', border:'1px solid rgba(0,87,255,.20)' }}>
-                          ✎ Guest
-                        </button>
-                      )}
-                      <button className="btn btn-danger btn-sm" onClick={()=>onDelete(room)}
-                        disabled={room.status === 'occupied'} title={room.status === 'occupied' ? 'Check out first' : 'Delete'}>🗑</button>
-                      {room.qr_token && (
-                        <button className="btn btn-ghost btn-sm" title="Copy QR URL"
-                          onClick={() => {
-                            const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
-                            const url = `${window.location.origin}/room/${tenantSlug}/${room.qr_token}`;
-                            navigator.clipboard?.writeText(url)
-                              .then(() => toast('Room QR URL copied!', 'success'))
-                              .catch(() => toast('Copy failed — try manually', 'warning'));
-                          }}>📋</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map(room => {
+                const isSelected = selected.has(room.id);
+                return (
+                  <tr key={room.id}
+                    onClick={() => toggleRoom(room.id)}
+                    style={{
+                      background: isSelected ? 'rgba(220,38,38,.05)' : 'transparent',
+                      outline: isSelected ? '1px solid rgba(220,38,38,.25)' : 'none',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                    }}>
+                    <td style={{ padding:'6px 8px', textAlign:'center' }}>
+                      <div style={{
+                        width:22, height:22, borderRadius:'50%', margin:'0 auto',
+                        display:'flex', alignItems:'center', justifyContent:'center',
+                        fontSize:12, fontWeight:900,
+                        background: isSelected ? '#DC2626' : 'rgba(0,0,0,.06)',
+                        color: isSelected ? '#fff' : 'rgba(0,0,0,.2)',
+                        border: isSelected ? 'none' : '1.5px solid rgba(0,0,0,.12)',
+                        transition:'all .15s',
+                        boxShadow: isSelected ? '0 2px 6px rgba(220,38,38,.35)' : 'none',
+                      }}>
+                        {isSelected ? '✓' : ''}
+                      </div>
+                    </td>
+                    <td style={{ fontWeight:700 }}>{room.room_number}</td>
+                    <td style={{ textTransform:'capitalize' }}>{room.room_type}</td>
+                    <td>{room.floor}</td>
+                    <td>{room.rate_per_night ? INR(room.rate_per_night) : '—'}</td>
+                    <td><StatusBadge status={room.status}/></td>
+                    <td style={{ fontSize:11, color:'var(--text3)' }}>{room.guest_name || '—'}</td>
+                    <td style={{ fontSize:11, color: room.assigned_staff_name ? 'var(--green)' : 'var(--text3)' }}>
+                      {room.assigned_staff_name || '—'}
+                    </td>
+                    <td onClick={e => e.stopPropagation()}>
+                      <div style={{ display:'flex', gap:5 }}>
+                        {room.status === 'vacant' ? (
+                          <button className="btn btn-ghost btn-sm" onClick={()=>onEdit(room)} title="Edit room details">✎ Room</button>
+                        ) : (
+                          <span title={`Room details locked — status: ${room.status}`}
+                            style={{ padding:'4px 8px', fontSize:10, color:'var(--text3)', opacity:.35, cursor:'not-allowed' }}>✎ Room</span>
+                        )}
+                        {['occupied','cleaning','maintenance'].includes(room.status) && (
+                          <button className="btn btn-ghost btn-sm" onClick={()=>onEditGuest(room)}
+                            title="Edit guest / stay info"
+                            style={{ color:'var(--blue)', border:'1px solid rgba(0,87,255,.20)' }}>
+                            ✎ Guest
+                          </button>
+                        )}
+                        <button className="btn btn-danger btn-sm" onClick={()=>onDelete(room)}
+                          disabled={room.status === 'occupied'} title={room.status === 'occupied' ? 'Check out first' : 'Delete'}>🗑</button>
+                        {room.qr_token && (
+                          <button className="btn btn-ghost btn-sm" title="Copy QR URL"
+                            onClick={() => {
+                              const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+                              const url = `${window.location.origin}/room/${tenantSlug}/${room.qr_token}`;
+                              navigator.clipboard?.writeText(url)
+                                .then(() => toast('Room QR URL copied!', 'success'))
+                                .catch(() => toast('Copy failed — try manually', 'warning'));
+                            }}>📋</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Bulk delete confirmation */}
+      {bulkDelConfirm && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
+          zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+          <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.25)',
+            borderRadius:16, padding:28, maxWidth:400, width:'100%', textAlign:'center',
+            boxShadow:'0 20px 60px rgba(0,0,0,.6)' }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
+            <div style={{ fontSize:16, fontWeight:800, color:'var(--text)', marginBottom:8 }}>
+              Delete {selected.size} room{selected.size !== 1 ? 's' : ''}?
+            </div>
+            {[...selected].some(id => rooms.find(r=>r.id===id)?.status==='occupied') && (
+              <div style={{ fontSize:12, color:'#b45309', background:'rgba(224,160,48,.08)',
+                border:'1px solid rgba(224,160,48,.25)', borderRadius:8, padding:'8px 12px', marginBottom:12 }}>
+                ⚠️ Occupied rooms will be skipped automatically.
+              </div>
+            )}
+            <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22, lineHeight:1.6 }}>
+              This permanently removes the selected vacant/maintenance/cleaning rooms. This cannot be undone.
+            </div>
+            <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+              <button className="btn btn-ghost" onClick={() => setBulkDelConfirm(false)} disabled={bulkDeleting}>Cancel</button>
+              <button className={`btn btn-danger${bulkDeleting?' btn-loading':''}`}
+                onClick={handleBulkDelete} disabled={bulkDeleting}>
+                {bulkDeleting ? '' : `Delete Rooms`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

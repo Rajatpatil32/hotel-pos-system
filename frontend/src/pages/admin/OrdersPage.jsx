@@ -8,13 +8,17 @@ import { useLang } from '../../context/LangContext';
 import { useMediaQuery, BREAKPOINTS } from '../../hooks/useMediaQuery';
 
 const STATUSES = ['new','preparing','ready','delivered','completed','cancelled','awaiting_payment'];
-const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel',awaiting_payment: "Payment Wating" };
+const STATUS_LABEL = { new:'New', preparing:'Prep', ready:'Ready', delivered:'Deliv', completed:'Done', cancelled:'Cancel', awaiting_payment: 'Payment Waiting' };
 
 // Use local date (not UTC) — avoids wrong date for IST users at early morning hours
-const d = new Date();
-const TODAY = d.getFullYear() + '-' +
-  String(d.getMonth() + 1).padStart(2, '0') + '-' +
-  String(d.getDate()).padStart(2, '0');
+// Computed as a function so it picks up the correct date even after midnight
+function getToday() {
+  const d = new Date();
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+const TODAY = getToday();
 
 const qtyBtn = {
   width:32, height:32, borderRadius:6, flexShrink:0,
@@ -33,14 +37,15 @@ export default function OrdersPage({ createMode = false }) {
   const [loading,    setLoading]  = useState(true);
   const [filter,     setFilter]   = useState({ status:'', order_type:'', date: TODAY });
   const [search,     setSearch]   = useState('');
+  const searchRef = useRef(null);
   const [showCreate, setCreate]   = useState(createMode);
   const [invoice,    setInvoice]  = useState(null);
   const [payOrder,   setPayOrder] = useState(null);
-  const [approveOrder, setApproveOrder] = useState(null); // awaiting_payment order
-  const [mainTab,    setMainTab]  = useState('orders'); // 'orders' | 'tables'
+  const [approveOrder, setApproveOrder] = useState(null);
+  const [mainTab,    setMainTab]  = useState('orders');
   const [staffList,  setStaffList] = useState([]);
-  const [assignOrder, setAssignOrder] = useState(null); // order to assign staff to
-  const [editOrder,   setEditOrder]   = useState(null); // order being edited
+  const [assignOrder, setAssignOrder] = useState(null);
+  const [editOrder,   setEditOrder]   = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -50,7 +55,7 @@ export default function OrdersPage({ createMode = false }) {
     finally     { setLoading(false); }
   }, [filter]);
 
-  // Load staff list once on mount (for assign-staff modal)
+  // Load staff list once on mount
   useEffect(() => {
     api.listStaff().then(r => setStaffList(r.data || [])).catch(() => {});
   }, []);
@@ -60,6 +65,18 @@ export default function OrdersPage({ createMode = false }) {
     const id = setInterval(load, 8000);
     return () => clearInterval(id);
   }, [load]);
+
+  // Keyboard shortcut: Ctrl+K or / focuses order search
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault(); searchRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const q = search.toLowerCase().trim();
   const shown = q
@@ -97,9 +114,9 @@ export default function OrdersPage({ createMode = false }) {
       <div style={{ position:'relative', marginBottom:10 }}>
         <span style={{ position:'absolute', left:13, top:'50%', transform:'translateY(-50%)',
           fontSize:14, pointerEvents:'none', zIndex:1 }}>🔍</span>
-        <input type="search" className="search-bar"
+        <input ref={searchRef} type="search" className="search-bar"
           style={{ paddingLeft:38, paddingRight: search ? 36 : 16 }}
-          placeholder="Search orders, guest, room, items…"
+          placeholder="Search orders, order#, guest, items… (Ctrl+K or /)"
           value={search} onChange={e => setSearch(e.target.value)} />
         {search && (
           <button onClick={() => setSearch('')} style={{
@@ -111,7 +128,7 @@ export default function OrdersPage({ createMode = false }) {
       </div>
 
       {/* Filters */}
-      <div style={{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap', alignItems:'center' }}>
+      <div style={{ display:'flex', gap:8, marginBottom:10, flexWrap:'wrap', alignItems:'center' }}>
         <select className="field-sel" style={{ flex:'1 1 110px', width:'auto', minWidth:0 }}
           value={filter.status} onChange={e => setFilter(f => ({...f, status:e.target.value}))}>
           <option value="">All Status</option>
@@ -127,10 +144,46 @@ export default function OrdersPage({ createMode = false }) {
         <input type="date" className="field-inp"
           style={{ flex:'1 1 130px', width:'auto', minWidth:0 }}
           value={filter.date} onChange={e => setFilter(f => ({...f, date:e.target.value}))} />
+        {/* Quick date shortcuts */}
+        <div style={{ display:'flex', gap:4 }}>
+          {[
+            { label:'Today',     date: TODAY },
+            { label:'Yesterday', date: (() => { const d = new Date(); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); })() },
+          ].map(q => (
+            <button key={q.label}
+              onClick={() => setFilter(f => ({...f, date: q.date}))}
+              style={{
+                padding:'4px 9px', borderRadius:7, fontSize:11, fontWeight:700,
+                cursor:'pointer', fontFamily:'inherit', border:'none',
+                background: filter.date === q.date ? '#0057FF' : 'var(--surface2)',
+                color:      filter.date === q.date ? '#fff'    : 'var(--text3)',
+                transition:'all .12s',
+              }}>
+              {q.label}
+            </button>
+          ))}
+        </div>
+        {/* Clear filters */}
+        {(filter.status || filter.order_type || filter.date !== TODAY || search) && (
+          <button className="btn btn-ghost btn-sm"
+            onClick={() => { setFilter({ status:'', order_type:'', date: TODAY }); setSearch(''); }}
+            style={{ color:'var(--red)', border:'1px solid rgba(220,38,38,.20)' }}>
+            ✕ Clear filters
+          </button>
+        )}
         <button className="btn btn-ghost btn-sm" onClick={load} style={{ flexShrink:0 }}>↻</button>
         <button className="btn btn-primary" style={{ flexShrink:0, marginLeft:'auto' }}
           onClick={() => setCreate(true)}>+ New Order</button>
       </div>
+
+      {/* Search result count */}
+      {(search || filter.status || filter.order_type) && !loading && (
+        <div style={{ fontSize:11, color:'var(--text3)', marginBottom:8 }}>
+          {shown.length === 0
+            ? <>No orders match your filters. <button onClick={() => { setFilter({ status:'', order_type:'', date: TODAY }); setSearch(''); }} style={{ background:'none', border:'none', color:'var(--blue)', cursor:'pointer', fontFamily:'inherit', fontSize:11, fontWeight:700, padding:0 }}>Clear all</button></>
+            : `${shown.length} order${shown.length!==1?'s':''} found`}
+        </div>
+      )}
 
       {/* ── Status Summary Pill Bar ── */}
       {!loading && shown.length > 0 && (
@@ -775,7 +828,11 @@ function CreateOrderModal({ onClose, onCreated, features = {} }) {
             {[{k:'dine-in',i:'🪑',l:'Dine In'},{k:'takeaway',i:'🥡',l:'Takeaway'}]
               .map(t => (
               <button key={t.k}
-                onClick={() => setForm(f => ({...f, order_type:t.k, table_id:''}))}
+                onClick={() => {
+                  setForm(f => ({...f, order_type:t.k, table_id:''}));
+                  setActiveTableOrder(null);
+                  setMergeTargetOrder(null);
+                }}
                 style={{
                   flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:2,
                   padding:'7px 4px', borderRadius:'var(--r-md)', cursor:'pointer',
@@ -1164,82 +1221,184 @@ function ApprovePaymentModal({ order, onClose, onApproved }) {
   );
 }
 function InvoiceModal({ data, onClose }) {
-  const { hotel, order, totals } = data;
-  return (
-    <Modal title="" maxWidth={700} onClose={onClose}>
-      <div className="no-print" style={{ display:'flex', gap:8, marginBottom:16, justifyContent:'flex-end' }}>
-        <button className="btn btn-ghost" onClick={onClose}>Close</button>
-        <button className="btn btn-primary" onClick={() => window.print()}>🖨️ Print Invoice</button>
-      </div>
-      <div className="invoice-box" id="invoice-print">
-        <div className="inv-hotel">
-          <h1>{hotel.name}</h1><p>{hotel.address}</p>
-          <p>{hotel.phone} | GSTIN: {hotel.gst_no}</p>
-        </div>
-        <div className="inv-divider"/>
+  const { hotel, order, totals, generated_at } = data;
 
-        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:12, flexWrap:'wrap', gap:8 }}>
+  // Determine customer label
+  const customerLabel = order.guest_name
+    ? `${order.guest_name}${order.room_number ? ` · Room ${order.room_number}` : ''}`
+    : order.table_number
+    ? `Table ${order.table_number}`
+    : 'Walk-in / Takeaway';
+
+  // Phone for customer (room guests have phone)
+  const customerPhone = order.guest_phone || '';
+
+  // Derive CGST/SGST (intra-state, split equally) vs IGST from breakdown
+  // For hotels, all local orders use CGST+SGST. IGST only for inter-state.
+  const gstRows = Object.entries(totals.gst_breakdown || {}).map(([rateKey, v]) => {
+    const rate  = parseFloat(v.rate);
+    const cgst  = parseFloat((v.tax / 2).toFixed(2));
+    const sgst  = cgst;
+    return { rateKey, taxable: v.taxable, cgst, sgst, total: v.tax };
+  });
+
+  // Total paid so far
+  const totalPaid = (order.payments || []).reduce((s, p) => s + parseFloat(p.amount || 0), 0);
+  const balance   = parseFloat(order.total_amount) - totalPaid;
+
+  return (
+    <Modal title="" maxWidth={740} onClose={onClose}>
+      {/* Action bar — hidden on print */}
+      <div className="no-print" style={{ display:'flex', gap:8, marginBottom:16, justifyContent:'flex-end', alignItems:'center' }}>
+        <span style={{ fontSize:11, color:'var(--text3)', flex:1 }}>
+          Generated: {new Date(generated_at).toLocaleString()}
+        </span>
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" onClick={() => window.print()}>🖨️ Print / Save PDF</button>
+      </div>
+
+      {/* ── Invoice body ── */}
+      <div className="invoice-box" id="invoice-print" style={{ fontFamily: 'Arial, sans-serif', fontSize: 12, color: '#1a1208', lineHeight: 1.5 }}>
+
+        {/* Header */}
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:14 }}>
           <div>
-            <div style={{ fontSize:10, color:'#888' }}>INVOICE</div>
-            <div style={{ fontWeight:700, fontSize:15, color:'#1a1208' }}>{order.order_number}</div>
-            <div style={{ fontSize:11, color:'#888' }}>{new Date(order.created_at).toLocaleString()}</div>
+            <div style={{ fontSize:20, fontWeight:800, color:'#1a1208', marginBottom:2 }}>{hotel.name}</div>
+            {hotel.address && <div style={{ fontSize:11, color:'#555' }}>{hotel.address}</div>}
+            {hotel.phone   && <div style={{ fontSize:11, color:'#555' }}>📞 {hotel.phone}</div>}
+            {hotel.gst_no  && <div style={{ fontSize:11, color:'#555' }}>GSTIN: <strong style={{ fontFamily:'monospace', letterSpacing:'1px' }}>{hotel.gst_no}</strong></div>}
           </div>
           <div style={{ textAlign:'right' }}>
-            <div style={{ fontSize:10, color:'#888' }}>CUSTOMER</div>
-            <div style={{ fontWeight:700, color:'#1a1208' }}>
-              {order.guest_name||(order.table_number?`Table ${order.table_number}`:'Takeaway')}
-            </div>
-            <div style={{ fontSize:11, color:'#888', textTransform:'capitalize' }}>{order.order_type}</div>
+            <div style={{ fontSize:18, fontWeight:900, color:'#0057FF', letterSpacing:1 }}>TAX INVOICE</div>
+            <div style={{ fontSize:13, fontWeight:700 }}>{order.order_number}</div>
+            <div style={{ fontSize:11, color:'#666' }}>{new Date(order.created_at).toLocaleString()}</div>
           </div>
         </div>
 
-        <div style={{ overflowX:'auto' }}>
-          <table className="inv-items-table">
-            <thead><tr>
-              <th>Item</th><th style={{textAlign:'right'}}>Qty</th><th style={{textAlign:'right'}}>Rate</th>
-              <th style={{textAlign:'right'}}>GST%</th><th style={{textAlign:'right'}}>Tax</th><th style={{textAlign:'right'}}>Amount</th>
-            </tr></thead>
+        <div className="inv-divider" style={{ borderTop:'2px solid #1a1208', marginBottom:12 }}/>
+
+        {/* Bill to + order info */}
+        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:14, flexWrap:'wrap', gap:8 }}>
+          <div style={{ flex:1, minWidth:180 }}>
+            <div style={{ fontSize:10, color:'#888', textTransform:'uppercase', letterSpacing:1, marginBottom:3 }}>Bill To</div>
+            <div style={{ fontWeight:700 }}>{customerLabel}</div>
+            {customerPhone && <div style={{ fontSize:11, color:'#555' }}>📱 {customerPhone}</div>}
+          </div>
+          <div style={{ minWidth:180, textAlign:'right' }}>
+            <div style={{ fontSize:10, color:'#888', textTransform:'uppercase', letterSpacing:1, marginBottom:3 }}>Order Details</div>
+            <div style={{ textTransform:'capitalize', fontWeight:600 }}>{order.order_type.replace('-',' ')}</div>
+            {order.served_by && <div style={{ fontSize:11, color:'#555' }}>Served by: {order.served_by}</div>}
+            <div style={{ fontSize:11, color: order.payment_status === 'paid' ? '#059669' : '#DC2626', fontWeight:700 }}>
+              {order.payment_status === 'paid' ? '✅ PAID' :
+               order.payment_status === 'room_charge' ? '🏨 ROOM CHARGE' :
+               order.payment_status === 'pending' ? '⏳ UNPAID' : order.payment_status.replace('_',' ').toUpperCase()}
+            </div>
+          </div>
+        </div>
+
+        {/* Items table */}
+        <div style={{ overflowX:'auto', marginBottom:14 }}>
+          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
+            <thead>
+              <tr style={{ background:'#f0f4ff', borderBottom:'1px solid #ccc' }}>
+                <th style={{ textAlign:'left',   padding:'5px 6px', fontWeight:700 }}>Item</th>
+                <th style={{ textAlign:'center', padding:'5px 6px', fontWeight:700, width:40 }}>Qty</th>
+                <th style={{ textAlign:'right',  padding:'5px 6px', fontWeight:700, width:75 }}>Rate (₹)</th>
+                <th style={{ textAlign:'right',  padding:'5px 6px', fontWeight:700, width:55 }}>GST %</th>
+                <th style={{ textAlign:'right',  padding:'5px 6px', fontWeight:700, width:75 }}>Tax (₹)</th>
+                <th style={{ textAlign:'right',  padding:'5px 6px', fontWeight:700, width:85 }}>Amount (₹)</th>
+              </tr>
+            </thead>
             <tbody>
-              {(order.items||[]).map((i,idx) => (
-                <tr key={idx}>
-                  <td>{i.item_name}</td>
-                  <td style={{textAlign:'right'}}>{i.quantity}</td>
-                  <td style={{textAlign:'right'}}>{INR(i.unit_price)}</td>
-                  <td style={{textAlign:'right'}}>{i.gst_percent}%</td>
-                  <td style={{textAlign:'right'}}>{INR(i.tax_amount)}</td>
-                  <td style={{textAlign:'right'}}>{INR(i.subtotal+i.tax_amount)}</td>
+              {(order.items || []).map((item, idx) => (
+                <tr key={idx} style={{ borderBottom:'1px solid #eee' }}>
+                  <td style={{ padding:'5px 6px' }}>{item.item_name}</td>
+                  <td style={{ padding:'5px 6px', textAlign:'center' }}>{item.quantity}</td>
+                  <td style={{ padding:'5px 6px', textAlign:'right' }}>{parseFloat(item.unit_price).toFixed(2)}</td>
+                  <td style={{ padding:'5px 6px', textAlign:'right' }}>{parseFloat(item.gst_percent || 0).toFixed(1)}%</td>
+                  <td style={{ padding:'5px 6px', textAlign:'right' }}>{parseFloat(item.tax_amount || 0).toFixed(2)}</td>
+                  <td style={{ padding:'5px 6px', textAlign:'right', fontWeight:600 }}>
+                    {(parseFloat(item.subtotal || 0) + parseFloat(item.tax_amount || 0)).toFixed(2)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <div style={{ display:'flex', gap:20, marginTop:14, flexWrap:'wrap' }}>
-          <div style={{ flex:1, minWidth:160 }}>
-            <div style={{ fontSize:10, color:'#888', marginBottom:5, textTransform:'uppercase', letterSpacing:1 }}>GST Summary</div>
-            <table className="inv-gst-table">
-              <thead><tr><th>Rate</th><th>Taxable</th><th>Tax</th></tr></thead>
-              <tbody>
-                {Object.entries(totals.gst_breakdown).map(([k,v]) => (
-                  <tr key={k}><td>{k}</td><td>{INR(v.taxable)}</td><td>{INR(v.tax)}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ minWidth:190 }}>
-            <div className="inv-row"><span>Subtotal</span><span>{INR(totals.subtotal)}</span></div>
-            <div className="inv-row"><span>Total Tax</span><span>{INR(totals.tax_amount)}</span></div>
-            <div className="inv-total-row"><span>TOTAL</span><span>{INR(totals.total_amount)}</span></div>
-            {order.payments?.map((p,i) => (
-              <div key={i} className="inv-row" style={{ marginTop:4, color:'#059669' }}>
-                <span>Paid ({p.payment_mode.replace('_',' ')})</span><span>{INR(p.amount)}</span>
+        {/* GST summary + Totals side by side */}
+        <div style={{ display:'flex', gap:20, flexWrap:'wrap', marginBottom:14 }}>
+
+          {/* CGST/SGST breakdown */}
+          {gstRows.length > 0 && (
+            <div style={{ flex:1, minWidth:220 }}>
+              <div style={{ fontSize:10, color:'#888', textTransform:'uppercase', letterSpacing:1, marginBottom:5 }}>GST Breakdown</div>
+              <table style={{ width:'100%', borderCollapse:'collapse', fontSize:11 }}>
+                <thead>
+                  <tr style={{ background:'#f9f9f9', borderBottom:'1px solid #ddd' }}>
+                    <th style={{ textAlign:'left',  padding:'3px 5px' }}>Rate</th>
+                    <th style={{ textAlign:'right', padding:'3px 5px' }}>Taxable</th>
+                    <th style={{ textAlign:'right', padding:'3px 5px' }}>CGST</th>
+                    <th style={{ textAlign:'right', padding:'3px 5px' }}>SGST</th>
+                    <th style={{ textAlign:'right', padding:'3px 5px' }}>Total Tax</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gstRows.map(g => (
+                    <tr key={g.rateKey} style={{ borderBottom:'1px solid #eee' }}>
+                      <td style={{ padding:'3px 5px' }}>{g.rateKey}</td>
+                      <td style={{ padding:'3px 5px', textAlign:'right' }}>{parseFloat(g.taxable).toFixed(2)}</td>
+                      <td style={{ padding:'3px 5px', textAlign:'right' }}>{g.cgst.toFixed(2)}</td>
+                      <td style={{ padding:'3px 5px', textAlign:'right' }}>{g.sgst.toFixed(2)}</td>
+                      <td style={{ padding:'3px 5px', textAlign:'right', fontWeight:600 }}>{parseFloat(g.total).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Totals */}
+          <div style={{ minWidth:210, marginLeft:'auto' }}>
+            {[
+              ['Subtotal (before tax)', totals.subtotal],
+              ['Total GST', totals.tax_amount],
+            ].map(([label, val]) => (
+              <div key={label} style={{ display:'flex', justifyContent:'space-between', padding:'3px 0', fontSize:12 }}>
+                <span style={{ color:'#555' }}>{label}</span>
+                <span>₹{parseFloat(val).toFixed(2)}</span>
               </div>
             ))}
+            <div style={{ display:'flex', justifyContent:'space-between', padding:'6px 0', fontWeight:900, fontSize:15, borderTop:'2px solid #1a1208', marginTop:4 }}>
+              <span>GRAND TOTAL</span>
+              <span>₹{parseFloat(order.total_amount).toFixed(2)}</span>
+            </div>
+            {/* Payment records */}
+            {(order.payments || []).map((p, i) => (
+              <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'2px 0', fontSize:11, color:'#059669' }}>
+                <span>Paid via {p.payment_mode.replace('_',' ')} {p.paid_at ? `(${new Date(p.paid_at).toLocaleDateString()})` : ''}</span>
+                <span>−₹{parseFloat(p.amount).toFixed(2)}</span>
+              </div>
+            ))}
+            {totalPaid > 0 && balance > 0.01 && (
+              <div style={{ display:'flex', justifyContent:'space-between', padding:'3px 0', fontWeight:700, fontSize:12, color:'#DC2626' }}>
+                <span>Balance Due</span>
+                <span>₹{balance.toFixed(2)}</span>
+              </div>
+            )}
+            {totalPaid > 0 && balance <= 0.01 && (
+              <div style={{ display:'flex', justifyContent:'space-between', padding:'3px 0', fontWeight:700, fontSize:12, color:'#059669' }}>
+                <span>Fully Paid ✅</span>
+                <span></span>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="inv-divider" style={{ marginTop:20 }}/>
-        <div style={{ textAlign:'center', fontSize:11, color:'#888' }}>Thank you for your patronage</div>
+        <div style={{ borderTop:'1px solid #ccc', marginTop:16, paddingTop:8, display:'flex', justifyContent:'space-between', fontSize:10, color:'#888' }}>
+          <span>{hotel.name} · {hotel.gst_no ? `GSTIN: ${hotel.gst_no}` : 'Tax Invoice'}</span>
+          <span>Thank you for your visit!</span>
+        </div>
       </div>
     </Modal>
   );

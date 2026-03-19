@@ -12,6 +12,7 @@ const billingCtrl = require('../controllers/billingController');
 const roomCtrl    = require('../controllers/roomController');
 const rptCtrl     = require('../controllers/reportsController');
 const superCtrl    = require('../controllers/superController');
+const superAiCtrl  = require('../controllers/superAiController');
 const staffCtrl    = require('../controllers/staffController');
 const waCtrl       = require('../controllers/whatsappController');
 
@@ -72,6 +73,7 @@ router.patch('/super/tenants/:id/users/:uid',  SA, ...v.uuidParam('id'), ...v.uu
 router.get ('/super/billing',                  SA, superCtrl.listBilling);
 router.post('/super/billing',                  SA, superCtrl.addBillingRecord);
 router.patch('/super/billing/:id',             SA, ...v.uuidParam('id'), superCtrl.updateBillingRecord);
+router.post('/super/ai-chat',                  SA, superAiCtrl.superAiChat);
 
 // ═══════════════════════════════════════════════════════════
 // HOTEL USER ROUTES — require tenant-scoped JWT
@@ -94,6 +96,7 @@ router.delete('/menu/categories/:id',    A, auth.requireRole('admin','manager'),
 router.post('/menu/categories/:id/move-items', A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), menuCtrl.moveCategoryItems);
 router.get ('/menu/items',               A, menuCtrl.getMenuItems);
 router.post('/menu/items',               A, auth.requireRole('admin','manager'), menuCtrl.createMenuItem);
+router.post('/menu/items/bulk-delete',   A, auth.requireRole('admin','manager'), menuCtrl.bulkDeleteMenuItems);
 router.patch('/menu/items/:id',          A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), menuCtrl.updateMenuItem);
 router.delete('/menu/items/:id',         A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), menuCtrl.deleteMenuItem);
 router.patch('/menu/items/:id/stock',    A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), menuCtrl.updateStock);
@@ -129,6 +132,7 @@ router.get   ('/rooms',                  A, roomCtrl.getRooms);
 router.post  ('/rooms',                  A, auth.requireRole('admin','manager'), v.createRoomValidator, roomCtrl.createRoom);
 // Static room routes MUST come before /:id to avoid UUID matching
 router.get   ('/rooms/dues',             A, auth.requireRole('admin','manager'), roomCtrl.getAllRoomDues);
+router.post  ('/rooms/bulk-delete',      A, auth.requireRole('admin','manager'), roomCtrl.bulkDeleteRooms);
 // Parameterized routes after static ones
 router.patch ('/rooms/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), roomCtrl.updateRoom);
 router.delete('/rooms/:id',             A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), roomCtrl.deleteRoom);
@@ -178,14 +182,18 @@ router.get   ('/staff/:id',              A, auth.requireRole('admin','manager'),
 router.patch ('/staff/:id',              A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.updateStaff);
 router.delete('/staff/:id',              A, auth.requireRole('admin'),           ...v.uuidParam('id'), staffCtrl.deleteStaff);
 
+// Grant / revoke login access for operational staff
+router.post  ('/staff/:id/create-login', A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.createStaffLogin);
+router.delete('/staff/:id/revoke-login', A, auth.requireRole('admin'),           ...v.uuidParam('id'), staffCtrl.revokeStaffLogin);
+
 // Assign staff to orders/rooms
 router.patch ('/orders/:id/assign-staff',A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.assignOrderStaff);
 router.patch ('/rooms/:id/assign-staff', A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.assignRoomStaff);
 
-// Room tasks
+// Room tasks — staff can list and update status on their own tasks
 router.get   ('/room-tasks',             A, staffCtrl.listRoomTasks);
 router.post  ('/room-tasks',             A, auth.requireRole('admin','manager'), staffCtrl.createRoomTask);
-router.patch ('/room-tasks/:id',         A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.updateRoomTask);
+router.patch ('/room-tasks/:id',         A, ...v.uuidParam('id'), staffCtrl.updateRoomTask);
 router.delete('/room-tasks/:id',         A, auth.requireRole('admin','manager'), ...v.uuidParam('id'), staffCtrl.deleteRoomTask);
 
 module.exports = router;

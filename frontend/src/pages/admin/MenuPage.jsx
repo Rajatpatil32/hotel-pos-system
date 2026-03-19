@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../utils/api';
 import { INR, Badge, Modal, EmptyState, Spinner, Field, useForm } from '../../components/shared';
 import { useToast } from '../../context/ToastContext';
@@ -12,14 +12,18 @@ export default function MenuPage() {
   const [loading,     setLoading]     = useState(true);
   const [tab,         setTab]         = useState('items');
   const [catFilter,   setCatFilter]   = useState('');
+  const [search,      setSearch]      = useState('');
+  const searchRef = useRef(null);
   const [editItem,    setEditItem]    = useState(null);
   const [editCat,     setEditCat]     = useState(null);
   const [stockItem,   setStockItem]   = useState(null);
   const [showAddItem, setAddItem]     = useState(false);
   const [showAddCat,  setAddCat]      = useState(false);
-  // When trying to add item but no category exists
+  // Bulk selection
+  const [selected,    setSelected]    = useState(new Set());
+  const [bulkDelConfirm, setBulkDelConfirm] = useState(false);
+  const [bulkDeleting,   setBulkDeleting]   = useState(false);
   const [showNoCatPrompt, setNoCatPrompt] = useState(false);
-  // Move items dialog when deleting category with items
   const [moveCatDialog, setMoveCatDialog] = useState({ cat:null, show:false });
 
   const load = useCallback(async () => {
@@ -33,7 +37,65 @@ export default function MenuPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = catFilter ? menuItems.filter(i => i.category_id === catFilter) : menuItems;
+  // Keyboard shortcut: Ctrl+K or / focuses search
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault(); searchRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Clear selection whenever filter/search/tab changes
+  useEffect(() => { setSelected(new Set()); }, [catFilter, search, tab]);
+
+  // Filter: category chip + search text
+  const q = search.toLowerCase().trim();
+  const filtered = menuItems.filter(item => {
+    if (catFilter && item.category_id !== catFilter) return false;
+    if (!q) return true;
+    // Search: name, category, price (number), description
+    const priceMatch = q.replace(/[₹rs\s]/gi,'');
+    return (
+      item.name.toLowerCase().includes(q) ||
+      (item.category_name||'').toLowerCase().includes(q) ||
+      (item.description||'').toLowerCase().includes(q) ||
+      String(item.price).includes(priceMatch) ||
+      String(item.stock_quantity).includes(q)
+    );
+  });
+
+  const allFilteredSelected = filtered.length > 0 && filtered.every(i => selected.has(i.id));
+
+  function toggleItem(id) {
+    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+  function toggleAll() {
+    if (allFilteredSelected) {
+      setSelected(prev => { const n = new Set(prev); filtered.forEach(i => n.delete(i.id)); return n; });
+    } else {
+      setSelected(prev => { const n = new Set(prev); filtered.forEach(i => n.add(i.id)); return n; });
+    }
+  }
+
+  async function handleBulkDelete() {
+    setBulkDeleting(true);
+    try {
+      const ids = [...selected];
+      const r = await api.bulkDeleteItems(ids);
+      setBulkDelConfirm(false);
+      setSelected(new Set());
+      toast(r.message || `${r.deleted} item(s) removed`, r.skipped > 0 ? 'info' : 'success');
+      load();
+    } catch(e) {
+      toast(e.message || 'Bulk delete failed', 'error');
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
 
   function handleAddItemClick() {
     if (categories.length === 0) {
@@ -108,6 +170,28 @@ export default function MenuPage() {
 
       {tab === 'items' && (
         <>
+          {/* ── Search bar ── */}
+          <div style={{ position:'relative', marginBottom:12 }}>
+            <span style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)',
+              fontSize:14, color:'var(--text3)', pointerEvents:'none' }}>🔍</span>
+            <input
+              ref={searchRef}
+              type="search"
+              className="search-bar"
+              style={{ paddingLeft:34, paddingRight: search ? 36 : 14 }}
+              placeholder="Search items, category, price… (Ctrl+K or /)"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            {search && (
+              <button onClick={() => setSearch('')} style={{
+                position:'absolute', right:10, top:'50%', transform:'translateY(-50%)',
+                background:'none', border:'none', cursor:'pointer', color:'var(--text3)',
+                fontSize:16, lineHeight:1, padding:2,
+              }}>✕</button>
+            )}
+          </div>
+
           {/* Category filter chips */}
           <div style={{ display:'flex', gap:7, marginBottom:13, flexWrap:'wrap' }}>
             <button className={`cat-chip${!catFilter ? ' active' : ''}`} onClick={() => setCatFilter('')}>
@@ -121,44 +205,122 @@ export default function MenuPage() {
             ))}
           </div>
 
+          {/* Bulk action bar */}
+          {!loading && filtered.length > 0 && (
+            <div style={{
+              display:'flex', alignItems:'center', gap:10, marginBottom:12,
+              padding:'7px 12px', borderRadius:10,
+              background: selected.size > 0 ? 'rgba(220,38,38,.06)' : 'var(--surface2)',
+              border: selected.size > 0 ? '1px solid rgba(220,38,38,.18)' : '1px solid rgba(0,87,255,.06)',
+              transition:'all .15s', minHeight:38,
+            }}>
+              {selected.size === 0 ? (
+                <span style={{ fontSize:11, color:'var(--text3)' }}>
+                  Click any item card to select it for bulk delete
+                </span>
+              ) : (
+                <>
+                  <span style={{ fontSize:12, fontWeight:800, color:'#DC2626' }}>
+                    {selected.size} item{selected.size !== 1 ? 's' : ''} selected
+                  </span>
+                  <button className="btn btn-danger btn-sm" onClick={() => setBulkDelConfirm(true)}>
+                    🗑 Delete {selected.size}
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
+                    ✕ Clear
+                  </button>
+                </>
+              )}
+              <button onClick={toggleAll} style={{
+                marginLeft:'auto', background:'none', border:'none',
+                fontSize:11, color:'var(--blue-ult)', cursor:'pointer',
+                fontFamily:'inherit', fontWeight:600, padding:'2px 6px',
+              }}>
+                {allFilteredSelected ? 'Deselect all' : `Select all ${filtered.length}`}
+              </button>
+            </div>
+          )}
+
+          {/* Search result count */}
+          {search && !loading && (
+            <div style={{ fontSize:11, color:'var(--text3)', marginBottom:8 }}>
+              {filtered.length === 0
+                ? `No results for "${search}"`
+                : `${filtered.length} result${filtered.length !== 1 ? 's' : ''} for "${search}"`}
+            </div>
+          )}
+
           {loading ? (
             <div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner size={28} /></div>
           ) : (
             <div className="menu-grid">
-              {filtered.map(item => (
-                <div key={item.id}
-                  className={`menu-item-card ${item.stock_quantity <= 0 ? 'out-stock' : item.stock_quantity <= 5 ? 'low-stock' : 'available'}`}
-                  style={{ opacity: !item.is_available ? .6 : 1 }}>
-                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:6 }}>
-                    <div className="mi-name">{item.name}</div>
-                    {!item.is_available && (
-                      <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'2px 6px', borderRadius:4 }}>Hidden</span>
-                    )}
-                  </div>
-                  <div className="mi-desc">{item.description}</div>
-                  <div className="mi-footer">
-                    <span className="mi-price">{INR(item.price)}</span>
-                    <span className={`mi-stock ${item.stock_quantity <= 0 ? 'out' : item.stock_quantity <= 5 ? 'low' : 'ok'}`}>
-                      {item.stock_quantity} in stock
-                      {item.stock_quantity > 0 && item.stock_quantity <= 5 && (
-                        <span style={{ color:'var(--red)', fontSize:9, marginLeft:4 }}>LOW</span>
+              {filtered.map(item => {
+                const isSelected = selected.has(item.id);
+                return (
+                  <div key={item.id}
+                    className={`menu-item-card ${item.stock_quantity <= 0 ? 'out-stock' : item.stock_quantity <= 5 ? 'low-stock' : 'available'}`}
+                    onClick={() => toggleItem(item.id)}
+                    style={{
+                      opacity: !item.is_available ? .7 : 1,
+                      outline: isSelected ? '2.5px solid #DC2626' : 'none',
+                      outlineOffset: 2,
+                      position: 'relative',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      transition: 'outline .1s, box-shadow .1s',
+                      boxShadow: isSelected ? '0 0 0 3px rgba(220,38,38,.15)' : '',
+                    }}>
+
+                    {/* Big ✓ circle overlay — toggles on click */}
+                    <div style={{
+                      position:'absolute', top:8, right:8, zIndex:2,
+                      width:24, height:24, borderRadius:'50%',
+                      display:'flex', alignItems:'center', justifyContent:'center',
+                      fontSize:13, fontWeight:900,
+                      background: isSelected ? '#DC2626' : 'rgba(0,0,0,.07)',
+                      color: isSelected ? '#fff' : 'rgba(0,0,0,.25)',
+                      border: isSelected ? 'none' : '1.5px solid rgba(0,0,0,.15)',
+                      transition: 'all .15s',
+                      boxShadow: isSelected ? '0 2px 6px rgba(220,38,38,.4)' : 'none',
+                      cursor: 'pointer',
+                    }}>
+                      {isSelected ? '✓' : ''}
+                    </div>
+
+                    <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:6, paddingRight:32 }}>
+                      <span className="mi-name">{item.name}</span>
+                      {!item.is_available && (
+                        <span style={{ fontSize:9, color:'var(--red)', background:'var(--red-s)', padding:'2px 6px', borderRadius:4, flexShrink:0 }}>Hidden</span>
                       )}
-                    </span>
+                    </div>
+                    <div className="mi-desc">{item.description}</div>
+                    <div className="mi-footer">
+                      <span className="mi-price">{INR(item.price)}</span>
+                      <span className={`mi-stock ${item.stock_quantity <= 0 ? 'out' : item.stock_quantity <= 5 ? 'low' : 'ok'}`}>
+                        {item.stock_quantity} in stock
+                        {item.stock_quantity > 0 && item.stock_quantity <= 5 && (
+                          <span style={{ color:'var(--red)', fontSize:9, marginLeft:4 }}>LOW</span>
+                        )}
+                      </span>
+                    </div>
+                    <div style={{ fontSize:10, color:'var(--text3)', marginTop:4 }}>
+                      {item.category_name} • GST {item.gst_percentage}%
+                    </div>
+                    <div style={{ display:'flex', gap:5, marginTop:10 }}>
+                      <button className="btn btn-ghost btn-sm" style={{ flex:1 }}
+                        onClick={e => { e.stopPropagation(); setEditItem(item); }}>✎ Edit</button>
+                      <button className="btn btn-ghost btn-sm" style={{ flex:1 }}
+                        onClick={e => { e.stopPropagation(); setStockItem(item); }}>📦 Stock</button>
+                      <button className="btn btn-ghost btn-sm btn-icon"
+                        onClick={e => { e.stopPropagation(); handleToggleAvailable(item); }}
+                        title={item.is_available ? 'Hide from menu' : 'Show on menu'}>
+                        {item.is_available ? '👁' : '🚫'}
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ fontSize:10, color:'var(--text3)', marginTop:4 }}>
-                    {item.category_name} • GST {item.gst_percentage}%
-                  </div>
-                  <div style={{ display:'flex', gap:5, marginTop:10 }}>
-                    <button className="btn btn-ghost btn-sm" style={{ flex:1 }} onClick={() => setEditItem(item)}>✎ Edit</button>
-                    <button className="btn btn-ghost btn-sm" style={{ flex:1 }} onClick={() => setStockItem(item)}>📦 Stock</button>
-                    <button className="btn btn-ghost btn-sm btn-icon" onClick={() => handleToggleAvailable(item)}
-                      title={item.is_available ? 'Hide from menu' : 'Show on menu'}>
-                      {item.is_available ? '👁' : '🚫'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {filtered.length === 0 && categories.length === 0 && (
+                );
+              })}
+              {filtered.length === 0 && categories.length === 0 && !search && (
                 <div style={{ gridColumn:'1/-1' }}>
                   <EmptyState icon="📦" message="No categories yet. Create a category first." />
                   <div style={{ textAlign:'center', marginTop:12 }}>
@@ -168,9 +330,36 @@ export default function MenuPage() {
                   </div>
                 </div>
               )}
-              {filtered.length === 0 && categories.length > 0 && (
-                <EmptyState icon="🍴" message="No menu items found" />
+              {filtered.length === 0 && (categories.length > 0 || search) && (
+                <EmptyState icon={search ? '🔍' : '🍴'}
+                  message={search ? `No items match "${search}"` : 'No menu items found'} />
               )}
+            </div>
+          )}
+
+
+          {/* Bulk delete confirmation modal */}
+          {bulkDelConfirm && (
+            <div style={{ position:'fixed', inset:0, background:'rgba(10,18,37,.55)',
+              zIndex:9000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+              <div style={{ background:'var(--surface)', border:'1px solid rgba(220,38,38,.25)',
+                borderRadius:16, padding:28, maxWidth:380, width:'100%', textAlign:'center',
+                boxShadow:'0 20px 60px rgba(0,0,0,.6)' }}>
+                <div style={{ fontSize:40, marginBottom:12 }}>🗑️</div>
+                <div style={{ fontSize:16, fontWeight:800, color:'var(--text)', marginBottom:8 }}>
+                  Delete {selected.size} item{selected.size !== 1 ? 's' : ''}?
+                </div>
+                <div style={{ fontSize:12, color:'var(--text3)', marginBottom:22, lineHeight:1.6 }}>
+                  This will permanently remove {selected.size} menu item{selected.size !== 1 ? 's' : ''}. This cannot be undone.
+                </div>
+                <div style={{ display:'flex', gap:10, justifyContent:'center' }}>
+                  <button className="btn btn-ghost" onClick={() => setBulkDelConfirm(false)} disabled={bulkDeleting}>Cancel</button>
+                  <button className={`btn btn-danger${bulkDeleting?' btn-loading':''}`}
+                    onClick={handleBulkDelete} disabled={bulkDeleting}>
+                    {bulkDeleting ? '' : `Delete ${selected.size} Item${selected.size !== 1 ? 's' : ''}`}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </>
