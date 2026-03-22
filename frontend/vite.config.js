@@ -5,12 +5,14 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
+    base: './', // ✅ ADD THIS LINE (VERY IMPORTANT)
+
     plugins: [react()],
 
     server: {
       port: 3000,
       host: true,
-      allowedHosts: 'all',          // replaces DANGEROUSLY_DISABLE_HOST_CHECK
+      allowedHosts: 'all',
       proxy: {
         '/api': {
           target: env.VITE_API_URL || 'http://localhost:4000',
@@ -33,8 +35,6 @@ export default defineConfig(({ mode }) => {
     },
 
     publicDir: 'public',
-
-    // Support both VITE_ prefix (new) and REACT_APP_ (backwards compat)
     envPrefix: ['VITE_', 'REACT_APP_'],
   };
 });

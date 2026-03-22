@@ -1,4 +1,4 @@
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_URL + '/api';
 const getToken = () => localStorage.getItem('hpos_token');
 
 // ── Centralized HTTP error → user-friendly message ────────

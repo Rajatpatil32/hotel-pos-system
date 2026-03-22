@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../utils/api';
 import { INR, Badge, Modal, EmptyState, Spinner, Field, SkeletonCard, SkeletonTable } from '../../components/shared';
 import { useToast } from '../../context/ToastContext';
@@ -80,6 +80,7 @@ export default function RoomsPage() {
   const [assignRoom,   setAssignRoom]   = useState(null);
   const [editGuestRoom, setEditGuestRoom] = useState(null);
   const [commentsRoom, setCommentsRoom] = useState(null); // modal — open by clicking 💬
+  const [qrRoom,       setQrRoom]       = useState(null); // QR code modal for rooms
 
   const { t, lang } = useLang();
   const isAdmin = ['admin','manager'].includes(user?.role);
@@ -247,6 +248,7 @@ export default function RoomsPage() {
             onEditGuest={()=>setEditGuestRoom(room)}
             onDelete={()=>setConfirmDel(room)}
             onAssign={()=>setAssignRoom(room)}
+            onQRCode={()=>setQrRoom(room)}
             onSetCleaning={()=>handleSetCleaning(room)} />
         ))}
       </div>
@@ -382,7 +384,8 @@ export default function RoomsPage() {
           onAdd={() => setShowAddRoom(true)}
           onEdit={(room) => setEditRoom(room)}
           onDelete={(room) => setConfirmDel(room)}
-          onEditGuest={(room) => setEditGuestRoom(room)} />
+          onEditGuest={(room) => setEditGuestRoom(room)}
+          onQRCode={(room) => setQrRoom(room)} />
       )}
 
       {/* ── HISTORY TAB ── */}
@@ -410,6 +413,7 @@ export default function RoomsPage() {
       {showAddRoom  && <RoomFormModal onClose={()=>setShowAddRoom(false)} onSaved={()=>{setShowAddRoom(false);load();toast('Room added','success');}} />}
       {editRoom     && <RoomFormModal room={editRoom} onClose={()=>setEditRoom(null)} onSaved={()=>{setEditRoom(null);load();toast('Room updated','success');}} />}
       {confirmDel   && <ConfirmDeleteRoomModal room={confirmDel} onCancel={()=>setConfirmDel(null)} onConfirm={()=>handleDeleteRoom(confirmDel)} />}
+      {qrRoom       && <RoomQRModal room={qrRoom} onClose={()=>setQrRoom(null)} />}
 
       {/* Inline vacant confirmation */}
       {confirmVacant && (
@@ -497,8 +501,81 @@ function FloorWiseView({ rooms, filter, renderSection }) {
   );
 }
 
+/* ── jsPDF loader for rooms (same CDN as OrdersPage) ────────── */
+let _roomJsPDFLoaded = false;
+let _roomJsPDFPromise = null;
+function loadRoomJsPDF() {
+  if (_roomJsPDFLoaded) return Promise.resolve();
+  if (_roomJsPDFPromise) return _roomJsPDFPromise;
+  _roomJsPDFPromise = new Promise((resolve, reject) => {
+    if (window.jspdf) { _roomJsPDFLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    s.onload  = () => { _roomJsPDFLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Failed to load jsPDF'));
+    document.head.appendChild(s);
+  });
+  return _roomJsPDFPromise;
+}
+
+/* ── Bulk QR PDF export — Rooms ──────────────────────────────
+   Renders each room QR card onto a canvas using drawRoomQRCard(),
+   converts to PNG, and places one card per A4 page.
+   PDF saved as "{hotelName}-Room-QR-Codes.pdf".
+─────────────────────────────────────────────────────────────── */
+async function handleBulkRoomQRExport(rooms, user, setBusy, toast) {
+  const validRooms = rooms.filter(r => r.qr_token);
+  if (!validRooms.length) {
+    toast('No rooms with QR tokens found', 'warning');
+    return;
+  }
+  setBusy(true);
+  try {
+    await loadRoomQRScript();
+    await loadRoomJsPDF();
+
+    const { jsPDF } = window.jspdf;
+    const PAGE_W  = 210, PAGE_H  = 297;
+    const MARGIN  = 10;
+    const CARD_W  = PAGE_W - MARGIN * 2;
+    const CARD_H  = Math.round(CARD_W * 820 / 600);
+    const OFFSET_Y = (PAGE_H - CARD_H) / 2;
+
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    const hotelName = user?.tenant_name || 'Hotel';
+    const slug      = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+
+    for (let i = 0; i < validRooms.length; i++) {
+      const room = validRooms[i];
+      const url  = `${window.location.origin}/room/${slug}/${room.qr_token}`;
+
+      const canvas = document.createElement('canvas');
+      await drawRoomQRCard({
+        url,
+        roomNumber: room.room_number,
+        roomType  : room.room_type,
+        floor     : room.floor,
+        hotelName,
+        canvasEl  : canvas,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      if (i > 0) pdf.addPage();
+      pdf.addImage(imgData, 'PNG', MARGIN, OFFSET_Y, CARD_W, CARD_H);
+    }
+
+    pdf.save(`${hotelName.replace(/\s+/g, '-')}-Room-QR-Codes.pdf`);
+    toast(`PDF exported — ${validRooms.length} room QR codes`, 'success');
+  } catch (err) {
+    toast('PDF export failed: ' + err.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
 /* ── Manage Rooms Tab ────────────────────────────────────── */
-function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, onEditGuest }) {
+function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, onEditGuest, onQRCode }) {
   const toast = useToast();
   const { user } = useAuth();
 
@@ -511,6 +588,9 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
   const [selected,       setSelected]       = useState(new Set());
   const [bulkDelConfirm, setBulkDelConfirm] = useState(false);
   const [bulkDeleting,   setBulkDeleting]   = useState(false);
+
+  // Bulk QR PDF export
+  const [bulkRoomQRBusy, setBulkRoomQRBusy] = useState(false);
 
   // Derive unique floor and type options from current rooms
   const floors = [...new Set(rooms.map(r => r.floor).filter(Boolean))].sort((a,b)=>a-b);
@@ -607,6 +687,11 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
 
         <div style={{ marginLeft:'auto', display:'flex', gap:8 }}>
           <button className="btn btn-ghost btn-sm" onClick={onRefresh}>↻ Refresh</button>
+          <button className="btn btn-ghost btn-sm"
+            disabled={bulkRoomQRBusy || rooms.length === 0}
+            onClick={() => handleBulkRoomQRExport(rooms, user, setBulkRoomQRBusy, toast)}>
+            {bulkRoomQRBusy ? '⏳ Generating…' : '⬇ Export All QRs (PDF)'}
+          </button>
           <button className="btn btn-primary" onClick={onAdd}>+ Add Room</button>
         </div>
       </div>
@@ -723,14 +808,8 @@ function ManageRoomsTab({ rooms, loading, onRefresh, onAdd, onEdit, onDelete, on
                         <button className="btn btn-danger btn-sm" onClick={()=>onDelete(room)}
                           disabled={room.status === 'occupied'} title={room.status === 'occupied' ? 'Check out first' : 'Delete'}>🗑</button>
                         {room.qr_token && (
-                          <button className="btn btn-ghost btn-sm" title="Copy QR URL"
-                            onClick={() => {
-                              const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
-                              const url = `${window.location.origin}/room/${tenantSlug}/${room.qr_token}`;
-                              navigator.clipboard?.writeText(url)
-                                .then(() => toast('Room QR URL copied!', 'success'))
-                                .catch(() => toast('Copy failed — try manually', 'warning'));
-                            }}>📋</button>
+                          <button className="btn btn-ghost btn-sm" title="View QR Code"
+                            onClick={() => onQRCode && onQRCode(room)}>QR</button>
                         )}
                       </div>
                     </td>
@@ -1058,7 +1137,7 @@ function AssignStaffModal({ room, staffList, onClose, onAssign }) {
    4. color-coded status badge + top accent stripe
    5. assigned staff display with assign button
 ────────────────────────────────────────────────────────── */
-function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenance, onMarkVacant, onSetCleaning, onRequests, onEdit, onEditGuest, onDelete, onAssign, onOpenComments, currentUser, isAdmin, staffList }) {
+function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenance, onMarkVacant, onSetCleaning, onRequests, onEdit, onEditGuest, onDelete, onAssign, onOpenComments, onQRCode, currentUser, isAdmin, staffList }) {
   const isOccupied    = room.status === 'occupied';
   const isVacant      = room.status === 'vacant';
   const isMaintenance = room.status === 'maintenance';
@@ -1255,28 +1334,12 @@ function RoomCard({ room, onCheckin, onCheckout, onLedger, onSettle, onMaintenan
               }}>💬 Notes</button>
             )}
 
-            {isAdmin && roomQrUrl && isOccupied && (
-              <button title="Copy Guest QR URL" onClick={()=>{
-                navigator.clipboard?.writeText(roomQrUrl)
-                  .then(()=>{ /* success - toast is in parent scope */ })
-                  .catch(()=>{});
-                // Show URL in a non-blocking way
-                const msg = document.createElement('div');
-                msg.textContent = '📋 QR URL copied!';
-                Object.assign(msg.style, {
-                  position:'fixed', bottom:'80px', left:'50%', transform:'translateX(-50%)',
-                  background:'#2a2218', border:'1px solid rgba(0,87,255,.25)', color:'#0057FF',
-                  padding:'8px 18px', borderRadius:'8px', fontSize:'12px', fontWeight:'700',
-                  zIndex:'99999', pointerEvents:'none', fontFamily:'Lato,sans-serif',
-                });
-                document.body.appendChild(msg);
-                setTimeout(() => msg.remove(), 2200);
-                navigator.clipboard?.writeText(roomQrUrl).catch(()=>{});
-              }} style={{
+            {isAdmin && room.qr_token && (
+              <button title="View QR Code" onClick={onQRCode} style={{
                 padding:'6px 10px', borderRadius:'var(--r-md)', cursor:'pointer', flexShrink:0,
-                background:'var(--surface2)', border:'var(--bdr2)',
-                color:'var(--text3)', fontSize:10, fontWeight:700, fontFamily:'inherit', whiteSpace:'nowrap',
-              }}>📲</button>
+                background:'var(--blue-s10)', border:'1px solid var(--blue-s15)',
+                color:'var(--blue-ult)', fontSize:10, fontWeight:700, fontFamily:'inherit', whiteSpace:'nowrap',
+              }}>📲 QR</button>
             )}
           </div>
         </div>
@@ -2177,5 +2240,317 @@ function RoomHistoryTab() {
         </div>
       )}
     </div>
+  );
+}
+
+/* ─────────────────────────────────────────
+   ROOM QR CODE MODAL — Production-Grade
+   Generates a real scannable QR code entirely in the browser.
+   • No backend required — uses qrcode.js via CDN
+   • Branded card: hotel name (top) + QR + SuvidhaSetu ad (bottom)
+   • Download PNG, Print Card
+   • Uses tenant theme primary color for QR foreground
+   Props: { room, onClose }
+───────────────────────────────────────── */
+
+// ── Shared QR helpers (mirrors OrdersPage — safe to redeclare in module scope) ──
+// These are declared here only if OrdersPage is not in scope (separate chunk).
+// In practice Vite tree-shakes correctly; both files are separate route chunks.
+
+let _roomQRLoaded = false;
+let _roomQRLoadPromise = null;
+function loadRoomQRScript() {
+  if (_roomQRLoaded) return Promise.resolve();
+  if (_roomQRLoadPromise) return _roomQRLoadPromise;
+  _roomQRLoadPromise = new Promise((resolve, reject) => {
+    if (window.QRCode) { _roomQRLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = () => { _roomQRLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Failed to load QR library'));
+    document.head.appendChild(s);
+  });
+  return _roomQRLoadPromise;
+}
+
+function getTenantPrimaryColor() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
+  return v || '#0057FF';
+}
+
+function roomRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+async function drawRoomQRCard({ url, roomNumber, roomType, floor, hotelName, canvasEl }) {
+  await loadRoomQRScript();
+
+  const W = 600, H = 820;
+  const primaryColor = getTenantPrimaryColor();
+
+  const ctx = canvasEl.getContext('2d');
+  canvasEl.width  = W;
+  canvasEl.height = H;
+
+  // Background
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // Top accent bar
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(0, 0, W, 8);
+
+  // Hotel name
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 28px "DM Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(hotelName || 'Welcome', W / 2, 60);
+
+  // Divider
+  ctx.strokeStyle = '#E2E8FF';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(40, 74); ctx.lineTo(W - 40, 74);
+  ctx.stroke();
+
+  // Room label
+  ctx.fillStyle = primaryColor;
+  ctx.font = 'bold 46px "DM Sans", Arial, sans-serif';
+  ctx.fillText(`Room ${roomNumber}`, W / 2, 130);
+
+  // Room type / floor
+  const meta = [
+    roomType ? roomType.charAt(0).toUpperCase() + roomType.slice(1) : '',
+    floor    ? `Floor ${floor}` : '',
+  ].filter(Boolean).join('   ·   ');
+  if (meta) {
+    ctx.fillStyle = '#64748B';
+    ctx.font = '18px "DM Sans", Arial, sans-serif';
+    ctx.fillText(meta, W / 2, 162);
+  }
+
+  // QR code
+  const qrSize = 320, qrX = (W - qrSize) / 2, qrY = 185;
+  const tmp = document.createElement('div');
+  tmp.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:'+qrSize+'px;height:'+qrSize+'px;';
+  document.body.appendChild(tmp);
+
+  await new Promise((resolve, reject) => {
+    try {
+      /* global QRCode */
+      new window.QRCode(tmp, {
+        text        : url,
+        width       : qrSize,
+        height      : qrSize,
+        colorDark   : primaryColor,
+        colorLight  : '#FFFFFF',
+        correctLevel: window.QRCode.CorrectLevel.H,
+      });
+      setTimeout(resolve, 80);
+    } catch(e) { reject(e); }
+  });
+
+  const qrImg = tmp.querySelector('img') || tmp.querySelector('canvas');
+  const pad = 12;
+  if (qrImg) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,87,255,0.12)';
+    ctx.shadowBlur = 24;
+    roomRoundRect(ctx, qrX - pad, qrY - pad, qrSize + pad*2, qrSize + pad*2, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (qrImg.tagName === 'CANVAS') {
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    } else {
+      await new Promise(res => {
+        const i = new Image();
+        i.onload = () => { ctx.drawImage(i, qrX, qrY, qrSize, qrSize); res(); };
+        i.src = qrImg.src;
+      });
+    }
+  }
+  document.body.removeChild(tmp);
+
+  // "Scan to Request" label
+  const labelY = qrY + qrSize + pad + 36;
+  ctx.fillStyle = primaryColor;
+  ctx.font = 'bold 22px "DM Sans", Arial, sans-serif';
+  ctx.fillText('📱 Scan to Request Room Service', W / 2, labelY);
+
+  // Instructions
+  ctx.fillStyle = '#64748B';
+  ctx.font = '15px "DM Sans", Arial, sans-serif';
+  ['1. Scan the QR code above', '2. Browse services & place requests', '3. Track your requests in real-time']
+    .forEach((step, i) => ctx.fillText(step, W / 2, labelY + 32 + i * 24));
+
+  // Divider
+  const divY = labelY + 120;
+  ctx.strokeStyle = '#E2E8FF';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(40, divY); ctx.lineTo(W - 40, divY);
+  ctx.stroke();
+
+  // SuvidhaSetu footer
+  const adY = divY + 20;
+  ctx.fillStyle = 'rgba(0,87,255,0.07)';
+  roomRoundRect(ctx, 40, adY, W - 80, 80, 10);
+  ctx.fill();
+
+  ctx.fillStyle = '#64748B';
+  ctx.font = '12px "DM Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Powered by', W / 2, adY + 22);
+
+  ctx.fillStyle = '#0057FF';
+  ctx.font = 'bold 22px "DM Sans", Arial, sans-serif';
+  ctx.fillText('SuvidhaSetu', W / 2, adY + 48);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '13px "DM Sans", Arial, sans-serif';
+  ctx.fillText('Hotel Management Platform', W / 2, adY + 68);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '12px "DM Sans", Arial, sans-serif';
+  ctx.fillText('+91-8370060350  ·  biz@suvidhaSetu.in', W / 2, adY + 92);
+
+  // Bottom bar
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(0, H - 6, W, 6);
+
+  return canvasEl;
+}
+
+function RoomQRModal({ room, onClose }) {
+  const { user } = useAuth();
+  const toast    = useToast();
+
+  const [status,   setStatus]   = useState('loading');
+  const [errorMsg, setErrorMsg] = useState('');
+  const canvasRef = useRef(null);
+
+  const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+  const hotelName  = user?.tenant_name || 'Hotel';
+  const fullUrl = room.qr_token
+    ? `${window.location.origin}/room/${tenantSlug}/${room.qr_token}`
+    : null;
+
+  useEffect(() => {
+    if (!canvasRef.current || !fullUrl) {
+      setStatus(fullUrl ? 'loading' : 'error');
+      if (!fullUrl) setErrorMsg('No QR token found for this room.');
+      return;
+    }
+    setStatus('loading');
+    drawRoomQRCard({
+      url       : fullUrl,
+      roomNumber: room.room_number,
+      roomType  : room.room_type,
+      floor     : room.floor,
+      hotelName,
+      canvasEl  : canvasRef.current,
+    })
+      .then(() => setStatus('ready'))
+      .catch(e => { setStatus('error'); setErrorMsg(e.message || 'QR generation failed'); });
+  }, [fullUrl, hotelName, room.room_number, room.room_type, room.floor]);
+
+  function downloadPNG() {
+    if (!canvasRef.current) return;
+    const a = document.createElement('a');
+    a.href     = canvasRef.current.toDataURL('image/png');
+    a.download = `QR-Room-${room.room_number}.png`;
+    a.click();
+  }
+
+  function copyUrl() {
+    if (!fullUrl) return;
+    navigator.clipboard?.writeText(fullUrl)
+      .then(() => toast('Room QR link copied!', 'success'))
+      .catch(() => toast('Copy failed', 'warning'));
+  }
+
+  function printQR() {
+    if (!canvasRef.current || status !== 'ready') return;
+    const dataUrl = canvasRef.current.toDataURL('image/png');
+    const win = window.open('', '_blank', 'width=660,height=900');
+    win.document.write(`<!DOCTYPE html><html><head>
+      <title>QR - Room ${room.room_number}</title>
+      <style>
+        body { margin:0; padding:24px; background:#fff; display:flex;
+               justify-content:center; }
+        img  { max-width:600px; width:100%; border-radius:12px;
+               box-shadow:0 4px 24px rgba(0,0,0,.10); }
+        @media print { body { padding:0; } img { box-shadow:none; } }
+      </style></head>
+      <body><img src="${dataUrl}" /></body></html>`);
+    win.document.close();
+    setTimeout(() => win.print(), 500);
+  }
+
+  return (
+    <Modal title={`Room ${room.room_number} — QR Code`} onClose={onClose} maxWidth={460}>
+      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:14, padding:'8px 0 16px' }}>
+
+        <div style={{
+          width:'100%', maxWidth:360,
+          aspectRatio:'600/820',
+          borderRadius:12,
+          overflow:'hidden',
+          border:'1px solid rgba(0,87,255,.12)',
+          background:'var(--surface2)',
+          display:'flex', alignItems:'center', justifyContent:'center',
+          position:'relative',
+        }}>
+          <canvas
+            ref={canvasRef}
+            style={{
+              width:'100%', height:'100%',
+              display: status === 'loading' ? 'none' : 'block',
+              objectFit:'contain',
+            }}
+          />
+          {status === 'loading' && <Spinner />}
+          {status === 'error' && (
+            <div style={{ fontSize:12, color:'var(--red)', padding:16, textAlign:'center', lineHeight:1.5 }}>
+              ⚠️ {errorMsg}
+            </div>
+          )}
+        </div>
+
+        {fullUrl && (
+          <div style={{
+            width:'100%', maxWidth:360,
+            background:'rgba(255,255,255,.04)',
+            border:'1px solid rgba(255,255,255,.08)',
+            borderRadius:8, padding:'8px 10px',
+            fontSize:10, color:'var(--text3)',
+            wordBreak:'break-all', fontFamily:'monospace', textAlign:'left',
+          }}>
+            {fullUrl}
+          </div>
+        )}
+
+        <div style={{ display:'flex', gap:8, flexWrap:'wrap', justifyContent:'center' }}>
+          <button className="btn btn-ghost" onClick={copyUrl}>📋 Copy Link</button>
+          <button className="btn btn-ghost" onClick={downloadPNG} disabled={status !== 'ready'}>⬇ Download PNG</button>
+          <button className="btn btn-primary" onClick={printQR} disabled={status !== 'ready'}>🖨️ Print Card</button>
+        </div>
+      </div>
+
+      <div className="modal-actions" style={{ justifyContent:'center' }}>
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
   );
 }

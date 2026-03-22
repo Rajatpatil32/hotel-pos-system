@@ -1,4 +1,4 @@
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_URL + '/api';
 const KEY  = 'hpos_super_token';
 
 const getToken = () => localStorage.getItem(KEY);

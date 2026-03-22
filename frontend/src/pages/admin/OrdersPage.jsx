@@ -1,3 +1,4 @@
+// import { useQRCode } from '../../hooks/useQRCode';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../utils/api';
 import { INR, Badge, Modal, Spinner, EmptyState, SkeletonCard } from '../../components/shared';
@@ -1404,6 +1405,77 @@ function InvoiceModal({ data, onClose }) {
   );
 }
 
+/* ── jsPDF loader (shared by both bulk export functions) ─── */
+let _jsPDFLoaded = false;
+let _jsPDFPromise = null;
+function loadJsPDF() {
+  if (_jsPDFLoaded) return Promise.resolve();
+  if (_jsPDFPromise) return _jsPDFPromise;
+  _jsPDFPromise = new Promise((resolve, reject) => {
+    if (window.jspdf) { _jsPDFLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    s.onload  = () => { _jsPDFLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Failed to load jsPDF'));
+    document.head.appendChild(s);
+  });
+  return _jsPDFPromise;
+}
+
+/* ── Bulk QR PDF export — Tables ─────────────────────────── */
+// Renders each table QR card onto a canvas using drawQRCard(),
+// converts to PNG data URL, and places one card per PDF page.
+// PDF is then saved as "{hotelName}-Table-QR-Codes.pdf".
+async function handleBulkQRExport(tables, user, setBusy, toast) {
+  if (!tables.length) return;
+  setBusy(true);
+  try {
+    await loadQRScript();
+    await loadJsPDF();
+
+    const { jsPDF } = window.jspdf;
+    // A4 portrait in mm: 210 × 297
+    // QR card canvas: 600 × 820px → scale to fit A4 with 10mm margin
+    const PAGE_W  = 210, PAGE_H  = 297;
+    const MARGIN  = 10;
+    const CARD_W  = PAGE_W - MARGIN * 2;   // 190mm
+    const CARD_H  = Math.round(CARD_W * 820 / 600); // maintain aspect ratio
+    const OFFSET_Y = (PAGE_H - CARD_H) / 2; // centre vertically
+
+    const pdf      = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const hotelName = user?.tenant_name || 'Hotel';
+    const slug      = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+
+    for (let i = 0; i < tables.length; i++) {
+      const t   = tables[i];
+      const url = `${window.location.origin}/qr/${slug}/${t.qr_token}`;
+      if (!t.qr_token) continue;
+
+      // Off-screen canvas
+      const canvas = document.createElement('canvas');
+      await drawQRCard({
+        url,
+        tableNumber  : t.table_number,
+        tableCapacity: t.capacity,
+        tableLocation: t.location,
+        hotelName,
+        canvasEl     : canvas,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      if (i > 0) pdf.addPage();
+      pdf.addImage(imgData, 'PNG', MARGIN, OFFSET_Y, CARD_W, CARD_H);
+    }
+
+    pdf.save(`${hotelName.replace(/\s+/g,'-')}-Table-QR-Codes.pdf`);
+    toast(`PDF exported — ${tables.length} table QR codes`, 'success');
+  } catch (err) {
+    toast('PDF export failed: ' + err.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
 /* ── Tables Manager Component ─────────────────────────────── */
 function TablesManager({ toast, user }) {
   const [tables,    setTables]    = useState([]);
@@ -1411,6 +1483,7 @@ function TablesManager({ toast, user }) {
   const [editTable, setEditTable] = useState(null);
   const [showAdd,   setShowAdd]   = useState(false);
   const [qrTable,   setQrTable]   = useState(null); // QR code popup
+  const [bulkQRBusy, setBulkQRBusy] = useState(false); // bulk PDF export
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1453,7 +1526,13 @@ function TablesManager({ toast, user }) {
           Restaurant Tables ({tables.length})
         </div>
         {['admin','manager'].includes(user?.role) && (
-          <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Table</button>
+          <div style={{ display:'flex', gap:8 }}>
+            <button className="btn btn-ghost" disabled={bulkQRBusy || tables.length === 0}
+              onClick={() => handleBulkQRExport(tables, user, setBulkQRBusy, toast)}>
+              {bulkQRBusy ? '⏳ Generating…' : '⬇ Export All QRs (PDF)'}
+            </button>
+            <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Table</button>
+          </div>
         )}
       </div>
 
@@ -1610,94 +1689,349 @@ function TableModal({ table, onClose, onSaved }) {
 }
 
 
+
+/* ─────────────────────────────────────────
+   QR CODE MODAL — Production-Grade
+   Generates a real scannable QR code entirely in the browser.
+   • No backend required — uses qrcode.js via CDN
+   • Branded card: hotel name (top) + QR + SuvidhaSetu ad (bottom)
+   • Download PNG, Download SVG, Print Card
+   • Uses tenant theme primary color for QR foreground
+   Props: { table, onClose }
+───────────────────────────────────────── */
+
+// ── Load qrcode.js from CDN once ─────────────────────────────
+let _qrLoaded = false;
+let _qrLoadPromise = null;
+function loadQRScript() {
+  if (_qrLoaded) return Promise.resolve();
+  if (_qrLoadPromise) return _qrLoadPromise;
+  _qrLoadPromise = new Promise((resolve, reject) => {
+    if (window.QRCode) { _qrLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = () => { _qrLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Failed to load QR library'));
+    document.head.appendChild(s);
+  });
+  return _qrLoadPromise;
+}
+
+// ── SuvidhaSetu brand constants (from brand.jsx) ─────────────
+const SS_BRAND = {
+  name: 'SuvidhaSetu',
+  tagline: 'Hotel Management Platform',
+  sub: 'सुविधा · सेतु · सफलता',
+  phone: '+91-8370060350',
+  email: 'biz@suvidhaSetu.in',
+  color: '#0057FF',
+};
+
+// ── Get the tenant primary color from live CSS ────────────────
+function getTenantPrimary() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
+  return v || '#0057FF';
+}
+
+// ── Draw the full branded QR card onto a canvas ───────────────
+async function drawQRCard({ url, tableNumber, tableCapacity, tableLocation, hotelName, canvasEl }) {
+  await loadQRScript();
+
+  const W = 600, H = 820;
+  const primaryColor = getTenantPrimary();
+
+  const ctx = canvasEl.getContext('2d');
+  canvasEl.width  = W;
+  canvasEl.height = H;
+
+  // ── Background ──────────────────────────────────────────────
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Top accent bar ──────────────────────────────────────────
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(0, 0, W, 8);
+
+  // ── Hotel name ──────────────────────────────────────────────
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 28px "DM Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(hotelName || 'Welcome', W / 2, 60);
+
+  // ── Divider ─────────────────────────────────────────────────
+  ctx.strokeStyle = '#E2E8FF';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(40, 74); ctx.lineTo(W - 40, 74);
+  ctx.stroke();
+
+  // ── Table label ─────────────────────────────────────────────
+  ctx.fillStyle = primaryColor;
+  ctx.font = 'bold 46px "DM Sans", Arial, sans-serif';
+  ctx.fillText(`Table ${tableNumber}`, W / 2, 130);
+
+  // ── Capacity / Location ─────────────────────────────────────
+  const meta = [
+    tableCapacity ? `👥 ${tableCapacity} seats` : '',
+    tableLocation ? `📍 ${tableLocation}` : '',
+  ].filter(Boolean).join('   ');
+  if (meta) {
+    ctx.fillStyle = '#64748B';
+    ctx.font = '18px "DM Sans", Arial, sans-serif';
+    ctx.fillText(meta, W / 2, 162);
+  }
+
+  // ── QR code (drawn into an offscreen div, then onto canvas) ──
+  const qrSize = 320;
+  const qrX    = (W - qrSize) / 2;
+  const qrY    = 185;
+
+  // Generate QR into a hidden div
+  const tmp = document.createElement('div');
+  tmp.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:'+qrSize+'px;height:'+qrSize+'px;';
+  document.body.appendChild(tmp);
+
+  await new Promise((resolve, reject) => {
+    try {
+      /* global QRCode */
+      new window.QRCode(tmp, {
+        text            : url,
+        width           : qrSize,
+        height          : qrSize,
+        colorDark       : primaryColor,
+        colorLight      : '#FFFFFF',
+        correctLevel    : window.QRCode.CorrectLevel.H,
+      });
+      // QRCode renders synchronously for most cases
+      setTimeout(resolve, 80);
+    } catch(e) { reject(e); }
+  });
+
+  // Draw QR image from the generated canvas/img in tmp
+  const qrImg = tmp.querySelector('img') || tmp.querySelector('canvas');
+  const pad = 12;
+  if (qrImg) {
+    // Add white rounded rect background behind QR
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,87,255,0.12)';
+    ctx.shadowBlur = 24;
+    roundRect(ctx, qrX - pad, qrY - pad, qrSize + pad*2, qrSize + pad*2, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (qrImg.tagName === 'CANVAS') {
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    } else {
+      await new Promise(res => {
+        const i = new Image();
+        i.onload = () => { ctx.drawImage(i, qrX, qrY, qrSize, qrSize); res(); };
+        i.src = qrImg.src;
+      });
+    }
+  }
+  document.body.removeChild(tmp);
+
+  // ── "Scan to Order" label ────────────────────────────────────
+  const labelY = qrY + qrSize + pad + 36;
+  ctx.fillStyle = primaryColor;
+  ctx.font = 'bold 22px "DM Sans", Arial, sans-serif';
+  ctx.fillText('📱 Scan to Order & Request Service', W / 2, labelY);
+
+  // ── Instructions ─────────────────────────────────────────────
+  ctx.fillStyle = '#64748B';
+  ctx.font = '15px "DM Sans", Arial, sans-serif';
+  const steps = ['1. Scan the QR code above', '2. Browse the menu & place your order', '3. Track your order in real-time'];
+  steps.forEach((step, i) => {
+    ctx.fillText(step, W / 2, labelY + 32 + i * 24);
+  });
+
+  // ── Divider ─────────────────────────────────────────────────
+  const divY = labelY + 120;
+  ctx.strokeStyle = '#E2E8FF';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(40, divY); ctx.lineTo(W - 40, divY);
+  ctx.stroke();
+
+  // ── SuvidhaSetu ad / footer ─────────────────────────────────
+  const adY = divY + 20;
+
+  // Powered by pill
+  ctx.fillStyle = 'rgba(0,87,255,0.07)';
+  roundRect(ctx, 40, adY, W - 80, 80, 10);
+  ctx.fill();
+
+  ctx.fillStyle = '#64748B';
+  ctx.font = '12px "DM Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Powered by', W / 2, adY + 22);
+
+  ctx.fillStyle = SS_BRAND.color;
+  ctx.font = 'bold 22px "DM Sans", Arial, sans-serif';
+  ctx.fillText(SS_BRAND.name, W / 2, adY + 48);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '13px "DM Sans", Arial, sans-serif';
+  ctx.fillText(SS_BRAND.tagline, W / 2, adY + 68);
+
+  // Contact line
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '12px "DM Sans", Arial, sans-serif';
+  ctx.fillText(`${SS_BRAND.phone}  ·  ${SS_BRAND.email}`, W / 2, adY + 92);
+
+  // ── Bottom accent bar ────────────────────────────────────────
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(0, H - 6, W, 6);
+
+  return canvasEl;
+}
+
+// ── Utility: rounded rect path ────────────────────────────────
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ── The Modal Component ───────────────────────────────────────
 function QRCodeModal({ table, onClose }) {
   const { user } = useAuth();
-  const toast = useToast();
-  const [tenantSlug, setTenantSlug] = useState(user?.encrypted_slug || user?.tenant_slug || '');
+  const toast    = useToast();
 
-  // Fetch encrypted_slug from server if not available in user object
-  useEffect(() => {
-    if (tenantSlug) return;
-    api.me().then(r => {
-      setTenantSlug(r.user?.encrypted_slug || r.user?.tenant_slug || 'hotel');
-    }).catch(() => setTenantSlug('hotel'));
-  }, [tenantSlug]);
+  const [status,    setStatus]    = useState('loading'); // loading | ready | error
+  const [errorMsg,  setErrorMsg]  = useState('');
+  const canvasRef = useRef(null);
 
+  const tenantSlug = user?.encrypted_slug || user?.tenant_slug || 'hotel';
+  const hotelName  = user?.tenant_name || 'Hotel';
   const fullUrl = (table.qr_token && tenantSlug)
     ? `${window.location.origin}/qr/${tenantSlug}/${table.qr_token}`
     : null;
 
+  // Draw the QR card once the canvas is mounted
+  useEffect(() => {
+    if (!canvasRef.current || !fullUrl) {
+      setStatus(fullUrl ? 'loading' : 'error');
+      if (!fullUrl) setErrorMsg('No QR token found. Run migration_v4_complete.sql to generate tokens.');
+      return;
+    }
+    setStatus('loading');
+    drawQRCard({
+      url           : fullUrl,
+      tableNumber   : table.table_number,
+      tableCapacity : table.capacity,
+      tableLocation : table.location,
+      hotelName,
+      canvasEl      : canvasRef.current,
+    })
+      .then(() => setStatus('ready'))
+      .catch(e => { setStatus('error'); setErrorMsg(e.message || 'QR generation failed'); });
+  }, [fullUrl, hotelName, table.table_number, table.capacity, table.location]);
+
+  // ── Download PNG ─────────────────────────────────────────────
+  function downloadPNG() {
+    if (!canvasRef.current) return;
+    const a = document.createElement('a');
+    a.href     = canvasRef.current.toDataURL('image/png');
+    a.download = `QR-Table-${table.table_number}.png`;
+    a.click();
+  }
+
+  // ── Copy link ─────────────────────────────────────────────────
   function copyUrl() {
     if (!fullUrl) return;
     navigator.clipboard?.writeText(fullUrl)
-      .then(() => toast('Link copied to clipboard!', 'success'))
-      .catch(() => toast('Could not copy — please copy manually', 'warning'));
+      .then(() => toast('Link copied!', 'success'))
+      .catch(() => toast('Copy failed', 'warning'));
   }
 
+  // ── Print ─────────────────────────────────────────────────────
   function printQR() {
-    if (!fullUrl) return;
-    const win = window.open('','_blank','width=420,height=560');
+    if (!canvasRef.current || status !== 'ready') return;
+    const dataUrl = canvasRef.current.toDataURL('image/png');
+    const win = window.open('', '_blank', 'width=660,height=900');
     win.document.write(`<!DOCTYPE html><html><head>
       <title>QR - Table ${table.table_number}</title>
       <style>
-        body{font-family:Arial,sans-serif;text-align:center;padding:32px;color:#222}
-        h1{font-size:28px;margin:16px 0 4px}
-        p{color:#666;font-size:14px;margin:4px 0}
-        .url{font-size:10px;word-break:break-all;color:#444;margin:20px auto;padding:10px;
-             background:#f5f5f5;border-radius:6px;max-width:320px;border:1px solid #ddd}
-        .inst{font-size:12px;color:#888;margin-top:16px;line-height:1.6}
-        .box{border:2px dashed #ccc;border-radius:16px;padding:24px;display:inline-block;margin:20px auto}
+        body { margin:0; padding:24px; background:#fff; display:flex;
+               justify-content:center; font-family:Arial,sans-serif; }
+        img  { max-width:600px; width:100%; border-radius:12px;
+               box-shadow:0 4px 24px rgba(0,0,0,.10); }
+        @media print { body { padding:0; } img { box-shadow:none; } }
       </style></head>
-      <body>
-        <div class="box">
-          <div style="font-size:48px">🏨</div>
-          <h1>Table ${table.table_number}</h1>
-          <p>${table.capacity} seats${table.location ? ' &middot; ' + table.location : ''}</p>
-          <p style="margin-top:16px;font-size:15px;font-weight:bold;color:#333">📱 Scan to Order</p>
-          <div class="url">${fullUrl}</div>
-          <div class="inst">
-            1. Scan QR code or visit the link above<br>
-            2. Browse the menu<br>
-            3. Request PIN with your name<br>
-            4. Staff will share your 4-digit PIN<br>
-            5. Enter PIN to start ordering
-          </div>
-        </div>
-      </body></html>`);
+      <body><img src="${dataUrl}" /></body></html>`);
     win.document.close();
     setTimeout(() => win.print(), 500);
   }
 
   return (
-    <Modal title={`Table ${table.table_number} — QR Code`} onClose={onClose} maxWidth={420}>
-      <div style={{ textAlign:'center', padding:'8px 0 16px' }}>
-        <div style={{ fontSize:52, marginBottom:12 }}>📱</div>
-        <p style={{ color:'var(--text2)', fontSize:13, lineHeight:1.6, marginBottom:16 }}>
-          Customers scan this link to access the menu for{' '}
-          <strong style={{ color:'var(--blue-ult)' }}>Table {table.table_number}</strong>.
-          They browse, request a PIN, and you share the PIN to let them order.
-        </p>
-        {fullUrl ? (
-          <>
-            <div style={{
-              background:'rgba(255,255,255,.04)', border:'1px solid rgba(255,255,255,.08)',
-              borderRadius:8, padding:10, fontSize:10, color:'var(--text3)',
-              wordBreak:'break-all', marginBottom:14, fontFamily:'monospace', textAlign:'left',
-            }}>
-              {fullUrl}
+    <Modal title={`Table ${table.table_number} — QR Code`} onClose={onClose} maxWidth={460}>
+      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:14, padding:'8px 0 16px' }}>
+
+        {/* ── Canvas preview ─────────────────────────────────── */}
+        <div style={{
+          width:'100%', maxWidth:360,
+          aspectRatio:'600/820',
+          borderRadius:12,
+          overflow:'hidden',
+          border:'1px solid rgba(0,87,255,.12)',
+          background:'var(--surface2)',
+          display:'flex', alignItems:'center', justifyContent:'center',
+          position:'relative',
+        }}>
+          {/* Canvas always rendered — hidden during loading */}
+          <canvas
+            ref={canvasRef}
+            style={{
+              width:'100%', height:'100%',
+              display: status === 'loading' ? 'none' : 'block',
+              objectFit:'contain',
+            }}
+          />
+          {status === 'loading' && <Spinner />}
+          {status === 'error' && (
+            <div style={{ fontSize:12, color:'var(--red)', padding:16, textAlign:'center', lineHeight:1.5 }}>
+              ⚠️ {errorMsg}
             </div>
-            <div style={{ display:'flex', gap:8, justifyContent:'center', flexWrap:'wrap' }}>
-              <button className="btn btn-ghost" onClick={copyUrl}>📋 Copy Link</button>
-              <button className="btn btn-primary" onClick={printQR}>🖨️ Print Card</button>
-            </div>
-          </>
-        ) : (
-          <div style={{ background:'rgba(220,38,38,.08)', border:'1px solid rgba(220,38,38,.18)',
-            borderRadius:8, padding:12, color:'var(--red)', fontSize:12 }}>
-            ⚠️ No QR token found. Run <strong>migration_v4_complete.sql</strong> in Supabase to generate QR tokens for all tables.
+          )}
+        </div>
+
+        {/* ── URL ────────────────────────────────────────────── */}
+        {fullUrl && (
+          <div style={{
+            width:'100%', maxWidth:360,
+            background:'rgba(255,255,255,.04)',
+            border:'1px solid rgba(255,255,255,.08)',
+            borderRadius:8, padding:'8px 10px',
+            fontSize:10, color:'var(--text3)',
+            wordBreak:'break-all', fontFamily:'monospace', textAlign:'left',
+          }}>
+            {fullUrl}
           </div>
         )}
+
+        {/* ── Actions ────────────────────────────────────────── */}
+        <div style={{ display:'flex', gap:8, flexWrap:'wrap', justifyContent:'center' }}>
+          <button className="btn btn-ghost" onClick={copyUrl}>
+            📋 Copy Link
+          </button>
+          <button className="btn btn-ghost" onClick={downloadPNG} disabled={status !== 'ready'}>
+            ⬇ Download PNG
+          </button>
+          <button className="btn btn-primary" onClick={printQR} disabled={status !== 'ready'}>
+            🖨️ Print Card
+          </button>
+        </div>
       </div>
+
       <div className="modal-actions" style={{ justifyContent:'center' }}>
         <button className="btn btn-ghost" onClick={onClose}>Close</button>
       </div>
@@ -1772,7 +2106,7 @@ function EditOrderModal({ order, onClose, onSaved }) {
   const total    = subtotal + tax;
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
-  const qtyBtn = {
+  const editQtyBtn = {
     width:30, height:30, borderRadius:6, flexShrink:0,
     background:'var(--surface2)', border:'1px solid rgba(0,87,255,.06)',
     color:'var(--text)', fontSize:15, fontWeight:700, cursor:'pointer',
@@ -1842,9 +2176,9 @@ function EditOrderModal({ order, onClose, onSaved }) {
                   </div>
                   {inCart ? (
                     <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }} onClick={e => e.stopPropagation()}>
-                      <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
+                      <button style={editQtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
                       <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{inCart.qty}</span>
-                      <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
+                      <button style={editQtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
                     </div>
                   ) : (
                     <button disabled={oos} onClick={e => { e.stopPropagation(); if (!oos) addToCart(item); }}
@@ -1881,9 +2215,9 @@ function EditOrderModal({ order, onClose, onSaved }) {
                   </div>
                 </div>
                 <div style={{ display:'flex', alignItems:'center', gap:3, flexShrink:0 }}>
-                  <button style={qtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
+                  <button style={editQtyBtn} onClick={() => changeQty(item.id, -1)}>−</button>
                   <span style={{ minWidth:20, textAlign:'center', fontWeight:700, fontSize:13, color:'var(--blue-ult)' }}>{item.qty}</span>
-                  <button style={qtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
+                  <button style={editQtyBtn} onClick={() => changeQty(item.id, +1)}>+</button>
                 </div>
               </div>
             ))}
