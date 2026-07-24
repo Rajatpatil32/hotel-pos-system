@@ -13,7 +13,7 @@ function handleValidation(req, res, next) {
 }
 
 const uuidParam = (field = 'id') => [
-  param(field).isUUID().withMessage(`${field} must be a valid UUID`),
+  param(field).matches(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/).withMessage(`${field} must be a valid UUID`),
   handleValidation,
 ];
 
@@ -97,8 +97,8 @@ const createStaffValidator = [
 
 const roomRequestValidator = [
   body('title').trim().isLength({ min: 1, max: 200 }).withMessage('Title required (max 200 chars)'),
-  body('category').optional().isIn(['housekeeping','maintenance','food','general','other']),
-  body('priority').optional().isIn(['normal','high','urgent']),
+  body('category').optional().isIn(['housekeeping','maintenance','food','general','other','amenities','complaint']),
+  body('priority').optional().isIn(['normal','high','urgent','low']),
   handleValidation,
 ];
 

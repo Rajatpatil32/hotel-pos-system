@@ -355,7 +355,7 @@ async function getPublicRoomRequests(req, res) {
     const { session_token } = req.query;
 
     const r = await query(
-      `SELECT id AS room_id, room_number, status, pin_session_token
+      `SELECT id, room_number, status, pin_session_token
        FROM rooms WHERE qr_token = $1`,
       [qrToken]
     );
@@ -372,7 +372,7 @@ async function getPublicRoomRequests(req, res) {
     const requests = await query(
       `SELECT id, category, priority, title, description, status, raised_by, created_at, resolved_at
        FROM room_requests WHERE room_id = $1 ORDER BY created_at DESC LIMIT 50`,
-      [room.room_id]
+      [room.id]
     );
     res.json({ success:true, data:requests.rows, room_number:room.room_number });
   } catch(e) {

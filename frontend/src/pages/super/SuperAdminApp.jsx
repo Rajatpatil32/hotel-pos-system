@@ -1200,6 +1200,33 @@ function LoginPage() {
               {loading ? 'Signing in…' : 'Sign In →'}
             </button>
           </form>
+
+          {/* Quick Demo button */}
+          <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px dashed rgba(255,255,255,.15)', textAlign: 'center' }}>
+            <button type="button"
+              onClick={async () => {
+                setEmail('super@hotel.com');
+                setPass('SuperAdmin@123');
+                setError('');
+                setLoading(true);
+                try {
+                  await login('super@hotel.com', 'SuperAdmin@123');
+                } catch(err) {
+                  setError(err.message || 'Login failed');
+                } finally { setLoading(false); }
+              }}
+              style={{
+                width: '100%', padding: '9px 12px', background: 'rgba(0,87,255,.20)',
+                border: '1px solid rgba(0,87,255,.40)', borderRadius: 8,
+                color: '#5B9BFF', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                fontFamily: 'inherit', transition: 'all 0.2s ease'
+              }}
+              onMouseOver={e=>e.currentTarget.style.background='rgba(0,87,255,.35)'}
+              onMouseOut={e=>e.currentTarget.style.background='rgba(0,87,255,.20)'}
+            >
+              ⚡ 1-Click Super Admin Demo Login
+            </button>
+          </div>
         </div>
       </div>
     </div>

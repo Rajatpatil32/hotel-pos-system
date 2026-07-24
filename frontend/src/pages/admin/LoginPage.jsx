@@ -149,6 +149,53 @@ export default function LoginPage() {
                 {loading ? '' : `${tx.btn} →`}
               </button>
             </form>
+
+            {/* ── Demo Quick Login Buttons ── */}
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px dashed rgba(0,87,255,.2)' }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#0057FF', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <span>⚡</span> Quick Demo Access (1-Click Login)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {[
+                  { label: '👑 Admin (Owner)', e: 'admin@hotel.com', p: 'admin123' },
+                  { label: '👔 Manager', e: 'manager@hotel.com', p: 'manager123' },
+                  { label: '💳 Cashier', e: 'cashier@hotel.com', p: 'cashier123' },
+                  { label: '🧹 Staff / Tasks', e: 'staff@hotel.com', p: 'staff123' },
+                ].map(r => (
+                  <button key={r.e} type="button"
+                    onClick={async () => {
+                      setEmail(r.e);
+                      setPass(r.p);
+                      setError('');
+                      setLoading(true);
+                      try {
+                        const u = await login(r.e, r.p);
+                        toast(lang === 'hi' ? `स्वागत है, ${u.name}!` : `Welcome back, ${u.name}!`, 'success');
+                      } catch (err) {
+                        setError(err.message || tx.errFail);
+                      } finally { setLoading(false); }
+                    }}
+                    style={{
+                      padding: '8px 10px',
+                      background: 'rgba(0,87,255,.05)',
+                      border: '1px solid rgba(0,87,255,.18)',
+                      borderRadius: 8,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#0057FF',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.2s ease',
+                      fontFamily: 'inherit'
+                    }}
+                    onMouseOver={e => e.currentTarget.style.background = 'rgba(0,87,255,.12)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'rgba(0,87,255,.05)'}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="login-hint">
